@@ -192,7 +192,7 @@ fun PremiumTextEditorScreen(
                 value = state.content,
                 onValueChange = state::updateContent,
                 modifier = Modifier.fillMaxWidth(),
-                textStyle = TextStyle(color = c.text, fontSize = state.settings.fontSize.sp, fontFamily = FontFamily.SansSerif, lineHeight = (state.settings.fontSize * 1.55f).sp),
+                textStyle = TextStyle(color = c.text, fontSize = state.settings.fontSize.sp, fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, lineHeight = (state.settings.fontSize * 1.55f).sp),
                 cursorBrush = SolidColor(c.accent),
                 singleLine = false,
                 maxLines = Int.MAX_VALUE,

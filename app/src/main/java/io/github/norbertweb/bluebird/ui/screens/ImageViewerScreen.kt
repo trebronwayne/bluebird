@@ -1088,7 +1088,7 @@ private fun PhotosSearchBar(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = TextStyle(
+                textStyle = TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current,
                     color = text,
                     fontSize = 12.sp,
                     lineHeight = 16.sp

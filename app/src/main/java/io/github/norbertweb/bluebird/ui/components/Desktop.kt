@@ -856,7 +856,17 @@ fun hasDesktopFileAccess(context: android.content.Context): Boolean =
     ) == PackageManager.PERMISSION_GRANTED ||
             (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager())
 
-fun loadDesktopFileInfo(file: File, context: android.content.Context): DesktopFileInfo? = try {
+/**
+ * Loads how a desktop item should look. A custom icon (Properties → Change Icon) wins over the
+ * item's normal icon, including over the icon of a shortcut's target.
+ */
+fun loadDesktopFileInfo(file: File, context: android.content.Context): DesktopFileInfo? {
+    val info = loadDesktopFileInfoRaw(file, context) ?: return null
+    val custom = ItemCustomization.loadIcon(context, file) ?: return info
+    return info.copy(iconBitmap = custom, targetIconBitmap = custom)
+}
+
+private fun loadDesktopFileInfoRaw(file: File, context: android.content.Context): DesktopFileInfo? = try {
     val ext = file.extension.lowercase()
     when {
         file.isDirectory -> DesktopFileInfo(
@@ -2141,6 +2151,9 @@ fun Desktop(
             val oldId = target.id
             val oldPosition = customPositions[oldId]
             if (!target.file.renameTo(dest)) return
+            // Keep a custom icon and a Start pin attached to the item across the rename.
+            ItemCustomization.migrate(context, target.file, dest)
+            StartPinnedItems.migrate(context, target.file, dest)
             if (oldPosition != null) {
                 customPositions.remove(oldId)
                 customPositions[dest.absolutePath] = oldPosition
@@ -3387,7 +3400,12 @@ fun Desktop(
             }
 
             if (showPropsDialog && propsTarget != null) {
-                PropertiesDialog(item = propsTarget!!, isDark = isDark, onDismiss = { showPropsDialog = false })
+                ItemPropertiesDialog(
+                    file = propsTarget!!.file,
+                    isDark = isDark,
+                    onDismiss = { showPropsDialog = false },
+                    onChanged = { viewModel.refreshDesktopFiles() }
+                )
             }
 
             // WallpaperPersonalisePanel removed from here — Personalize (see
@@ -3583,7 +3601,7 @@ private fun DesktopIcon(
                     },
                     singleLine    = false,
                     maxLines      = 3,
-                    textStyle     = TextStyle(
+                    textStyle     = TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current,
                         color      = Color(0xFF1A1A1A),
                         fontSize   = 11.5.sp,
                         textAlign  = TextAlign.Center,
@@ -4085,6 +4103,22 @@ fun bluebirdIconContextMenu(
                         Column(Modifier.padding(vertical = 5.dp)) {
                             W11SubRowIcon(FluentIcon.Open, stringResource(R.string.choose_app), tc.copy(0.8f), tc) { onOpenWith(); onDismiss() }
                         }
+                    }
+                }
+
+                // Pin any desktop item (shortcut, folder or file) to Start. A pinned shortcut keeps
+                // its custom icon and name; a pinned folder opens exactly that folder.
+                run {
+                    val pinCtx = androidx.compose.ui.platform.LocalContext.current
+                    val pinVersion = StartPinnedItems.version
+                    val pinned = remember(item.file.absolutePath, pinVersion) { StartPinnedItems.isPinned(pinCtx, item.file) }
+                    W11CtxRow(
+                        FluentIcon.Pin,
+                        if (pinned) stringResource(R.string.unpin_from_start) else stringResource(R.string.pin_to_start),
+                        tc, tcDim
+                    ) {
+                        if (pinned) StartPinnedItems.unpin(pinCtx, item.file) else StartPinnedItems.pin(pinCtx, item.file)
+                        onDismiss()
                     }
                 }
 

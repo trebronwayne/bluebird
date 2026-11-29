@@ -130,7 +130,7 @@ fun Win11SearchBox(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            textStyle = TextStyle(
+            textStyle = TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current,
                 color = textPrimary,
                 fontSize = 15.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false)

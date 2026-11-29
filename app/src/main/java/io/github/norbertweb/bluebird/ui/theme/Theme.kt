@@ -11,6 +11,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import io.github.norbertweb.bluebird.R
@@ -27,6 +29,52 @@ val SelawikFontFamily = FontFamily(
     Font(R.font.selawksb, FontWeight.SemiBold),    // selawksb.ttf — Semibold
     Font(R.font.selawkb,  FontWeight.Bold),        // selawkb.ttf  — Bold
 )
+
+// ─── Script coverage ──────────────────────────────────────────────────────
+// Selawik (above) is Latin-only: it covers every Latin-script language we ship EXCEPT Hausa
+// (Ƙ ƙ ɓ ɗ), and has no Cyrillic, Arabic, Devanagari, Bengali or Ethiopic at all. Those scripts
+// used to silently fall back to whatever the phone's system font was, so text looked different
+// (and uneven next to the Latin UI text) from language to language. Each of them now has a
+// bundled Noto Sans family (SIL Open Font License) chosen from the app language; Chinese,
+// Japanese and Korean keep Selawik for Latin and use the system CJK font for ideographs, because
+// bundling a CJK font would add tens of megabytes.
+private fun notoSans() = FontFamily(
+    Font(R.font.notosans_regular,  FontWeight.Normal),
+    Font(R.font.notosans_regular,  FontWeight.Light),
+    Font(R.font.notosans_semibold, FontWeight.SemiBold),
+    Font(R.font.notosans_bold,     FontWeight.Bold),
+)
+private fun notoScript(regular: Int, bold: Int) = FontFamily(
+    Font(regular, FontWeight.Normal),
+    Font(regular, FontWeight.Light),
+    Font(bold,    FontWeight.SemiBold),
+    Font(bold,    FontWeight.Bold),
+)
+val NotoSansFamily           = notoSans()
+val NotoSansArabicFamily     = notoScript(R.font.notosansarabic_regular,     R.font.notosansarabic_bold)
+val NotoSansDevanagariFamily = notoScript(R.font.notosansdevanagari_regular, R.font.notosansdevanagari_bold)
+val NotoSansBengaliFamily    = notoScript(R.font.notosansbengali_regular,    R.font.notosansbengali_bold)
+val NotoSansEthiopicFamily   = notoScript(R.font.notosansethiopic_regular,   R.font.notosansethiopic_bold)
+
+/** The UI font for an app language (ISO 639 code, e.g. "ru"). Selawik wherever it has the glyphs. */
+fun fontFamilyForLanguage(language: String): FontFamily = when (language.lowercase()) {
+    "ru", "uk", "be", "bg", "sr", "mk", "kk" -> NotoSansFamily   // Cyrillic
+    "el"                                     -> NotoSansFamily   // Greek
+    "ha", "ach", "ak", "ee", "ig", "yo"      -> NotoSansFamily   // Latin with African extended letters
+    "vi"                                     -> NotoSansFamily   // Vietnamese stacked diacritics
+    "ar", "ur", "fa", "ps", "sd"             -> NotoSansArabicFamily
+    "hi", "mr", "ne"                         -> NotoSansDevanagariFamily
+    "bn", "as"                               -> NotoSansBengaliFamily
+    "am", "ti"                               -> NotoSansEthiopicFamily
+    else                                     -> SelawikFontFamily
+}
+
+/**
+ * The font family in force for the current app language. Read this wherever you build a
+ * `TextStyle` by hand (BasicTextField etc.): `BasicText` does not inherit the theme's font the
+ * way Material's `Text` does, so a bare `TextStyle(fontSize = …)` would use the system font.
+ */
+val LocalBluebirdFontFamily = staticCompositionLocalOf<FontFamily> { SelawikFontFamily }
 
 // ─── Single source of truth for light/dark ─────────────────────────────────
 // Every screen (Start Menu, Taskbar, Action Center, Window Manager, Mobile
@@ -127,36 +175,41 @@ private val LightColorScheme = lightColorScheme(
 private fun TextUnit.scale(factor: Float): TextUnit =
     if (this == TextUnit.Unspecified) this else (this.value * factor).sp
 
-private fun TextStyle.scale(factor: Float): TextStyle = copy(
-    // This one line applies Selawik across every screen in the app —
-    // display/headline/title/body/label all funnel through this same
-    // extension already (see scaledTypography below), so there's no need
-    // to touch it in more than this one place.
-    fontFamily = SelawikFontFamily,
+private fun TextStyle.scale(factor: Float, family: FontFamily): TextStyle = copy(
+    // Applies the UI font across every screen — display/headline/title/body/label all funnel
+    // through here, so it only needs to be right in this one place.
+    fontFamily = family,
     fontSize   = fontSize.scale(factor),
-    lineHeight = lineHeight.scale(factor)
+    lineHeight = lineHeight.scale(factor),
+    // Material's defaults add 0.1–0.5 sp of tracking, which makes a Segoe-style face look loose
+    // and uneven. Windows UI text uses the font's own spacing.
+    letterSpacing = 0.sp,
+    // Selawik/Noto have tall ascent+descent boxes; without trimming, text sits low in buttons and
+    // list rows and clips in tight rows.
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
+    lineHeightStyle = LineHeightStyle(alignment = LineHeightStyle.Alignment.Center, trim = LineHeightStyle.Trim.None)
 )
 
 @Composable
-private fun scaledTypography(scale: Float): Typography {
+private fun scaledTypography(scale: Float, family: FontFamily): Typography {
     val base = Typography()
-    return remember(scale) {
+    return remember(scale, family) {
         Typography(
-            displayLarge   = base.displayLarge.scale(scale),
-            displayMedium  = base.displayMedium.scale(scale),
-            displaySmall   = base.displaySmall.scale(scale),
-            headlineLarge  = base.headlineLarge.scale(scale),
-            headlineMedium = base.headlineMedium.scale(scale),
-            headlineSmall  = base.headlineSmall.scale(scale),
-            titleLarge     = base.titleLarge.scale(scale),
-            titleMedium    = base.titleMedium.scale(scale),
-            titleSmall     = base.titleSmall.scale(scale),
-            bodyLarge      = base.bodyLarge.scale(scale),
-            bodyMedium     = base.bodyMedium.scale(scale),
-            bodySmall      = base.bodySmall.scale(scale),
-            labelLarge     = base.labelLarge.scale(scale),
-            labelMedium    = base.labelMedium.scale(scale),
-            labelSmall     = base.labelSmall.scale(scale),
+            displayLarge   = base.displayLarge.scale(scale, family),
+            displayMedium  = base.displayMedium.scale(scale, family),
+            displaySmall   = base.displaySmall.scale(scale, family),
+            headlineLarge  = base.headlineLarge.scale(scale, family),
+            headlineMedium = base.headlineMedium.scale(scale, family),
+            headlineSmall  = base.headlineSmall.scale(scale, family),
+            titleLarge     = base.titleLarge.scale(scale, family),
+            titleMedium    = base.titleMedium.scale(scale, family),
+            titleSmall     = base.titleSmall.scale(scale, family),
+            bodyLarge      = base.bodyLarge.scale(scale, family),
+            bodyMedium     = base.bodyMedium.scale(scale, family),
+            bodySmall      = base.bodySmall.scale(scale, family),
+            labelLarge     = base.labelLarge.scale(scale, family),
+            labelMedium    = base.labelMedium.scale(scale, family),
+            labelSmall     = base.labelSmall.scale(scale, family),
         )
     }
 }
@@ -175,9 +228,11 @@ fun bluebirdTheme(
     // bluebirdTheme reads it here so the scaled Typography flows into every
     // Composable in the tree via MaterialTheme.typography.
     val scale      = LocalTextScale.current
-    val typography = scaledTypography(scale)
+    val language   = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language ?: "en"
+    val family     = remember(language) { fontFamilyForLanguage(language) }
+    val typography = scaledTypography(scale, family)
 
-    CompositionLocalProvider(LocalIsDarkTheme provides isDark) {
+    CompositionLocalProvider(LocalIsDarkTheme provides isDark, LocalBluebirdFontFamily provides family) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography  = typography,

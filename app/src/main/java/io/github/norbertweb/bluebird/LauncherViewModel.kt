@@ -1109,6 +1109,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val modified: Long,
         val length: Long,
         val isDirectory: Boolean,
+        val customStamp: Long,
         val info: DesktopFileInfo?
     )
     // Accessed from overlapping Dispatchers.IO refreshes (cancel() cannot interrupt the blocking
@@ -1138,13 +1139,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val path = file.absolutePath
             val modified = file.lastModified()
             val length = if (file.isFile) file.length() else 0L
+            // A custom icon (Properties → Change Icon) must invalidate the cached item even though
+            // the file itself did not change, hence the stamp.
+            val stamp = io.github.norbertweb.bluebird.ui.components.ItemCustomization.stamp(getApplication(), file)
             val cached = desktopInfoCache[path]
             if (cached != null && cached.modified == modified &&
-                cached.length == length && cached.isDirectory == file.isDirectory) {
+                cached.length == length && cached.isDirectory == file.isDirectory &&
+                cached.customStamp == stamp) {
                 cached.info
             } else {
                 val info = io.github.norbertweb.bluebird.ui.components.loadDesktopFileInfo(file, getApplication())
-                desktopInfoCache[path] = DesktopInfoCacheEntry(modified, length, file.isDirectory, info)
+                desktopInfoCache[path] = DesktopInfoCacheEntry(modified, length, file.isDirectory, stamp, info)
                 info
             }
         }
@@ -1233,7 +1238,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val file = File(oldPath)
             if (file.exists()) {
                 val dest = File(file.parent, newName)
-                file.renameTo(dest)
+                if (file.renameTo(dest)) {
+                    val app = getApplication<Application>()
+                    io.github.norbertweb.bluebird.ui.components.ItemCustomization.migrate(app, file, dest)
+                    io.github.norbertweb.bluebird.ui.components.StartPinnedItems.migrate(app, file, dest)
+                }
             }
             withContext(Dispatchers.Main) { refreshDesktopFiles() }
         }

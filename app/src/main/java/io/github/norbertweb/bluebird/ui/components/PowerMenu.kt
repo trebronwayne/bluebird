@@ -138,7 +138,9 @@ fun PowerTransitionOverlay() {
 
     BackHandler(enabled = true) { /* not cancellable once started, like the real thing */ }
 
-    val fade by animateFloatAsState(1f, tween(450), label = "powerFade")
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val fade by animateFloatAsState(if (shown) 1f else 0f, tween(450), label = "powerFade")
     LaunchedEffect(action) {
         delay(2800)
         when (action) {

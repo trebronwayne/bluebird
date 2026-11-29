@@ -1601,7 +1601,7 @@ private fun LibraryPane(
                     if (state.searchQuery.isEmpty()) Text(stringResource(R.string.search_2), color = tcm, fontSize = 14.sp)
                     androidx.compose.foundation.text.BasicTextField(
                         value = state.searchQuery, onValueChange = { state.searchQuery = it },
-                        textStyle = androidx.compose.ui.text.TextStyle(color = tc, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, color = tc, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                         cursorBrush = SolidColor(FTV.Accent), singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -3475,7 +3475,7 @@ private fun AddToPlaylistDialog(
                         if (newName.isEmpty()) Text(stringResource(R.string.playlist_name), color = tcm, fontSize = 13.sp)
                         androidx.compose.foundation.text.BasicTextField(
                             value = newName, onValueChange = { newName = it },
-                            textStyle = androidx.compose.ui.text.TextStyle(color = tc, fontSize = 14.sp),
+                            textStyle = androidx.compose.ui.text.TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, color = tc, fontSize = 14.sp),
                             cursorBrush = SolidColor(FTV.Accent), singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -3533,7 +3533,7 @@ private fun NamePromptDialog(
             ) {
                 androidx.compose.foundation.text.BasicTextField(
                     value = value, onValueChange = { value = it },
-                    textStyle = androidx.compose.ui.text.TextStyle(color = tc, fontSize = 14.sp),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, color = tc, fontSize = 14.sp),
                     cursorBrush = SolidColor(FTV.Accent), singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

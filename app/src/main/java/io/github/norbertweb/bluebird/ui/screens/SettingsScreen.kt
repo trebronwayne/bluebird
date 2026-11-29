@@ -278,7 +278,9 @@ fun SettingsScreen(
                 }
             }
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val columns = (maxWidth / 250.dp).toInt().coerceIn(1, 4)
+                // Read maxWidth here: inside the Column below it is shadowed by ColumnScope.
+                val boxWidth = maxWidth
+                val columns = (boxWidth / 250.dp).toInt().coerceIn(1, 4)
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -287,7 +289,7 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     // Header: account on the left, search on the right (stacked when narrow).
-                    val narrow = maxWidth < 560.dp
+                    val narrow = boxWidth < 560.dp
                     @Composable fun AccountBlock(modifier: Modifier) {
                         Row(
                             modifier = modifier
@@ -337,7 +339,7 @@ fun SettingsScreen(
                                 value = query,
                                 onValueChange = { query = it },
                                 singleLine = true,
-                                textStyle = androidx.compose.ui.text.TextStyle(color = textColor, fontSize = (13.5f * scale).sp),
+                                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, color = textColor, fontSize = (13.5f * scale).sp),
                                 cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
                                 modifier = Modifier.weight(1f),
                                 decorationBox = { inner ->

@@ -581,7 +581,7 @@ private fun WidgetPickerSheet(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = textColor, fontSize = (13 * textScale).sp),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, color = textColor, fontSize = (13 * textScale).sp),
                         cursorBrush = Brush.verticalGradient(listOf(LocalWidgetAccent.current, LocalWidgetAccent.current)),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -2549,7 +2549,7 @@ private fun TodoWidget(isDark: Boolean, context: Context, textScale: Float) {
                     value = newTaskText, onValueChange = { newTaskText = it },
                     modifier = Modifier.weight(1f).focusRequester(focusRequester), singleLine = true,
                     placeholder = { Text(stringResource(R.string.new_task), fontSize = (12 * textScale).sp) },
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = (13 * textScale).sp, color = textColor),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, fontSize = (13 * textScale).sp, color = textColor),
                     shape = RoundedCornerShape(10.dp),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
@@ -2641,7 +2641,7 @@ private fun StickyNotesWidget(isDark: Boolean, context: Context, textScale: Floa
                     value = newNoteText,
                     onValueChange = { newNoteText = it },
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).heightIn(min = 48.dp),
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = (13 * textScale).sp, color = Color(0xFF3E3A2E), fontWeight = FontWeight.Medium),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, fontSize = (13 * textScale).sp, color = Color(0xFF3E3A2E), fontWeight = FontWeight.Medium),
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (newNoteText.isEmpty()) {

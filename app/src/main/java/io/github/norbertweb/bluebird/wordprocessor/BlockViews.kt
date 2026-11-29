@@ -72,7 +72,7 @@ fun SimpleDocumentEditor(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 20.dp),
-        textStyle = TextStyle(color = textColor, fontSize = 16.sp, lineHeight = 24.sp),
+        textStyle = TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, color = textColor, fontSize = 16.sp, lineHeight = 24.sp),
         visualTransformation = remember(doc.id) { DocumentVisualTransformation(doc) },
         cursorBrush = SolidColor(textColor),
     )

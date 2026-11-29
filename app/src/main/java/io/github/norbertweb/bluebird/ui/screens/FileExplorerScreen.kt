@@ -1376,7 +1376,35 @@ private fun FileListArea(
     // sorted listing (and any icon it affects, e.g. extension change) is correct.
     fun commitRename(fileItem: RealFileItem, newName: String): Boolean {
         val target = fileItem.file
+        if (target.isFile && target.extension.equals("desktop", ignoreCase = true)) {
+            // A shortcut shows its `label=` everywhere (desktop, Start, here), so renaming one
+            // changes that label, and keeps the file name in step with it.
+            val label = newName.trim().removeSuffix(".desktop").replace('/', '_').trim()
+            if (label.isEmpty()) return false
+            val renamed = File(target.parentFile, "$label.desktop")
+            if (!renamed.exists() || renamed.absolutePath == target.absolutePath) {
+                io.github.norbertweb.bluebird.ui.components.ItemCustomization.setShortcutLabel(target, label)
+                var dest = target
+                if (renamed.absolutePath != target.absolutePath && target.renameTo(renamed)) {
+                    io.github.norbertweb.bluebird.ui.components.ItemCustomization.migrate(context, target, renamed)
+                    io.github.norbertweb.bluebird.ui.components.StartPinnedItems.migrate(context, target, renamed)
+                    dest = renamed
+                }
+                state.renamingPath = null
+                state.renamingDraft = null
+                state.selectedFiles = state.selectedFiles.mapTo(linkedSetOf()) {
+                    if (it == target.absolutePath) dest.absolutePath else it
+                }
+                onReload()
+                return true
+            }
+            android.widget.Toast.makeText(context, ui(context, "A file with that name already exists"), android.widget.Toast.LENGTH_SHORT).show()
+            return false
+        }
         return commitInlineRename(target, newName, context) { dest ->
+            // Keep a folder/file's custom icon and Start pin attached across the rename.
+            io.github.norbertweb.bluebird.ui.components.ItemCustomization.migrate(context, target, dest)
+            io.github.norbertweb.bluebird.ui.components.StartPinnedItems.migrate(context, target, dest)
             state.renamingPath = null
             state.renamingDraft = null
             state.selectedFiles = state.selectedFiles.mapTo(linkedSetOf()) {
@@ -1669,10 +1697,11 @@ private fun FileExplorerDialogs(
     }
 
     state.propertiesTarget?.let { target ->
-        FilePropertiesDialog(
-            target = target,
+        io.github.norbertweb.bluebird.ui.components.ItemPropertiesDialog(
+            file = target.file,
             isDark = isDark,
-            onDismiss = { state.propertiesTarget = null }
+            onDismiss = { state.propertiesTarget = null },
+            onChanged = onReload
         )
     }
 
@@ -1773,7 +1802,7 @@ private fun Win11TextField(
         value = value,
         onValueChange = onValueChange,
         singleLine = true,
-        textStyle = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+        textStyle = TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
         shape = RoundedCornerShape(4.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = colors.accent,
@@ -2051,7 +2080,7 @@ private fun CommandBar(
                                 value = searchQuery,
                                 onValueChange = onSearchChange,
                                 singleLine = true,
-                                textStyle = TextStyle(color = textColor, fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
+                                textStyle = TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, color = textColor, fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
                                 cursorBrush = SolidColor(bluebirdColors.AccentBlue),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -2797,6 +2826,17 @@ private fun FileExplorerThumbnail(
             }
         }
     }
+    // Custom icon (Properties → Change Icon), or — for shortcuts — the icon the shortcut shows on
+    // the desktop, so Explorer sees exactly the same icon and name.
+    val customVersion = io.github.norbertweb.bluebird.ui.components.ItemCustomization.version
+    val customIcon by produceState<Bitmap?>(null, item.file.absolutePath, item.lastModified, customVersion) {
+        value = withContext(Dispatchers.IO) {
+            io.github.norbertweb.bluebird.ui.components.ItemCustomization.loadIcon(context, item.file)
+                ?: if (!item.isDirectory && extension == "desktop")
+                    runCatching { io.github.norbertweb.bluebird.ui.components.loadDesktopFileInfo(item.file, context)?.iconBitmap }.getOrNull()
+                else null
+        }
+    }
     val videoThumbnail by produceState<Bitmap?>(
         initialValue = null,
         item.file.absolutePath,
@@ -2810,6 +2850,14 @@ private fun FileExplorerThumbnail(
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         when {
+            customIcon != null -> {
+                Image(
+                    bitmap = customIcon!!.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.size(iconSize),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                )
+            }
             isImage -> {
                 // Coil handles decoding/downsampling off the UI thread. This is a
                 // thumbnail only; Explorer never renders the file itself.
@@ -2913,7 +2961,7 @@ private fun InlineRenameField(
             onDraftChange(it.text)
         },
         singleLine = true,
-        textStyle = TextStyle(
+        textStyle = TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current,
             color = textColor,
             fontSize = if (isGrid) 12.5.sp else 13.5.sp,
             fontWeight = FontWeight.Medium,
@@ -3018,7 +3066,9 @@ private fun ListFileItem(
             )
         } else {
             Text(
-                item.name,
+                remember(item.file.absolutePath, item.lastModified) {
+                    io.github.norbertweb.bluebird.ui.components.ItemCustomization.shortcutLabel(item.file) ?: item.name
+                },
                 color = textColor,
                 fontSize = 13.5.sp,
                 fontWeight = if (item.isDirectory) FontWeight.SemiBold else FontWeight.Medium,
@@ -3121,7 +3171,9 @@ private fun GridFileItem(
             )
         } else {
             Text(
-                item.name,
+                remember(item.file.absolutePath, item.lastModified) {
+                    io.github.norbertweb.bluebird.ui.components.ItemCustomization.shortcutLabel(item.file) ?: item.name
+                },
                 color = textColor,
                 fontSize = 12.sp,
                 fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal,

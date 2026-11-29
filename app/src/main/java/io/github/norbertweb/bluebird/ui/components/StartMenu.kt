@@ -1011,7 +1011,9 @@ private fun PinnedView(
         }
 
         item {
-            if (pinnedApps.isEmpty() && pinnedBuiltInApps.isEmpty()) {
+            val pinnedDesktopVersion = StartPinnedItems.version
+            val pinnedDesktopItemCount = remember(pinnedDesktopVersion) { StartPinnedItems.existing(context).size }
+            if (pinnedApps.isEmpty() && pinnedBuiltInApps.isEmpty() && pinnedDesktopItemCount == 0) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1068,6 +1070,11 @@ private fun PinnedView(
                         },
                         category   = AppCategory.SYSTEM
                     )
+                }
+                // Desktop shortcuts, folders and files pinned from the desktop context menu.
+                if (pinnedDesktopItemCount > 0) {
+                    if (pinnedApps.isNotEmpty() || pinnedBuiltInApps.isNotEmpty()) Spacer(Modifier.height(6.dp))
+                    PinnedDesktopItemsGrid(isDark = isDark, editMode = editMode, viewModel = viewModel)
                 }
             }
             Spacer(Modifier.height(18.dp))

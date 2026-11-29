@@ -22,7 +22,7 @@ import java.util.UUID
 // ---- Character formatting -------------------------------------------------------------------
 
 enum class FontChoice(val label: String, val family: FontFamily) {
-    CALIBRI("Calibri", FontFamily.SansSerif),
+    CALIBRI("Calibri", io.github.norbertweb.bluebird.ui.theme.SelawikFontFamily),
     CAMBRIA("Cambria", FontFamily.Serif),
     CONSOLAS("Consolas", FontFamily.Monospace),
     ARIAL("Arial", FontFamily.SansSerif)

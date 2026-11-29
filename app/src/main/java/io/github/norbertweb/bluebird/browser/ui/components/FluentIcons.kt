@@ -142,7 +142,7 @@ fun BrowserTextField(
         onValueChange = onValueChange,
         modifier = modifier.height(36.dp),
         singleLine = true,
-        textStyle = androidx.compose.ui.text.TextStyle(color = textColor, fontSize = fontSize),
+        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, color = textColor, fontSize = fontSize),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { onImeGo() }),
         decorationBox = { innerTextField ->

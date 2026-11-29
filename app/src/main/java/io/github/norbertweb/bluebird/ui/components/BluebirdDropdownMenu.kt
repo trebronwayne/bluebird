@@ -1,6 +1,8 @@
 package io.github.norbertweb.bluebird.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.clip
@@ -166,8 +168,8 @@ fun BluebirdMenuItem(
 ) {
     val isDark = LocalIsDarkTheme.current
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val hovered by androidx.compose.foundation.interaction.collectIsHoveredAsState(interaction)
-    val pressed by androidx.compose.foundation.interaction.collectIsPressedAsState(interaction)
+    val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
     val fill = when {
         !enabled -> Color.Transparent
         pressed  -> if (isDark) DS.pressedDark else DS.pressedLight
