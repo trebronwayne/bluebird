@@ -47,6 +47,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -202,302 +205,278 @@ private enum class SettingsCategory(val label: String, val icon: CategoryIcon) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ROOT SCREEN
+// ROOT SCREEN — Windows 11 Settings
+//
+// One home page: a header (account + "Find a setting") and a grid of category tiles, each with
+// an icon, a title and a one-line summary. Tapping a tile opens that category as its own page
+// with a "Settings > Category" breadcrumb and a back arrow. There is no sidebar any more: the
+// side rail took a large share of the window and made small windows feel cramped.
 // ─────────────────────────────────────────────────────────────────────────────
+
+/** One-line summary shown under each tile title. English source text: shown through ui(). */
+private fun SettingsCategory.summary(): String = when (this) {
+    SettingsCategory.LANGUAGE         -> "Display language and region"
+    SettingsCategory.APPEARANCE       -> "Theme, wallpaper, taskbar and effects"
+    SettingsCategory.SYSTEM           -> "Default launcher and notifications"
+    SettingsCategory.ACCOUNTS         -> "Your name, picture and sign-in"
+    SettingsCategory.PRIVACY_SECURITY -> "Diagnostics and data"
+    SettingsCategory.FEEDBACK_UPDATES -> "Send feedback, check for updates"
+    SettingsCategory.BPK_APPS         -> "Build and install BPK apps"
+    SettingsCategory.ABOUT            -> "Device, version and support"
+}
+
+// Windows 11 Settings palette: Mica base, a faint card layer on top, thin neutral strokes.
+private fun settingsBase(dark: Boolean)  = if (dark) Color(0xFF202020) else Color(0xFFF3F3F3)
+private fun settingsCard(dark: Boolean)  = if (dark) Color(0xFF2B2B2B) else Color(0xFFFBFBFB)
+private fun settingsStroke(dark: Boolean) = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
 
 @Composable
 fun SettingsScreen(
     isDark: Boolean, // kept for source compatibility with existing call sites; ignored — see effectiveDark below
     viewModel: LauncherViewModel? = null,
-    // Optional deep-link into a specific category, e.g. "APPEARANCE" or
-    // "TASKBAR" — matches SettingsCategory enum names. Passed through
-    // openWindow(LauncherScreen.SETTINGS, extras = mapOf("category" to "...")).
-    // Falls back to SYSTEM (the old default) when null or unrecognized.
+    // Optional deep-link into a specific category (matches SettingsCategory enum names), passed
+    // through openWindow(LauncherScreen.SETTINGS, extras = mapOf("category" to "...")).
+    // With no deep link the Settings home page is shown.
     initialCategory: String? = null
 ) {
     val context  = LocalContext.current
     val uiState  = viewModel?.uiState?.collectAsState()?.value
 
-    // Single source of truth for light/dark (see Theme.kt / LocalIsDarkTheme)
-    // — was falling back through uiState?.isDarkTheme, a flag that no longer
-    // drives theme anywhere else in the app.
+    // Single source of truth for light/dark (see Theme.kt / LocalIsDarkTheme).
     val effectiveDark  = LocalIsDarkTheme.current
-    // Windows 11 "Mica" palette — softer neutrals than pure black/white, with the
-    // nav rail one shade off the content pane like the real Settings app. This is
-    // now the only palette Settings uses: the old "Special" purple reskin has been
-    // removed along with the custom theme picker below, since the launcher now
-    // always follows the system's own light/dark + dynamic-color theme (Theme.kt)
-    // rather than offering its own set of skins.
-    //
-    // Re-toned to match Action Center's exact surface language (same neutral
-    // #1F1F1F / #F8F8F8 fill, same bluebirdColors accent) instead of the old
-    // bespoke slate/indigo "Mica" palette — Settings and Action Center should
-    // read as one consistent design language, not two separately-skinned
-    // surfaces. Nav rail stays one shade off content, same three-tone Mica
-    // rhythm as before, just recolored to this neutral family.
     val textColor      = if (effectiveDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-    val bgColor        = if (effectiveDark) Color(0xFF1F1F1F)          else Color(0xFFF8F8F8)
-    val surfaceBg      = if (effectiveDark) Color(0xFF2A2A2A)          else Color(0xFFFFFFFF)
-    val navBg          = if (effectiveDark) Color(0xFF242424)          else Color(0xFFEFEFEF)
+    val baseBg         = settingsBase(effectiveDark)
+    val cardBg         = settingsCard(effectiveDark)
+    val stroke         = settingsStroke(effectiveDark)
+    val accent         = bluebirdColors.AccentBlue
+    val scale          = uiState?.textScale ?: 1f
 
-    val resolvedBg      = bgColor
-    val resolvedNav     = navBg
-    val resolvedSurface = surfaceBg
-    val resolvedText    = textColor
-    val specialAccent   = bluebirdColors.AccentBlue
-
-    // Lets callers deep-link straight into a category — e.g. Desktop.kt's
-    // right-click "Personalize" now opens Settings at APPEARANCE instead of
-    // showing its own dialog, and Taskbar.kt's settings gear opens TASKBAR.
-    val selectedCategoryState = remember {
-        mutableStateOf<SettingsCategory>(
+    // null = home page. A deep link (or the start category stored by other screens) opens
+    // straight into that category.
+    var selected by remember {
+        mutableStateOf<SettingsCategory?>(
             initialCategory
                 ?.let { name -> SettingsCategory.entries.find { it.name == name } }
                 ?: DesktopPreferences(context).consumeSettingsStartCategory()
                     ?.let { name -> SettingsCategory.entries.find { it.name == name } }
-                ?: SettingsCategory.APPEARANCE
         )
     }
-    var navSearch by remember { mutableStateOf("") }
-    val visibleCategories = remember(navSearch) {
-        if (navSearch.isBlank()) SettingsCategory.entries.toList()
-        else SettingsCategory.entries.filter { it.label.contains(navSearch, ignoreCase = true) }
-    }
+    var query by remember { mutableStateOf("") }
 
-    // ── Auto-collapsing nav rail ────────────────────────────────────────────
-    // The nav pane shrinks to an icon-only rail 3s after the user stops
-    // touching it, freeing width for the content pane. It expands instantly
-    // on any interaction (tap, search typing, or scrolling the category
-    // list) and the collapse timer doesn't run at all while mid-scroll.
-    val navListState = rememberLazyListState()
-    var navInteractionTick by remember { mutableStateOf(0) }
-    var isNavExpanded by remember { mutableStateOf(true) }
-    // Bump this from any tap/typing in the nav pane to keep it open and
-    // restart the 3s countdown.
-    val pokeNav: () -> Unit = { navInteractionTick++ }
-
-    LaunchedEffect(navInteractionTick, navListState.isScrollInProgress) {
-        isNavExpanded = true
-        if (!navListState.isScrollInProgress) {
-            // Was 3s, which collapsed the pane while people were still reading it.
-            // Now one minute of inactivity, or double-tap empty space in the pane.
-            delay(NAV_AUTO_COLLAPSE_MS)
-            isNavExpanded = false
-        }
-    }
-
-    // Single source of truth for the whole transition: width and label
-    // opacity used to be two independently-animated values (a tween'd width
-    // plus an instant if/else that showed or hid the labels), which is what
-    // made the collapse look like it "broke" — the labels were popping in
-    // or out at a different moment than the width was still moving. Now
-    // both are derived from one progress value, so they're always in step.
-    val expandProgress by animateFloatAsState(
-        targetValue = if (isNavExpanded) 1f else 0f,
-        animationSpec = tween(320, easing = FastOutSlowInEasing),
-        label = "navExpandProgress"
-    )
-    val navWidth = lerp(64.dp, 256.dp, expandProgress)
-    // Labels fade out well before the pane finishes narrowing (and fade in
-    // only once it's mostly open), so text is never visibly squeezed while
-    // still opaque — by the time the row gets cramped it's already invisible.
-    val labelAlpha = ((expandProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
-
-    Row(modifier = Modifier.fillMaxSize().background(micaOr(resolvedBg))) {
-
-        // ── Left nav pane ─────────────────────────────────────────────────────
-        Column(
-            modifier = Modifier
-                .width(navWidth)
-                .fillMaxHeight()
-                .background(micaOr(resolvedNav))
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { pokeNav() },
-                        // Double-tap on empty space collapses the pane right away.
-                        onDoubleTap = { isNavExpanded = false }
-                    )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(micaOr(baseBg))
+    ) {
+        val current = selected
+        if (current == null) {
+            // ── HOME ─────────────────────────────────────────────────────────
+            val matches = remember(query) {
+                if (query.isBlank()) SettingsCategory.entries.toList()
+                else SettingsCategory.entries.filter {
+                    it.label.contains(query, ignoreCase = true) || it.summary().contains(query, ignoreCase = true)
                 }
-                .padding(horizontal = 8.dp, vertical = 8.dp)
-        ) {
-            // Gated by `expandProgress > 0.001f` rather than the raw boolean so this
-            // block stays composed (and fading via labelAlpha) for the full width
-            // animation, then drops out of layout only once it's already fully
-            // invisible — that's what stops the old "pop then catch up" look.
-            if (uiState != null && expandProgress > 0.001f) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(labelAlpha)
-                        .clip(RoundedCornerShape(4.dp))
-                        .clickable { pokeNav(); selectedCategoryState.value = SettingsCategory.ACCOUNTS }
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(modifier = Modifier.size(40.dp)) {
-                        if (uiState.userProfile.profilePicturePath.isNotEmpty()) {
-                            // FIX: same Crop fix as the Accounts screen avatar — without it,
-                            // non-square photos are letterboxed (Fit) into a thin vertical strip.
-                            AsyncImage(
-                                model = Uri.parse(uiState.userProfile.profilePicturePath),
-                                contentDescription = stringResource(R.string.profile_picture),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().clip(CircleShape)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier.fillMaxSize().background(specialAccent, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(painter = painterResource(R.drawable.ic_user), contentDescription = null, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(uiState.userProfile.userName,
-                            style      = MaterialTheme.typography.titleSmall,
-                            color      = resolvedText,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize   = (13 * uiState.textScale).sp,
-                            maxLines   = 1, overflow = TextOverflow.Ellipsis)
-                        Text(stringResource(R.string.local_account),
-                            style    = MaterialTheme.typography.labelSmall,
-                            color    = resolvedText.copy(alpha = 0.5f))
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-
-                // Windows 11 style "Find a setting" search box
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(labelAlpha)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(resolvedBg)
-                        .border(1.dp, resolvedText.copy(alpha = 0.1f), RoundedCornerShape(18.dp))
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
-                ) {
-                    Image(painter = painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.size(16.dp))
-                    BasicTextField(
-                        value = navSearch,
-                        onValueChange = { navSearch = it; pokeNav() },
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = resolvedText, fontSize = (13 * (uiState?.textScale ?: 1f)).sp),
-                        modifier = Modifier.weight(1f),
-                        // FIX: decorationBox's content isn't auto-wrapped in any layout — the
-                        // placeholder Text and inner() were being emitted as bare siblings with
-                        // no shared alignment, which is exactly what made the caret render off
-                        // from the placeholder/typed text instead of sitting centered on it.
-                        // Same root cause as the earlier FileExplorer/MediaPlayer search-box fix,
-                        // different code shape (decorationBox vs. an unwrapped Box).
-                        decorationBox = { inner ->
-                            Box(contentAlignment = Alignment.CenterStart) {
-                                if (navSearch.isEmpty()) Text(stringResource(R.string.settings_find), color = resolvedText.copy(alpha = 0.4f), fontSize = (13 * (uiState?.textScale ?: 1f)).sp)
-                                inner()
-                            }
-                        }
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
             }
-
-            LazyColumn(state = navListState, modifier = Modifier.weight(1f)) {
-                items(visibleCategories, key = { it.name }) { cat ->
-                val isSelected = selectedCategoryState.value == cat
-                Row(
-                    // Padding and arrangement are now fixed regardless of expand
-                    // state (only the label's own alpha + composition change) —
-                    // that's what removes the old layout "snap": previously the
-                    // padding/arrangement flipped instantly on the isNavExpanded
-                    // boolean while the width was still mid-animation, which is
-                    // what made the icon visibly jump mid-transition.
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val columns = (maxWidth / 250.dp).toInt().coerceIn(1, 4)
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 1.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSelected) specialAccent.copy(alpha = 0.15f) else Color.Transparent)
-                        .clickable { pokeNav(); selectedCategoryState.value = cat }
-                        .padding(horizontal = 10.dp, vertical = 12.dp),
-                    verticalAlignment  = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 28.dp, vertical = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    // Selection indicator — always present (not gated on expand
-                    // state) since Icons8 PNGs are full-color and can't be tinted
-                    // to show selection the way the old Fluent vectors could; this
-                    // bar now does that job at every width, collapsed or open.
+                    // Header: account on the left, search on the right (stacked when narrow).
+                    val narrow = maxWidth < 560.dp
+                    @Composable fun AccountBlock(modifier: Modifier) {
+                        Row(
+                            modifier = modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { selected = SettingsCategory.ACCOUNTS }
+                                .padding(vertical = 4.dp, horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Box(Modifier.size(56.dp)) {
+                                val pic = uiState?.userProfile?.profilePicturePath.orEmpty()
+                                if (pic.isNotEmpty()) {
+                                    AsyncImage(
+                                        model = Uri.parse(pic),
+                                        contentDescription = stringResource(R.string.profile_picture),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                    )
+                                } else {
+                                    Box(Modifier.fillMaxSize().background(accent, CircleShape), contentAlignment = Alignment.Center) {
+                                        Image(painter = painterResource(R.drawable.ic_user), contentDescription = null, modifier = Modifier.size(28.dp))
+                                    }
+                                }
+                            }
+                            Column {
+                                Text(
+                                    uiState?.userProfile?.userName ?: "Settings",
+                                    color = textColor, fontWeight = FontWeight.SemiBold,
+                                    fontSize = (20 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                                Text(stringResource(R.string.local_account), color = textColor.copy(alpha = 0.65f), fontSize = (12.5f * scale).sp)
+                            }
+                        }
+                    }
+                    @Composable fun SearchBox(modifier: Modifier) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(cardBg)
+                                .border(1.dp, stroke, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Image(painter = painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.size(16.dp))
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = androidx.compose.ui.text.TextStyle(color = textColor, fontSize = (13.5f * scale).sp),
+                                cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
+                                modifier = Modifier.weight(1f),
+                                decorationBox = { inner ->
+                                    Box(contentAlignment = Alignment.CenterStart) {
+                                        if (query.isEmpty()) Text(stringResource(R.string.settings_find), color = textColor.copy(alpha = 0.5f), fontSize = (13.5f * scale).sp)
+                                        inner()
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    if (narrow) {
+                        AccountBlock(Modifier.fillMaxWidth())
+                        SearchBox(Modifier.fillMaxWidth())
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                            AccountBlock(Modifier.weight(1f))
+                            SearchBox(Modifier.widthIn(max = 360.dp).weight(1f))
+                        }
+                    }
+
+                    if (matches.isEmpty()) {
+                        Text(ui("No settings found"), color = textColor.copy(alpha = 0.6f), fontSize = (14 * scale).sp)
+                    }
+
+                    // Tile grid: rows of [columns] equally sized tiles.
+                    matches.chunked(columns).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            row.forEach { cat ->
+                                SettingsTile(
+                                    cat = cat, textColor = textColor, cardBg = cardBg, stroke = stroke,
+                                    accent = accent, scale = scale, isDark = effectiveDark,
+                                    modifier = Modifier.weight(1f)
+                                ) { selected = cat }
+                            }
+                            // Keep the last row's tiles the same width as the others.
+                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+        } else {
+            // ── CATEGORY PAGE ────────────────────────────────────────────────
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(micaLayerOr(baseBg, effectiveDark))
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 28.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                // Breadcrumb: back arrow  ·  Settings  >  Category
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(
                         modifier = Modifier
-                            .width(3.dp)
-                            .height(if (isSelected) 16.dp else 0.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(if (isSelected) specialAccent else Color.Transparent)
-                    )
-                    CategoryIconView(cat.icon, modifier = Modifier.size(18.dp),
-                        tint = if (isSelected) specialAccent else resolvedText.copy(alpha = 0.75f))
-                    if (expandProgress > 0.001f) {
-                        Text(ui(cat.label),
-                            color      = if (isSelected) specialAccent else resolvedText,
-                            fontSize   = (13 * (uiState?.textScale ?: 1f)).sp,
-                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                            maxLines   = 1, overflow = TextOverflow.Ellipsis,
-                            modifier   = Modifier.alpha(labelAlpha))
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { selected = null },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            FluentIcons.Regular.ChevronRight, stringResource(R.string.setup_back),
+                            tint = textColor.copy(alpha = 0.85f),
+                            modifier = Modifier.size(18.dp).rotate(180f)
+                        )
                     }
+                    Text(
+                        stringResource(R.string.appname_settings),
+                        color = textColor.copy(alpha = 0.62f), fontSize = (22 * scale).sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { selected = null }.padding(horizontal = 4.dp)
+                    )
+                    Icon(FluentIcons.Regular.ChevronRight, null, tint = textColor.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
+                    Text(
+                        ui(current.label),
+                        color = textColor, fontSize = (22 * scale).sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
                 }
+
+                val args = ScreenArgs(effectiveDark, textColor, micaCardOr(cardBg, effectiveDark), accent, uiState, viewModel, context, scale = scale)
+                when (current) {
+                    SettingsCategory.LANGUAGE         -> LanguageSettings(args)
+                    SettingsCategory.APPEARANCE       -> AppearanceSettings(args)
+                    SettingsCategory.SYSTEM           -> SystemSettings(args)
+                    SettingsCategory.ACCOUNTS         -> AccountsSettings(args)
+                    SettingsCategory.PRIVACY_SECURITY -> PrivacySecuritySettings(args)
+                    SettingsCategory.FEEDBACK_UPDATES -> FeedbackUpdatesSettings(args)
+                    SettingsCategory.BPK_APPS         -> BpkAppsSettings(args)
+                    SettingsCategory.ABOUT            -> AboutSettings(args)
                 }
             }
         }
+    }
+}
 
-        // Crisp pane separation, matching Windows 11's thin divider between
-        // its nav rail and content area (previously the two panes only
-        // differed by background color, with no hard edge between them).
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .width(1.dp)
-                .background(resolvedText.copy(alpha = 0.08f))
-        )
-
-        // ── Right content area ────────────────────────────────────────────────
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .background(micaLayerOr(resolvedBg, effectiveDark))
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 36.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CategoryIconView(selectedCategoryState.value.icon, modifier = Modifier.size(22.dp), tint = specialAccent)
-                }
-                Text(ui(selectedCategoryState.value.label),
-                    style      = MaterialTheme.typography.headlineSmall,
-                    color      = resolvedText,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize   = (26 * (uiState?.textScale ?: 1f)).sp)
+/** A Windows 11-style settings tile: icon on the left, title and one-line summary on the right. */
+@Composable
+private fun SettingsTile(
+    cat: SettingsCategory,
+    textColor: Color,
+    cardBg: Color,
+    stroke: Color,
+    accent: Color,
+    scale: Float,
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    var pressed by remember { mutableStateOf(false) }
+    val fill = when {
+        pressed -> if (isDark) Color(0xFF353535) else Color(0xFFF0F0F0)
+        else    -> micaCardOr(cardBg, isDark)
+    }
+    Row(
+        modifier = modifier
+            .heightIn(min = 84.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(fill)
+            .border(1.dp, stroke, RoundedCornerShape(8.dp))
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = { pressed = true; tryAwaitRelease(); pressed = false },
+                    onTap = { onClick() }
+                )
             }
-
-            val args = ScreenArgs(effectiveDark, resolvedText, micaCardOr(resolvedSurface, effectiveDark), specialAccent, uiState, viewModel, context,
-                scale = uiState?.textScale ?: 1f)
-
-            when (selectedCategoryState.value) {
-                SettingsCategory.LANGUAGE            -> LanguageSettings(args)
-                SettingsCategory.APPEARANCE       -> AppearanceSettings(args)
-                SettingsCategory.SYSTEM           -> SystemSettings(args)
-                SettingsCategory.ACCOUNTS         -> AccountsSettings(args)
-                SettingsCategory.PRIVACY_SECURITY -> PrivacySecuritySettings(args)
-                SettingsCategory.FEEDBACK_UPDATES -> FeedbackUpdatesSettings(args)
-                SettingsCategory.BPK_APPS         -> BpkAppsSettings(args)
-                SettingsCategory.ABOUT            -> AboutSettings(args)
-            }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        CategoryIconView(cat.icon, modifier = Modifier.size(34.dp), tint = accent)
+        Column(Modifier.weight(1f)) {
+            Text(
+                ui(cat.label), color = textColor, fontSize = (14.5f * scale).sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                ui(cat.summary()), color = textColor.copy(alpha = 0.66f), fontSize = (12 * scale).sp,
+                lineHeight = (16 * scale).sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

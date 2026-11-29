@@ -485,14 +485,16 @@ fun ImageViewerScreen(
         state.loading = true
 
         val result = withContext(Dispatchers.IO) {
-            val baseProjection = arrayOf(
-                MediaStore.MediaColumns._ID,
-                MediaStore.MediaColumns.DISPLAY_NAME,
-                MediaStore.MediaColumns.SIZE,
-                MediaStore.MediaColumns.DATE_MODIFIED,
-                MediaStore.MediaColumns.RELATIVE_PATH,
-                MediaStore.MediaColumns.MIME_TYPE
-            )
+            // RELATIVE_PATH only exists on API 29+. Asking for it on API 26-28 (our minSdk is 26)
+            // made the whole query fail with "no such column: relative_path" and crashed the app.
+            val baseProjection = buildList {
+                add(MediaStore.MediaColumns._ID)
+                add(MediaStore.MediaColumns.DISPLAY_NAME)
+                add(MediaStore.MediaColumns.SIZE)
+                add(MediaStore.MediaColumns.DATE_MODIFIED)
+                if (Build.VERSION.SDK_INT >= 29) add(MediaStore.MediaColumns.RELATIVE_PATH)
+                add(MediaStore.MediaColumns.MIME_TYPE)
+            }.toTypedArray()
 
             val projection = if (initialPath.isNotBlank()) {
                 baseProjection + MediaStore.MediaColumns.DATA
@@ -509,13 +511,22 @@ fun ImageViewerScreen(
 
             val found = LinkedHashMap<String, PhotoItem>()
 
-            context.contentResolver.query(
-                collection,
-                projection,
-                null,
-                null,
-                "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
-            )?.use { cursor ->
+            // A vendor MediaProvider can still reject the query (missing column, revoked
+            // permission). Treat that as "no photos" instead of crashing the launcher.
+            val photoCursor = try {
+                context.contentResolver.query(
+                    collection,
+                    projection,
+                    null,
+                    null,
+                    "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+                )
+            } catch (_: android.database.sqlite.SQLiteException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            }
+            photoCursor?.use { cursor ->
                 val idCol = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
                 val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
                 val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)

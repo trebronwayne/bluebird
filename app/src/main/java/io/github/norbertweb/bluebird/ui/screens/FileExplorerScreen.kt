@@ -2883,7 +2883,11 @@ private fun InlineRenameField(
 
     LaunchedEffect(item.file.absolutePath) {
         onDraftChange(item.name)
-        focusRequester.requestFocus()
+        // Wait one frame so the BasicTextField's focus node is attached before asking for focus.
+        // Requesting focus on a node that is mid-attach/detach (list scrolled, item recomposed,
+        // window closed) threw "visitAncestors called on an unattached node".
+        androidx.compose.runtime.withFrameNanos { }
+        runCatching { focusRequester.requestFocus() }
     }
 
     val accent = if (isDark) ExplorerDarkAccent else ExplorerAccentBlue
@@ -2898,7 +2902,7 @@ private fun InlineRenameField(
             commitInProgress = false
             // Keep edit mode open and focus the field again on invalid/duplicate names.
             value = value.copy(selection = androidx.compose.ui.text.TextRange(0, value.text.length))
-            focusRequester.requestFocus()
+            runCatching { focusRequester.requestFocus() }
         }
     }
 

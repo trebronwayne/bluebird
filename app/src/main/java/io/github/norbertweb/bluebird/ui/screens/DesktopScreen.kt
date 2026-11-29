@@ -84,21 +84,9 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
     // toastEvents flow (fires exactly once per new device notification).
     val activeToasts = remember { mutableStateListOf<ToastNotifData>() }
 
-    // One-time "Meet Aubree" welcome (new installs, and people who update).
-    var metAubree by remember { mutableStateOf(io.github.norbertweb.bluebird.ui.components.DesktopPreferences(context).metAubree) }
-    if (!metAubree) {
-        io.github.norbertweb.bluebird.ui.components.MeetAubreeDialog(isDark = isDarkNow) {
-            io.github.norbertweb.bluebird.ui.components.DesktopPreferences(context).metAubree = true
-            metAubree = true
-            // Aubree answers with a toast: happy, with a short welcome.
-            viewModel.postSystemNotification(
-                title    = io.github.norbertweb.bluebird.i18n.UiText.get(context, "Nice to meet you!"),
-                body     = io.github.norbertweb.bluebird.i18n.UiText.get(context, "Welcome to Bluebird"),
-                appLabel = "Aubree",
-                aubree   = com.trebronwayne.aubree.AubreeState.HAPPY
-            )
-        }
-    }
+    // The one-time "Meet Aubree" welcome dialog was removed. The "Welcome back" card below still
+    // runs, so it no longer waits for the dialog to have been dismissed.
+    val metAubree = true
 
     // "Welcome back": only when Bluebird starts fresh, that is when its process is new (it was closed or
     // Android stopped it, and now it is opened again). Switching back to a running Bluebird, rotating the
@@ -416,9 +404,8 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
             },
             onAction  = { url ->
                 if (url == io.github.norbertweb.bluebird.AppLinks.ACTION_OPEN_BPK_GUIDE) {
-                    // BPK reminder → Settings, straight to the "BPK apps" page
-                    io.github.norbertweb.bluebird.ui.components.DesktopPreferences(context).setSettingsStartCategory("BPK_APPS")
-                    viewModel.openWindow(io.github.norbertweb.bluebird.LauncherScreen.SETTINGS)
+                    // BPK reminder → the BPK developer guide in the Bluebird repository
+                    io.github.norbertweb.bluebird.AppLinks.openBpkGuide(context)
                 } else if (url == io.github.norbertweb.bluebird.AppLinks.ACTION_SHARE_APP) {
                     // "Share Bluebird" tip → Android share sheet carrying the Uptodown link
                     io.github.norbertweb.bluebird.AppLinks.shareApp(context, context.getString(R.string.share_bluebird))
@@ -443,6 +430,9 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
         if (uiState.showDefaultLauncherPrompt) {
             DefaultLauncherPrompt(onDismiss = { viewModel.dismissDefaultLauncherPrompt() })
         }
+
+        // ── 14. Windows 11 "Shutting down" / "Restarting" screen. LAST so it covers everything. ──
+        io.github.norbertweb.bluebird.ui.components.PowerTransitionOverlay()
     }
 }
 
