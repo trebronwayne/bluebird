@@ -45,56 +45,6 @@ import com.trebronwayne.aubree.compose.Aubree
 import io.github.norbertweb.bluebird.i18n.ui
 import io.github.norbertweb.bluebird.ui.theme.bluebirdColors
 
-/**
- * The one-time "Meet Aubree" welcome. Shown the first time the desktop appears after Aubree arrives,
- * so it covers both new installs and people who update.
- *
- * The three sentences go through ui(): until they are added to the translation files they show in
- * English in every language, which is how ui() treats text it does not know.
- */
-@Composable
-fun MeetAubreeDialog(isDark: Boolean, onDone: () -> Unit) {
-    val text = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-    Dialog(
-        onDismissRequest = {},
-        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)
-    ) {
-        Surface(
-            modifier = Modifier.widthIn(max = 360.dp),
-            shape = RoundedCornerShape(12.dp),
-            color = if (isDark) Color(0xFF2B2B2B) else Color(0xFFF9F9F9),
-            shadowElevation = 8.dp
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Aubree(state = AubreeState.WELCOME, size = 180.dp)
-                Text(
-                    ui("Meet Aubree \uD83E\uDD79"),
-                    color = text,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    ui("Aubree is Bluebird\u2019s new companion. She waits with you, cheers when things go well, and keeps you company when a screen is empty."),
-                    color = text.copy(alpha = 0.72f),
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center
-                )
-                Button(
-                    onClick = onDone,
-                    colors = ButtonDefaults.buttonColors(containerColor = bluebirdColors.AccentBlue, contentColor = Color.White)
-                ) {
-                    Text(ui("Say hi"))
-                }
-            }
-        }
-    }
-}
-
 /** Lives as long as the app process: tells whether this start has already been looked at. */
 object WelcomeBackState {
     @Volatile var handled = false

@@ -549,19 +549,19 @@ private fun TaskbarAppIcon(
                 expanded = showMenu,
                 onDismissRequest = { showMenu = false }
             ) {
-                DropdownMenuItem(
+                BluebirdMenuItem(
                     text = { Text(stringResource(R.string.open), color = textColor, fontSize = 12.sp) },
                     onClick = { showMenu = false; onClick() },
                     leadingIcon = { Icon(imageVector = FluentIcon.Open, contentDescription = null, tint = textColor,
                         modifier = Modifier.size(13.dp)) }
                 )
-                DropdownMenuItem(
+                BluebirdMenuItem(
                     text = { Text(stringResource(R.string.unpin_from_taskbar), color = textColor, fontSize = 12.sp) },
                     onClick = { showMenu = false; onLongClick() },
                     leadingIcon = { Icon(imageVector = FluentIcon.Pin, contentDescription = null, tint = textColor,
                         modifier = Modifier.size(13.dp)) }
                 )
-                DropdownMenuItem(
+                BluebirdMenuItem(
                     text = { Text(stringResource(R.string.close_window), color = DS.badgeRed, fontSize = 12.sp) },
                     onClick = { showMenu = false },
                     leadingIcon = { Icon(imageVector = FluentIcon.Dismiss, contentDescription = null, tint = DS.badgeRed,

@@ -752,16 +752,16 @@ fun WidgetsPanel(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> appWidgetHost.startListening()
-                Lifecycle.Event.ON_STOP  -> appWidgetHost.stopListening()
+                Lifecycle.Event.ON_START -> safeStartListening(appWidgetHost)
+                Lifecycle.Event.ON_STOP  -> safeStopListening(appWidgetHost)
                 else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        appWidgetHost.startListening()
+        safeStartListening(appWidgetHost)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            appWidgetHost.stopListening()
+            safeStopListening(appWidgetHost)
         }
     }
 
@@ -844,12 +844,23 @@ fun WidgetsPanel(
         if (bound) {
             finishAdding(newId, provider)
         } else {
-            bindLauncher.launch(
-                Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, newId)
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider.provider)
-                }
-            )
+            try {
+                bindLauncher.launch(
+                    Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, newId)
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider.provider)
+                    }
+                )
+            } catch (e: android.content.ActivityNotFoundException) {
+                // Some devices/ROMs ship no widget-bind permission screen. Release the id we
+                // allocated so it does not leak, and tell the user instead of crashing.
+                runCatching { appWidgetHost.deleteAppWidgetId(newId) }
+                android.widget.Toast.makeText(
+                    context,
+                    "This device does not allow Bluebird to host that widget.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
         }
         showWidgetPicker = false
     }
@@ -2905,4 +2916,16 @@ private fun ScreenTimeWidget(isDark: Boolean, context: Context, textScale: Float
             }
         }
     }
+}
+
+
+// Some OEM builds of AppWidgetServiceImpl throw a NullPointerException (surfaced to us as a
+// RuntimeException wrapping a RemoteException) from start/stopListening when a provider
+// is mid-update. Listening is best-effort UI refresh, so never let it take the launcher down.
+private fun safeStartListening(host: android.appwidget.AppWidgetHost) {
+    try { host.startListening() } catch (_: RuntimeException) { }
+}
+
+private fun safeStopListening(host: android.appwidget.AppWidgetHost) {
+    try { host.stopListening() } catch (_: RuntimeException) { }
 }

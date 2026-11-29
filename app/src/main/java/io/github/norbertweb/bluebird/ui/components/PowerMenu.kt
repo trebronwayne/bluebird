@@ -1,76 +1,98 @@
 package io.github.norbertweb.bluebird.ui.components
 
-import androidx.compose.ui.res.stringResource
-import io.github.norbertweb.bluebird.R
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.norbertweb.bluebird.R
+import io.github.norbertweb.bluebird.i18n.ui
 import io.github.norbertweb.bluebird.ui.theme.bluebirdColors
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 // ─────────────────────────────────────────────────────────
 // POWER MENU — scoped to Bluebird itself, not the device.
 //
-// The previous version tried to sleep/reboot/shut down the *phone* via
-// hidden system APIs and reflection (DevicePolicyManager.lockNow(),
-// PowerManager.reboot(), a reflected PowerManager.shutdown(...)). None of
-// that works on a normal, non-system-signed install — it's a silent
-// no-op on real devices, which made it a fake feature. Bluebird is a
-// launcher app, not the OS, so "power" here now means power over the
-// Bluebird app process itself:
-//   • Reload — restarts the Bluebird app
-//   • Shut Down — closes the Bluebird app
+// Bluebird is a launcher app, not the OS, so it cannot power off the phone. "Power" here means
+// power over the Bluebird app process:
+//   • Restart   — shows the Windows 11 "Restarting" screen, then relaunches Bluebird
+//   • Shut down — shows the Windows 11 "Shutting down" screen, then closes Bluebird
+//
+// The menu itself uses the shared Windows 11 flyout look (BluebirdDropdownMenu / BluebirdMenuItem)
+// so it matches the Start and taskbar menus instead of being its own one-off style.
 // ─────────────────────────────────────────────────────────
+
+enum class PowerAction { RESTART, SHUT_DOWN }
+
+/** Which power transition is on screen, if any. Rendered by [PowerTransitionOverlay]. */
+object PowerTransition {
+    var action by mutableStateOf<PowerAction?>(null)
+        private set
+
+    fun start(action: PowerAction) {
+        if (this.action == null) this.action = action
+    }
+}
+
 @Composable
 fun PowerMenuButton(
     isDark: Boolean,
-    textPrimary: androidx.compose.ui.graphics.Color
+    textPrimary: Color
 ) {
-    val context = LocalContext.current
     var showPowerMenu by remember { mutableStateOf(false) }
-
-    // Same panel chrome as the Start Menu shell: identical Acrylic tint,
-    // border color/alpha and corner radius, plus the same soft shadow -
-    // so this reads as the same surface as Start rather than a generic
-    // Material dropdown.
-    val panelBackground = if (isDark) ShellScrimDark
-        else ShellScrimLight
-    val panelBorder = if (isDark) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.09f)
-        else androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.08f)
-    val panelShape = RoundedCornerShape(12.dp)
 
     Box {
         Box(
             modifier = Modifier
                 .size(36.dp)
                 .clip(RoundedCornerShape(DS.sectionCorner))
-                .background(if (showPowerMenu) DS.accentStart.copy(alpha = 0.15f) else androidx.compose.ui.graphics.Color.Transparent)
+                .background(if (showPowerMenu) DS.accentStart.copy(alpha = 0.15f) else Color.Transparent)
                 .clickable { showPowerMenu = true },
             contentAlignment = Alignment.Center
         ) {
@@ -83,34 +105,142 @@ fun PowerMenuButton(
         }
         BluebirdDropdownMenu(
             expanded = showPowerMenu,
-            onDismissRequest = { showPowerMenu = false },
-            modifier = Modifier
-                .softShadow(
-                    cornerRadius = 12.dp,
-                    blurRadius = 34.dp,
-                    alpha = 0.30f,
-                    offsetY = 10.dp
-                )
-                .background(panelBackground, panelShape)
-                .border(1.dp, panelBorder, panelShape)
+            onDismissRequest = { showPowerMenu = false }
         ) {
-            PowerMenuItem(label = stringResource(R.string.restart), icon = FluentIcon.ArrowSync, isDark = isDark) {
-                showPowerMenu = false
-                restartBluebird(context)
-            }
-            PowerMenuItem(label = stringResource(R.string.shut_down), icon = FluentIcon.Power, isDark = isDark) {
-                showPowerMenu = false
-                shutDownBluebird(context)
+            BluebirdMenuItem(
+                text = { Text(stringResource(R.string.restart)) },
+                leadingIcon = { Icon(FluentIcon.ArrowSync, null, modifier = Modifier.size(16.dp)) },
+                onClick = { showPowerMenu = false; PowerTransition.start(PowerAction.RESTART) }
+            )
+            BluebirdMenuItem(
+                text = { Text(stringResource(R.string.shut_down)) },
+                leadingIcon = { Icon(FluentIcon.Power, null, modifier = Modifier.size(16.dp)) },
+                onClick = { showPowerMenu = false; PowerTransition.start(PowerAction.SHUT_DOWN) }
+            )
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────
+// Windows 11 "Shutting down" / "Restarting" screen
+// ─────────────────────────────────────────────────────────
+
+/**
+ * Full-screen black overlay with the Windows 11 rotating-dots spinner and "Shutting down" /
+ * "Restarting" underneath. Place it LAST in the desktop's root Box so it covers everything; it
+ * swallows all touches and the Back button while shown. After a short pause it performs the
+ * action: relaunch Bluebird (restart) or close it (shut down).
+ */
+@Composable
+fun PowerTransitionOverlay() {
+    val action = PowerTransition.action ?: return
+    val context = LocalContext.current
+
+    BackHandler(enabled = true) { /* not cancellable once started, like the real thing */ }
+
+    val fade by animateFloatAsState(1f, tween(450), label = "powerFade")
+    LaunchedEffect(action) {
+        delay(2800)
+        when (action) {
+            PowerAction.RESTART   -> restartBluebird(context)
+            PowerAction.SHUT_DOWN -> shutDownBluebird(context)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .alpha(fade)
+            // Swallow every touch so nothing underneath can be used mid-shutdown.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    while (true) {
+                        val event = awaitPointerEventScopeEvent()
+                        event.changes.forEach { it.consume() }
+                        if (event.changes.none { it.pressed }) break
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            WindowsSpinner()
+            Spacer(Modifier.height(28.dp))
+            Text(
+                text = if (action == PowerAction.RESTART) ui("Restarting") else ui("Shutting down"),
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Normal
+            )
+        }
+    }
+}
+
+// Consumes events in the Initial pass so children of the overlay never see them either.
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.awaitPointerEventScopeEvent() =
+    awaitPointerEvent(PointerEventPass.Initial)
+
+/**
+ * The Windows 11 boot/shutdown spinner: five dots that chase each other around a circle, each
+ * accelerating out of the top, sweeping round, then slowing into the end of the loop, with a
+ * small stagger between dots so they stretch out and bunch up again.
+ */
+@Composable
+private fun WindowsSpinner(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "winSpinner")
+    val t by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart),
+        label = "spinnerT"
+    )
+    val dotCount = 5
+    val stagger = 0.075f
+    val ease = remember { CubicBezierEasing(0.35f, 0.0f, 0.25f, 1.0f) }
+    val density = LocalDensity.current
+    val sizePx = with(density) { 56.dp.toPx() }
+    val dotRadius = with(density) { 3.2.dp.toPx() }
+
+    Canvas(modifier.size(56.dp)) {
+        val center = Offset(sizePx / 2f, sizePx / 2f)
+        val orbit = sizePx / 2f - dotRadius - 1f
+        repeat(dotCount) { i ->
+            // Each dot runs the same loop slightly later than the one in front of it.
+            val local = (t - i * stagger)
+            val phase = if (local < 0f) local + 1f else local
+            // Dots are only drawn while in flight (the last stretch of the loop they rest, hidden).
+            val flight = (phase / 0.85f).coerceIn(0f, 1f)
+            val angle = (-PI / 2.0) + 2.0 * PI * ease.transform(flight)
+            val visible = phase <= 0.85f
+            if (visible) {
+                val alpha = if (flight < 0.06f) flight / 0.06f else if (flight > 0.94f) (1f - flight) / 0.06f else 1f
+                drawCircle(
+                    color = Color.White.copy(alpha = alpha.coerceIn(0f, 1f)),
+                    radius = dotRadius,
+                    center = Offset(
+                        center.x + (orbit * cos(angle)).toFloat(),
+                        center.y + (orbit * sin(angle)).toFloat()
+                    )
+                )
             }
         }
     }
 }
 
+private fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
 /** Restarts the Bluebird app process: relaunches the launch activity, then kills this process. */
 private fun restartBluebird(context: Context) {
     runCatching {
-        val packageManager = context.packageManager
-        val launchIntent = packageManager.getLaunchIntentForPackage(context.packageName)
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
         if (launchIntent != null) {
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             context.startActivity(launchIntent)
@@ -122,33 +252,7 @@ private fun restartBluebird(context: Context) {
 /** Closes the Bluebird app: finishes the current activity (if any) and ends the process. */
 private fun shutDownBluebird(context: Context) {
     runCatching {
-        (context as? android.app.Activity)?.finishAndRemoveTask()
+        context.findActivity()?.finishAndRemoveTask()
         android.os.Process.killProcess(android.os.Process.myPid())
-    }
-}
-
-@Composable
-private fun PowerMenuItem(label: String, icon: ImageVector, isDark: Boolean, onClick: () -> Unit) {
-    var pressed by remember { mutableStateOf(false) }
-    val textColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-    val iconTint = if (label == "Shut Down") DS.badgeRed else DS.accentStart
-
-    Row(
-        modifier = Modifier
-            .width(150.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (pressed) (if (isDark) DS.pressedDark else DS.pressedLight) else androidx.compose.ui.graphics.Color.Transparent)
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onPress = { pressed = true; tryAwaitRelease(); pressed = false },
-                    onTap = { onClick() }
-                )
-            }
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(imageVector = icon, contentDescription = label, tint = iconTint, modifier = Modifier.size(14.dp))
-        Text(label, fontSize = 12.sp, color = textColor, fontWeight = FontWeight.Medium)
     }
 }

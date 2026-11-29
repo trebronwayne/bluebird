@@ -3,7 +3,7 @@ package io.github.norbertweb.bluebird.ui.components
 import android.content.Context
 
 /**
- * Settings for the recurring "build apps with AI" BPK reminder toast.
+ * Settings for the occasional BPK tip toast.
  * Enabled by default; the person can switch it off in Settings > BPK apps > Reminders.
  */
 object BpkReminderPrefs {

@@ -751,8 +751,8 @@ private fun Windows11RecommendedItem(
             }
         }
         BluebirdDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.open)) }, onClick = { menu = false; onClick() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.clear)) }, onClick = { menu = false; onRemove() })
+            BluebirdMenuItem(text = { Text(stringResource(R.string.open)) }, onClick = { menu = false; onClick() })
+            BluebirdMenuItem(text = { Text(stringResource(R.string.clear)) }, onClick = { menu = false; onRemove() })
         }
     }
 }
@@ -1161,7 +1161,7 @@ private fun AllAppsView(
                     }
                 }
                 if (!layoutPrefs.enableCollapsibleGroups || letter in expandedGroups) {
-                    items(apps, key = { app -> "app_" + app.packageName }) { app ->
+                    items(apps.distinctBy { it.packageName }, key = { app -> "app_" + app.packageName }) { app ->
                         AllAppsRow(
                             app = app,
                             isDark = isDark,
@@ -1407,7 +1407,7 @@ private fun SearchResultsView(
                     SearchCategoryChip(label = stringResource(R.string.apps), isDark = isDark)
                     Spacer(Modifier.height(4.dp))
                 }
-                items(appResults, key = { "search_app_" + it.packageName }) { app ->
+                items(appResults.distinctBy { it.packageName }, key = { "search_app_" + it.packageName }) { app ->
                     AllAppsRow(
                         app = app,
                         isDark = isDark,
@@ -1830,11 +1830,11 @@ fun AnimatedPinnedIcon(
         }
 
         BluebirdDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            DropdownMenuItem(
+            BluebirdMenuItem(
                 text = { Text(stringResource(R.string.open_application)) },
                 onClick = { showMenu = false; onClick() }
             )
-            DropdownMenuItem(
+            BluebirdMenuItem(
                 text = { Text(if (isPinnedToTaskbar) stringResource(R.string.unpin_from_start) else stringResource(R.string.pin_to_start)) },
                 onClick = { showMenu = false; if (isPinnedToTaskbar) onUnpin() else onPinToTaskbar() }
             )
@@ -1902,9 +1902,9 @@ fun AnimatedBuiltInIcon(
             )
         }
         BluebirdDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.open)) }, onClick = { showMenu = false; onClick() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.add_to_desktop)) }, onClick = { showMenu = false; onAddToDesktop() })
-            DropdownMenuItem(
+            BluebirdMenuItem(text = { Text(stringResource(R.string.open)) }, onClick = { showMenu = false; onClick() })
+            BluebirdMenuItem(text = { Text(stringResource(R.string.add_to_desktop)) }, onClick = { showMenu = false; onAddToDesktop() })
+            BluebirdMenuItem(
                 text = { Text(if (isPinnedToStart) stringResource(R.string.remove_from_start) else stringResource(R.string.add_to_start)) },
                 onClick = { showMenu = false; onTogglePinToStart() }
             )
@@ -1953,7 +1953,7 @@ private fun HorizontalAppCard(app: AppInfo, isDark: Boolean, onClick: () -> Unit
             }
         }
         BluebirdDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.pin_to_start_layer)) }, onClick = { showMenu = false; onPin() })
+            BluebirdMenuItem(text = { Text(stringResource(R.string.pin_to_start_layer)) }, onClick = { showMenu = false; onPin() })
         
             AppSystemMenuItems(app.packageName, onDismiss = { showMenu = false })
         }
@@ -2027,8 +2027,8 @@ private fun AllAppsRow(
             }
         }
         BluebirdDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.pin_to_start_menu)) }, onClick = { showMenu = false; onPinToStart() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.pin_to_taskbar)) }, onClick = { showMenu = false; onPinToTaskbar() })
+            BluebirdMenuItem(text = { Text(stringResource(R.string.pin_to_start_menu)) }, onClick = { showMenu = false; onPinToStart() })
+            BluebirdMenuItem(text = { Text(stringResource(R.string.pin_to_taskbar)) }, onClick = { showMenu = false; onPinToTaskbar() })
         
             AppSystemMenuItems(app.packageName, onDismiss = { showMenu = false })
         }
@@ -2084,12 +2084,12 @@ private fun BuiltInAppListRow(
         }
         if (hasMenu) {
             BluebirdDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.open)) }, onClick = { showMenu = false; onClick() })
+                BluebirdMenuItem(text = { Text(stringResource(R.string.open)) }, onClick = { showMenu = false; onClick() })
                 onAddToDesktop?.let { addToDesktop ->
-                    DropdownMenuItem(text = { Text(stringResource(R.string.add_to_desktop)) }, onClick = { showMenu = false; addToDesktop() })
+                    BluebirdMenuItem(text = { Text(stringResource(R.string.add_to_desktop)) }, onClick = { showMenu = false; addToDesktop() })
                 }
                 onTogglePinToStart?.let { togglePin ->
-                    DropdownMenuItem(
+                    BluebirdMenuItem(
                         text = { Text(if (isPinnedToStart) stringResource(R.string.remove_from_start) else stringResource(R.string.add_to_start)) },
                         onClick = { showMenu = false; togglePin() }
                     )

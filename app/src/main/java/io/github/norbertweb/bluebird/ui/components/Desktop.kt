@@ -4058,6 +4058,15 @@ fun bluebirdIconContextMenu(
 
                 W11CtxDivider(divColor)
                 W11CtxRow(FluentIcon.Open, stringResource(R.string.open), tc, tcDim, isBold = true) { onOpen(); onDismiss() }
+                if (item.type == DesktopItemType.APP_SHORTCUT) {
+                    val infoCtx = androidx.compose.ui.platform.LocalContext.current
+                    val infoPkg = item.packageName
+                    if (infoPkg != null && remember(infoPkg) { AppActions.isInstalledAndroidApp(infoCtx, infoPkg) }) {
+                        W11CtxRow(FluentIcon.Info, stringResource(R.string.app_info), tc, tcDim) {
+                            AppActions.openAppInfo(infoCtx, infoPkg); onDismiss()
+                        }
+                    }
+                }
 
                 if (item.type == DesktopItemType.FOLDER && onPaste != null) {
                     W11CtxRow(FluentIcon.ClipboardPaste, stringResource(R.string.paste), tc, tcDim) { onPaste(); onDismiss() }
@@ -4086,9 +4095,6 @@ fun bluebirdIconContextMenu(
                     val appCtx = androidx.compose.ui.platform.LocalContext.current
                     val appPkg = item.packageName
                     if (appPkg != null && remember(appPkg) { AppActions.isInstalledAndroidApp(appCtx, appPkg) }) {
-                        W11CtxRow(FluentIcon.Info, stringResource(R.string.app_info), tc, tcDim) {
-                            AppActions.openAppInfo(appCtx, appPkg); onDismiss()
-                        }
                         if (remember(appPkg) { AppActions.canUninstall(appCtx, appPkg) }) {
                             W11CtxRow(FluentIcon.Delete, stringResource(R.string.program_uninstall), danger, tcDim) {
                                 AppActions.requestUninstall(appCtx, appPkg); onDismiss()
@@ -4579,6 +4585,18 @@ fun PropertiesDialog(item: DesktopFileInfo, isDark: Boolean, onDismiss: () -> Un
                             modifier = Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                 }
+            }
+        },
+        dismissButton = {
+            // Installed Android app shortcuts: jump to the system "App info" page (storage,
+            // permissions, force stop, uninstall) without hunting through Android Settings.
+            val appCtx = androidx.compose.ui.platform.LocalContext.current
+            val appPkg = item.packageName
+            if (item.type == DesktopItemType.APP_SHORTCUT && appPkg != null &&
+                remember(appPkg) { AppActions.isInstalledAndroidApp(appCtx, appPkg) }) {
+                androidx.compose.material3.TextButton(onClick = {
+                    AppActions.openAppInfo(appCtx, appPkg); onDismiss()
+                }) { Text(stringResource(R.string.app_info)) }
             }
         },
         confirmButton = { Button(onClick = onDismiss) { Text(stringResource(R.string.ok)) } }

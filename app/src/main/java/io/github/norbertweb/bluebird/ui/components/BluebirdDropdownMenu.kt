@@ -1,6 +1,16 @@
 package io.github.norbertweb.bluebird.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
@@ -28,6 +38,7 @@ import androidx.compose.ui.window.PopupProperties
 import io.github.norbertweb.bluebird.R
 import androidx.compose.ui.res.stringResource
 import io.github.norbertweb.bluebird.ui.theme.LocalIsDarkTheme
+import io.github.norbertweb.bluebird.ui.theme.bluebirdColors
 import kotlin.math.max
 
 /**
@@ -68,16 +79,22 @@ fun BluebirdDropdownMenu(
             shape = RoundedCornerShape(8.dp),
             color = fill,
             border = BorderStroke(1.dp, if (isDark) Color(0x33FFFFFF) else Color(0x1F000000)),
-            shadowElevation = 8.dp
+            shadowElevation = 16.dp
         ) {
-            Column(
-                modifier = modifier
-                    .width(IntrinsicSize.Max)
-                    .widthIn(min = 128.dp, max = 300.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 6.dp),
-                content = content
-            )
+            val itemTextColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides itemTextColor
+            ) {
+                Column(
+                    modifier = modifier
+                        .width(IntrinsicSize.Max)
+                        .widthIn(min = 168.dp, max = 300.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+                    content = content
+                )
+            }
         }
     }
 }
@@ -120,18 +137,79 @@ fun AppSystemMenuItems(
     val isAndroidApp = remember(packageName) { io.github.norbertweb.bluebird.AppActions.isInstalledAndroidApp(ctx, packageName) }
     if (!isAndroidApp) return
     val canUninstall = remember(packageName) { io.github.norbertweb.bluebird.AppActions.canUninstall(ctx, packageName) }
-    androidx.compose.material3.Divider(
-        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-        color = (if (textColor == Color.Unspecified) Color.Gray else textColor).copy(alpha = 0.18f)
-    )
-    androidx.compose.material3.DropdownMenuItem(
+    BluebirdMenuDivider()
+    BluebirdMenuItem(
         text = { androidx.compose.material3.Text(stringResource(R.string.app_info), color = textColor) },
         onClick = { onDismiss(); io.github.norbertweb.bluebird.AppActions.openAppInfo(ctx, packageName) }
     )
     if (canUninstall) {
-        androidx.compose.material3.DropdownMenuItem(
+        BluebirdMenuItem(
             text = { androidx.compose.material3.Text(stringResource(R.string.program_uninstall), color = destructiveColor) },
             onClick = { onDismiss(); io.github.norbertweb.bluebird.AppActions.requestUninstall(ctx, packageName) }
         )
     }
+}
+
+
+/**
+ * Windows 11 flyout menu item: 36 dp tall, 4 dp rounded highlight inset from the menu edge,
+ * subtle hover / press fill, 13 sp label, optional leading icon. Drop-in for the Material3
+ * `DropdownMenuItem` call shape (`text`, `onClick`, `leadingIcon`).
+ */
+@Composable
+fun BluebirdMenuItem(
+    text: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true
+) {
+    val isDark = LocalIsDarkTheme.current
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by androidx.compose.foundation.interaction.collectIsHoveredAsState(interaction)
+    val pressed by androidx.compose.foundation.interaction.collectIsPressedAsState(interaction)
+    val fill = when {
+        !enabled -> Color.Transparent
+        pressed  -> if (isDark) DS.pressedDark else DS.pressedLight
+        hovered  -> if (isDark) DS.hoverDark   else DS.hoverLight
+        else     -> Color.Transparent
+    }
+    androidx.compose.foundation.layout.Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(fill)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick
+            )
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+    ) {
+        if (leadingIcon != null) {
+            Box(Modifier.size(16.dp), contentAlignment = androidx.compose.ui.Alignment.Center) { leadingIcon() }
+        }
+        Box(Modifier.weight(1f)) {
+            androidx.compose.material3.ProvideTextStyle(
+                androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal)
+            ) { text() }
+        }
+    }
+}
+
+/** Thin Windows 11 menu separator with side margins. */
+@Composable
+fun BluebirdMenuDivider() {
+    val isDark = LocalIsDarkTheme.current
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 3.dp)
+            .height(1.dp)
+            .background(if (isDark) Color(0x24FFFFFF) else Color(0x1A000000))
+    )
 }

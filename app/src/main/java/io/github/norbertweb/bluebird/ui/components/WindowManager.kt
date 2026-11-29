@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.norbertweb.bluebird.CopyJobStatus
 import io.github.norbertweb.bluebird.CopyOpType
@@ -359,16 +360,34 @@ fun FloatingWindow(
     // ── Context menu ──────────────────────────────────────────────────────────
     var showContextMenu by remember { mutableStateOf(false) }
 
-    val elevation = if (isActive) 24.dp else 8.dp
+    // ── Windows 11 window frame ───────────────────────────────────────────────
+    // • 8 dp corners (Windows 11 uses an 8 px radius for top-level windows)
+    // • 1 dp NEUTRAL hairline border — Windows 11 does not tint window borders with the
+    //   accent colour by default; the accent is only used for the snap-zone hint
+    // • Active window: deeper, softer shadow. Inactive: shallow shadow, dimmer border
+    // • Maximized: square corners, no border, no shadow (flush with the screen edges)
+    val maxedOut = windowState.isMaximized && !isPip
+    val elevation = when {
+        maxedOut -> 0.dp
+        isActive -> 28.dp
+        else     -> 10.dp
+    }
     val windowBg = if (isDark) DS.surfaceDark else DS.surfaceLight
-    // Windows 11: the focused window shows live Mica (wallpaper-sampled); inactive windows fall
-    // back to a flat colour. Only apps that are Mica-aware opt in (see screenUsesMica).
-    val micaOn = LocalTransparencyEnabled.current && hazeState != null && isActive && screenUsesMica(windowState.screen)
-    val borderColor = if (isActive)
-        bluebirdColors.AccentBlue.copy(alpha = if (isSnapping) 0.9f else 0.45f)
-    else
-        (if (isDark) DS.borderDark else DS.borderLight)
-    val borderWidth = if (isActive) (if (isSnapping) 2.dp else 1.dp) else 0.5.dp
+    // Every window keeps its live Mica (wallpaper-sampled) backdrop whether or not it is focused.
+    // Previously only the active window had it, so opening a second window made every other
+    // window's blur vanish and fall back to a flat colour.
+    val micaOn = LocalTransparencyEnabled.current && hazeState != null && screenUsesMica(windowState.screen)
+    val borderColor = when {
+        maxedOut   -> Color.Transparent
+        isSnapping -> bluebirdColors.AccentBlue.copy(alpha = 0.9f)
+        isDark     -> Color.White.copy(alpha = if (isActive) 0.20f else 0.10f)
+        else       -> Color.Black.copy(alpha = if (isActive) 0.28f else 0.14f)
+    }
+    val borderWidth = when {
+        maxedOut   -> 0.dp
+        isSnapping -> 2.dp
+        else       -> 1.dp
+    }
 
     // ── Effective size: PiP shrinks window to thumbnail ───────────────────────
     val effectiveW = if (isPip) pipW else if (windowState.isMaximized)
@@ -384,7 +403,7 @@ fun FloatingWindow(
     val animOffsetY = if (windowState.isMaximized && !isPip) 0f else offsetY
     val animW = effectiveW
     val animH = effectiveH
-    val animCorner = if (windowState.isMaximized && !isPip) 0.dp else 10.dp
+    val animCorner = if (windowState.isMaximized && !isPip) 0.dp else 8.dp
 
     // ── Canvas size clamp: re-clamp window position if canvas shrinks ──────────
     LaunchedEffect(canvasWidthPx, canvasHeightPx) {
@@ -407,7 +426,7 @@ fun FloatingWindow(
         // ── Single always-composed window Box ─────────────────────────────────
         Box(
             modifier = Modifier
-                .offset { IntOffset(animOffsetX.toInt(), animOffsetY.toInt()) }
+                .offset { IntOffset((animOffsetX * density.density).roundToInt(), (animOffsetY * density.density).roundToInt()) }
                 .width(animW.dp)
                 .height(animH.dp)
                 .graphicsLayer { alpha = windowOpacity }
@@ -628,6 +647,7 @@ private fun SnapLayoutPicker(
     onDismiss: () -> Unit,
     onLayoutSelected: (SnapLayout) -> Unit
 ) {
+    val density = LocalDensity.current
     val bg     = if (isDark) DS.surfaceDark else DS.surfaceLight
     val accent = bluebirdColors.AccentBlue
     val cell   = if (isDark) bluebirdColors.SurfaceContainer else bluebirdColors.SurfaceContainerLight
@@ -642,11 +662,11 @@ private fun SnapLayoutPicker(
 
     Box(
         modifier = Modifier
-            .offset { IntOffset(anchorX.toInt(), anchorY.toInt()) }
-            .shadow(12.dp, RoundedCornerShape(10.dp))
-            .clip(RoundedCornerShape(10.dp))
+            .offset { IntOffset((anchorX * density.density).roundToInt(), (anchorY * density.density).roundToInt()) }
+            .shadow(12.dp, RoundedCornerShape(DS.cornerRadius))
+            .clip(RoundedCornerShape(DS.cornerRadius))
             .background(bg)
-            .border(1.dp, if (isDark) DS.borderDark else DS.borderLight, RoundedCornerShape(10.dp))
+            .border(1.dp, if (isDark) DS.borderDark else DS.borderLight, RoundedCornerShape(DS.cornerRadius))
             .padding(10.dp)
             .pointerInput(Unit) { detectTapGestures { /* absorb */ } }
     ) {
@@ -735,6 +755,7 @@ private fun WindowContextMenu(
     onOpacityChange: (Float) -> Unit,
     onPip: () -> Unit
 ) {
+    val density = LocalDensity.current
     val bg      = if (isDark) DS.surfaceDark else DS.surfaceLight
     val itemCol = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
     val divider = if (isDark) DS.borderDark else DS.borderLight
@@ -743,12 +764,12 @@ private fun WindowContextMenu(
 
     Box(
         modifier = Modifier
-            .offset { IntOffset(anchorX.toInt(), anchorY.toInt()) }
+            .offset { IntOffset((anchorX * density.density).roundToInt(), (anchorY * density.density).roundToInt()) }
             .width(220.dp)
-            .shadow(16.dp, RoundedCornerShape(10.dp))
-            .clip(RoundedCornerShape(10.dp))
+            .shadow(16.dp, RoundedCornerShape(DS.cornerRadius))
+            .clip(RoundedCornerShape(DS.cornerRadius))
             .background(bg)
-            .border(1.dp, if (isDark) DS.borderDark else DS.borderLight, RoundedCornerShape(10.dp))
+            .border(1.dp, if (isDark) DS.borderDark else DS.borderLight, RoundedCornerShape(DS.cornerRadius))
             .padding(6.dp)
             .pointerInput(Unit) { detectTapGestures { /* absorb */ } }
     ) {
@@ -911,55 +932,10 @@ private fun applyResize(
 // ─────────────────────────────────────────────────────────────────────────────
 @Composable
 private fun BoxScope.ResizeHandles(isDark: Boolean) {
-    val handleColor = if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.12f)
-
-    // All four corners (TOP_LEFT was previously missing — now included)
-    listOf(
-        Alignment.BottomEnd,
-        Alignment.BottomStart,
-        Alignment.TopEnd,
-        Alignment.TopStart          // ← was missing in original
-    ).forEach { alignment ->
-        Box(
-            modifier = Modifier
-                .size(14.dp)
-                .align(alignment)
-                .padding(2.dp)
-                .background(handleColor, RoundedCornerShape(2.dp))
-        )
-    }
-    // Right edge mid-point grip
-    Box(
-        modifier = Modifier
-            .align(Alignment.CenterEnd)
-            .width(4.dp)
-            .height(24.dp)
-            .background(handleColor, RoundedCornerShape(2.dp))
-    )
-    // Bottom edge mid-point grip
-    Box(
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .width(24.dp)
-            .height(4.dp)
-            .background(handleColor, RoundedCornerShape(2.dp))
-    )
-    // Left edge mid-point grip
-    Box(
-        modifier = Modifier
-            .align(Alignment.CenterStart)
-            .width(4.dp)
-            .height(24.dp)
-            .background(handleColor, RoundedCornerShape(2.dp))
-    )
-    // Top edge mid-point grip
-    Box(
-        modifier = Modifier
-            .align(Alignment.TopCenter)
-            .width(24.dp)
-            .height(4.dp)
-            .background(handleColor, RoundedCornerShape(2.dp))
-    )
+    // Windows 11 draws NO visible resize grips: the resize zone is an invisible border band
+    // around the window (see detectEdge / RESIZE_HANDLE_DP) and the affordance is the cursor
+    // change. The old corner squares and edge pills made windows look like a 2010-era skin.
+    // Kept as a no-op so existing call sites keep compiling.
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
