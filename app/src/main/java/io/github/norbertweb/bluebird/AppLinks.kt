@@ -30,7 +30,11 @@ object AppLinks {
     /** Special toast-action URL: the toast host turns it into the Android share sheet. */
     const val ACTION_SHARE_APP = "bluebird://action/share-app"
 
-    /** Special toast-action URL: opens Settings on the BPK apps page (build apps with AI). */
+    /** BPK developer guide and documentation folder in the Bluebird repository. */
+    const val BPK_GUIDE_URL = "$REPO_URL/blob/master/Bluebird%20_BPK_%20Documentation/BPK_Developer_Guide.md"
+    const val BPK_DOCS_URL  = "$REPO_URL/tree/master/Bluebird%20_BPK_%20Documentation"
+
+    /** Special toast-action URL: opens the BPK developer guide in the browser. */
     const val ACTION_OPEN_BPK_GUIDE = "bluebird://action/open-bpk-guide"
 
     /** Opens the system share sheet with the Bluebird Uptodown link. */
@@ -55,6 +59,8 @@ object AppLinks {
     }
 
     fun openRepo(context: Context) = openUrl(context, REPO_URL)
+
+    fun openBpkGuide(context: Context) = openUrl(context, BPK_GUIDE_URL)
 
     fun openSupport(context: Context) = openUrl(context, KOFI_URL)
 

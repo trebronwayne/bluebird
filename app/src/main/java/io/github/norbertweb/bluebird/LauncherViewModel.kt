@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -978,9 +979,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         icon        = info.loadIcon(pm)
                     )
                 }
+                // One package can expose several launcher activities (e.g. Instabridge,
+                // Motorola CCC). Everything downstream (pins, recents, Start/Search list keys)
+                // identifies an app by packageName, so keep exactly one entry per package.
+                // Duplicates crashed LazyColumn with "Key ... was already used".
+                .distinctBy { it.packageName }
             val bpkApps = BpkPackageManager(getApplication<Application>()).apps()
             val bpkInfos = bpkApps.map { bpkAppInfo(it) }
-            val allApps = apps + bpkInfos
+            val allApps = (apps + bpkInfos).distinctBy { it.packageName }
 
             val pinnedPackagesJson = prefs.getString("pinned_taskbar_apps", "[]") ?: "[]"
             val savedPackages      = try {
@@ -1105,7 +1111,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val isDirectory: Boolean,
         val info: DesktopFileInfo?
     )
-    private val desktopInfoCache = mutableMapOf<String, DesktopInfoCacheEntry>()
+    // Accessed from overlapping Dispatchers.IO refreshes (cancel() cannot interrupt the blocking
+    // file scan), so it must be thread-safe: a plain LinkedHashMap threw
+    // ConcurrentModificationException in retainAll().
+    private val desktopInfoCache = java.util.concurrent.ConcurrentHashMap<String, DesktopInfoCacheEntry>()
+    // Serialise scans so a stale scan can never interleave with a newer one.
+    private val desktopRefreshMutex = kotlinx.coroutines.sync.Mutex()
 
     private fun scheduleDesktopRefresh(delayMs: Long = 250L) {
         desktopRefreshJob?.cancel()
@@ -1117,7 +1128,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun refreshDesktopFiles() = scheduleDesktopRefresh(250L)
 
-    private suspend fun refreshDesktopFilesInternal() {
+    private suspend fun refreshDesktopFilesInternal(): Unit = desktopRefreshMutex.withLock {
         val generation = desktopRefreshGeneration.incrementAndGet()
         val files = desktopDir.listFiles()?.toList() ?: emptyList()
         val livePaths = files.asSequence().map { it.absolutePath }.toSet()
@@ -1549,18 +1560,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     // ─── BPK reminders ───────────────────────────────────────────────────────
-    // A separate, more frequent nudge than the general tips: Bluebird wants people to build their
-    // own apps (BPK) with an AI assistant. Tapping the toast opens Settings > BPK apps, where one
-    // button copies a ready-made prompt. Local in-app toasts (the project has no push backend),
-    // shown at most once per [bpkReminderMinIntervalMs] and only when the user hasn't switched
-    // them off. They never collide with a regular tip: if a tip was just shown we wait.
+    // An occasional, low-key nudge about building apps for Bluebird (BPK). Tapping the toast opens
+    // the BPK developer guide in the Bluebird repository. Local in-app toasts (the project has no
+    // push backend), shown at most once per [bpkReminderMinIntervalMs] and only when the user
+    // hasn't switched them off. They never collide with a regular tip: if a tip was just shown we
+    // wait.
     private val bpkReminderMinIntervalMs = 8L * 60 * 60 * 1000L // 8 hours
 
     private val bpkReminders = listOf(
-        "Make your own Bluebird app" to "Describe an app, copy one prompt, paste it into any AI chat. No coding needed.",
-        "Your idea, as an installable app" to "Open Settings > BPK apps and copy the AI prompt. Your AI writes the files for you.",
-        "Build a habit tracker in minutes" to "Ask an AI with the BPK prompt. It returns a ready-to-install .bpk.",
-        "Turn a web page into an app" to "BPK packages run in their own Bluebird window. Copy the guide and try it.",
+        "Make your own Bluebird app" to "Package a web app as a .bpk and install it like any other app.",
+        "Turn a web page into an app" to "BPK packages run in their own Bluebird window.",
+        "Build for Bluebird" to "The BPK developer guide covers the manifest, permissions and packaging.",
         "Share what you build" to "Package your app as .bpk, test it, then share it with friends."
     )
 
@@ -1581,7 +1591,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             appLabel = "Bluebird BPK",
             actionLabel = "Open guide",
             actionUrl = AppLinks.ACTION_OPEN_BPK_GUIDE,
-            aubree = AubreeState.TYPING
+            aubree = AubreeState.HAPPY
         )
     }
 
@@ -2029,7 +2039,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
         _uiState.value = _uiState.value.copy(
             installedBpkApps = apps,
-            installedApps = _uiState.value.installedApps.filterNot { it.packageName.startsWith("bpk:") } + bpkInfos,
+            installedApps = (_uiState.value.installedApps.filterNot { it.packageName.startsWith("bpk:") } + bpkInfos).distinctBy { it.packageName },
             pinnedTaskbarApps = pinnedTaskbar
         )
     }
