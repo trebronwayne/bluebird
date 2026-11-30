@@ -65,23 +65,36 @@ fun BluebirdDropdownMenu(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     offset: DpOffset = DpOffset(0.dp, 0.dp),
+    /**
+     * true = always place the menu against the layout this menu is declared in (a button's own
+     * bounds) and never at the last touch point. Use it for menus that belong to one control, such
+     * as the power menu: it must open beside its button, not wherever a stale touch was recorded.
+     */
+    anchorToParent: Boolean = false,
+    /** With [anchorToParent]: open above the anchor (falls back to below when there is no room). */
+    preferAbove: Boolean = false,
+    /** With [anchorToParent]: line the menu's right edge up with the anchor's right edge. */
+    alignEnd: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (!expanded) return
     val density = LocalDensity.current
     val isDark = LocalIsDarkTheme.current
-    val fill = popupMenuFill(isDark)
+    // Strong surface: nearly solid fill, visible hairline, deep shadow (same family as the Add app dialog).
+    val fill = strongMenuFill(isDark)
     // Where the touch that opened this menu was (null if nothing recent: then fall back to the
     // old "below the parent" placement). Captured once per opening.
-    val touchPoint = remember(expanded) { MenuTouchTracker.recent() }
-    val provider = remember(offset, density, touchPoint) {
+    val touchPoint = remember(expanded, anchorToParent) { if (anchorToParent) null else MenuTouchTracker.recent() }
+    val provider = remember(offset, density, touchPoint, preferAbove, alignEnd) {
         val margin = with(density) { 8.dp.roundToPx() }
         if (touchPoint != null) {
             ScreenPointMenuPosition(IntOffset(touchPoint.x.roundToInt(), touchPoint.y.roundToInt()), margin)
         } else {
             AnchoredMenuPositionProvider(
                 offset = with(density) { IntOffset(offset.x.roundToPx(), offset.y.roundToPx()) },
-                margin = margin
+                margin = margin,
+                preferAbove = preferAbove,
+                alignEnd = alignEnd
             )
         }
     }
@@ -90,12 +103,11 @@ fun BluebirdDropdownMenu(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true)
     ) {
-        PopupWindowBlur(24.dp)
         Surface(
             shape = RoundedCornerShape(8.dp),
             color = fill,
-            border = BorderStroke(1.dp, if (isDark) Color(0x33FFFFFF) else Color(0x1F000000)),
-            shadowElevation = 16.dp
+            border = BorderStroke(1.dp, strongMenuBorder(isDark)),
+            shadowElevation = StrongMenuElevation
         ) {
             val itemTextColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
             androidx.compose.runtime.CompositionLocalProvider(
@@ -143,8 +155,12 @@ object MenuTouchTracker {
 fun Modifier.trackMenuTouch(view: android.view.View): Modifier = pointerInput(view) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        // WINDOW coordinates, not screen coordinates: a Popup is positioned relative to the window it
+        // belongs to. On a phone the two are the same, but in a freeform / desktop-mode window, with
+        // split screen or with a display cutout the window does not start at the screen's corner, and
+        // screen coordinates put the menu far away from the finger.
         val origin = IntArray(2)
-        view.getLocationOnScreen(origin)
+        view.getLocationInWindow(origin)
         MenuTouchTracker.record(Offset(origin[0] + down.position.x, origin[1] + down.position.y))
     }
 }
@@ -168,10 +184,16 @@ private class ScreenPointMenuPosition(
     }
 }
 
-/** Below the anchor, flipped above if it would overflow; always clamped inside the window. */
+/**
+ * Below the anchor, flipped above if it would overflow; always clamped inside the window.
+ * [preferAbove] tries above the anchor first (a button near the bottom of the screen, like the
+ * power button in Start), [alignEnd] lines the menu's right edge up with the anchor's.
+ */
 private class AnchoredMenuPositionProvider(
     private val offset: IntOffset,
-    private val margin: Int
+    private val margin: Int,
+    private val preferAbove: Boolean = false,
+    private val alignEnd: Boolean = false
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -179,11 +201,22 @@ private class AnchoredMenuPositionProvider(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize
     ): IntOffset {
-        var x = anchorBounds.left + offset.x
-        var y = anchorBounds.bottom + offset.y
-        if (y + popupContentSize.height > windowSize.height - margin) {
-            val above = anchorBounds.top - popupContentSize.height - offset.y
-            y = if (above >= margin) above else max(margin, windowSize.height - popupContentSize.height - margin)
+        var x = if (alignEnd) anchorBounds.right - popupContentSize.width + offset.x
+                else anchorBounds.left + offset.x
+        val below = anchorBounds.bottom + offset.y
+        val above = anchorBounds.top - popupContentSize.height - offset.y
+        var y: Int
+        if (preferAbove) {
+            y = when {
+                above >= margin -> above
+                below + popupContentSize.height <= windowSize.height - margin -> below
+                else -> max(margin, windowSize.height - popupContentSize.height - margin)
+            }
+        } else {
+            y = below
+            if (y + popupContentSize.height > windowSize.height - margin) {
+                y = if (above >= margin) above else max(margin, windowSize.height - popupContentSize.height - margin)
+            }
         }
         x = x.coerceIn(margin, max(margin, windowSize.width - popupContentSize.width - margin))
         return IntOffset(x, y)
@@ -242,10 +275,11 @@ fun BluebirdMenuItem(
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val pressed by interaction.collectIsPressedAsState()
+    // Firm, clearly visible highlight (the old fills were ~10% and nearly invisible on a menu).
     val fill = when {
         !enabled -> Color.Transparent
-        pressed  -> if (isDark) DS.pressedDark else DS.pressedLight
-        hovered  -> if (isDark) DS.hoverDark   else DS.hoverLight
+        pressed  -> strongMenuPressed(isDark)
+        hovered  -> strongMenuHover(isDark)
         else     -> Color.Transparent
     }
     androidx.compose.foundation.layout.Row(
@@ -269,7 +303,7 @@ fun BluebirdMenuItem(
         }
         Box(Modifier.weight(1f)) {
             androidx.compose.material3.ProvideTextStyle(
-                androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal)
+                androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
             ) { text() }
         }
     }
@@ -284,6 +318,6 @@ fun BluebirdMenuDivider() {
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = 3.dp)
             .height(1.dp)
-            .background(if (isDark) Color(0x24FFFFFF) else Color(0x1A000000))
+            .background(strongMenuDivider(isDark))
     )
 }

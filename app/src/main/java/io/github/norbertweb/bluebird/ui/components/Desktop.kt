@@ -3759,11 +3759,16 @@ private fun LayoutCoordinates.trueScreenPosition(view: android.view.View): Offse
 // achievable match without it.
 // Now sits over a REAL blur (PopupWindowBlur) so it can be translucent; with Transparency effects
 // off it becomes opaque (nothing is blurred behind it).
+// Context menus and flyouts now use the shared STRONG surface (nearly solid, visible hairline, deep
+// shadow, see WindowBackdrop.kt) so they look like the Add app dialog instead of a faint glass panel.
 @Composable
-private fun bluebirdMenuSurfaceColor(isDark: Boolean): Color = popupMenuFill(isDark)
+private fun bluebirdMenuSurfaceColor(isDark: Boolean): Color = strongMenuFill(isDark)
 
-private fun bluebirdMenuBorderColor(isDark: Boolean): Color =
-    if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f)
+/** Dialog surface (Add app shortcut, Create shortcut): unchanged, this is the reference look. */
+@Composable
+private fun bluebirdDialogSurfaceColor(isDark: Boolean): Color = popupMenuFill(isDark)
+
+private fun bluebirdMenuBorderColor(isDark: Boolean): Color = strongMenuBorder(isDark)
 
 private val bluebirdMenuCorner = RoundedCornerShape(8.dp)
 
@@ -3867,8 +3872,8 @@ fun bluebirdDesktopContextMenu(
     val borderClr = bluebirdMenuBorderColor(isDark)
     val corner   = bluebirdMenuCorner
     val tc       = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-    val tcDim    = tc.copy(alpha = 0.55f)
-    val divColor = desktopSurfaceBorder(isDark)
+    val tcDim    = tc.copy(alpha = 0.62f)
+    val divColor = strongMenuDivider(isDark)
     val accent   = DS.accentStart
 
     var openSub by remember { mutableStateOf<String?>(null) }
@@ -3888,7 +3893,7 @@ fun bluebirdDesktopContextMenu(
             modifier        = Modifier.width(menuW.dp),
             shape           = corner,
             color           = bg,
-            shadowElevation = 16.dp,
+            shadowElevation = StrongMenuElevation,
             border          = BorderStroke(1.dp, borderClr)
         ) {
             Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -3900,7 +3905,7 @@ fun bluebirdDesktopContextMenu(
                 ) {
                     Surface(
                         modifier = Modifier.width(190.dp), shape = corner, color = bg,
-                        shadowElevation = 16.dp, border = BorderStroke(1.dp, borderClr)
+                        shadowElevation = StrongMenuElevation, border = BorderStroke(1.dp, borderClr)
                     ) {
                         Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             W11SubRow(stringResource(R.string.large_icons),  viewMode == DesktopIconSize.LARGE,  tc, accent) { onViewChange(DesktopIconSize.LARGE) }
@@ -3932,7 +3937,7 @@ fun bluebirdDesktopContextMenu(
                 ) {
                     Surface(
                         modifier = Modifier.width(190.dp), shape = corner, color = bg,
-                        shadowElevation = 16.dp, border = BorderStroke(1.dp, borderClr)
+                        shadowElevation = StrongMenuElevation, border = BorderStroke(1.dp, borderClr)
                     ) {
                         Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             // "None" — the default, matching real Windows (sort isn't on until you
@@ -3964,7 +3969,7 @@ fun bluebirdDesktopContextMenu(
                 ) {
                     Surface(
                         modifier = Modifier.width(220.dp), shape = corner, color = bg,
-                        shadowElevation = 16.dp, border = BorderStroke(1.dp, borderClr)
+                        shadowElevation = StrongMenuElevation, border = BorderStroke(1.dp, borderClr)
                     ) {
                         Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             W11SubRowIcon(FluentIcon.Folder,      stringResource(R.string.folder),                     Color(0xFFFFC107), tc) { onNewFolder();       onDismiss() }
@@ -4016,8 +4021,8 @@ fun bluebirdIconContextMenu(
     val borderClr = bluebirdMenuBorderColor(isDark)
     val corner   = bluebirdMenuCorner
     val tc       = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-    val tcDim    = tc.copy(alpha = 0.55f)
-    val divColor = desktopSurfaceBorder(isDark)
+    val tcDim    = tc.copy(alpha = 0.62f)
+    val divColor = strongMenuDivider(isDark)
     val danger   = Color(0xFFE81123)
 
     var openSub by remember { mutableStateOf<String?>(null) }
@@ -4027,7 +4032,7 @@ fun bluebirdIconContextMenu(
             modifier        = Modifier.width(menuW.dp),
             shape           = corner,
             color           = bg,
-            shadowElevation = 16.dp,
+            shadowElevation = StrongMenuElevation,
             border          = BorderStroke(1.dp, borderClr)
         ) {
             Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -4068,7 +4073,7 @@ fun bluebirdIconContextMenu(
                 ) {
                     Surface(
                         modifier = Modifier.width(190.dp), shape = corner, color = bg,
-                        shadowElevation = 16.dp, border = BorderStroke(1.dp, borderClr)
+                        shadowElevation = StrongMenuElevation, border = BorderStroke(1.dp, borderClr)
                     ) {
                         Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             W11SubRowIcon(FluentIcon.Open, stringResource(R.string.choose_app), tc.copy(0.8f), tc) { onOpenWith(); onDismiss() }
@@ -4145,7 +4150,7 @@ private fun W11CtxRow(
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.4f)
             .clip(RoundedCornerShape(4.dp))
-            .background(if (isHovered) tc.copy(0.08f) else Color.Transparent)
+            .background(if (isHovered) tc.copy(0.16f) else Color.Transparent)
             .pointerInput(enabled) {
                 if (enabled) detectTapGestures(
                     onPress = { isHovered = true; tryAwaitRelease(); isHovered = false },
@@ -4153,13 +4158,13 @@ private fun W11CtxRow(
                 )
             }
             .padding(horizontal = 10.dp)
-            .heightIn(min = 34.dp),
+            .heightIn(min = 36.dp),
         verticalAlignment     = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = tc.copy(0.85f), modifier = Modifier.size(16.dp))
+        Icon(imageVector = icon, contentDescription = null, tint = tc, modifier = Modifier.size(16.dp))
         Text(label, color = tc, fontSize = 13.sp,
-            fontWeight = if (isBold) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (isBold) FontWeight.Bold else FontWeight.Medium,
             modifier = Modifier.weight(1f), maxLines = 1)
         if (hasArrow) Icon(imageVector = FluentIcon.ChevronRight, contentDescription = null, tint = tcDim, modifier = Modifier.size(14.dp))
     }
@@ -4177,7 +4182,7 @@ private fun W11SubRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .background(if (isHovered) tc.copy(0.06f) else Color.Transparent)
+            .background(if (isHovered) tc.copy(0.14f) else Color.Transparent)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = { isHovered = true; tryAwaitRelease(); isHovered = false },
@@ -4191,7 +4196,7 @@ private fun W11SubRow(
     ) {
         if (isActive) Icon(imageVector = FluentIcon.Checkmark, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
         else          Spacer(Modifier.size(13.dp))
-        Text(label, color = tc, fontSize = 12.5.sp, maxLines = 1)
+        Text(label, color = tc, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -4207,7 +4212,7 @@ private fun W11SubRowIcon(
     Row(
         Modifier
             .fillMaxWidth()
-            .background(if (isHovered) tc.copy(0.06f) else Color.Transparent)
+            .background(if (isHovered) tc.copy(0.14f) else Color.Transparent)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = { isHovered = true; tryAwaitRelease(); isHovered = false },
@@ -4220,7 +4225,7 @@ private fun W11SubRowIcon(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(14.dp))
-        Text(label, color = tc, fontSize = 12.5.sp, maxLines = 1,
+        Text(label, color = tc, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
@@ -4238,7 +4243,7 @@ private fun W11QuickAction(
         modifier = Modifier
             .alpha(if (enabled) 1f else 0.35f)
             .clip(RoundedCornerShape(4.dp))
-            .background(if (isHovered) tint.copy(0.10f) else Color.Transparent)
+            .background(if (isHovered) tint.copy(0.20f) else Color.Transparent)
             .pointerInput(enabled) {
                 if (enabled) detectTapGestures(
                     onPress = { isHovered = true; tryAwaitRelease(); isHovered = false },
@@ -4312,8 +4317,8 @@ private fun Windows11ShortcutDialog(
     var label by remember(initialLabel) { mutableStateOf(initialLabel) }
     var isFolder by remember(initialTarget, initialIsFolder) { mutableStateOf(initialIsFolder) }
 
-    // FIX (theme): same fill token StartMenu()'s own panel uses, 12dp corners to match.
-    val bg = bluebirdMenuSurfaceColor(isDark)
+    // Dialog surface: the reference "strong" look, left exactly as it was.
+    val bg = bluebirdDialogSurfaceColor(isDark)
     val tc = desktopTextPrimary(isDark)
     val dim = desktopTextSecondary(isDark)
 
@@ -4399,10 +4404,9 @@ fun AppPickerDialog(
     var searchQuery by remember { mutableStateOf("") }
     var isLoading   by remember { mutableStateOf(true) }
 
-    // FIX (theme): same fill/corner tokens as StartMenu()'s own panel (see
-    // bluebirdMenuSurfaceColor/bluebirdMenuCorner above) instead of the old
-    // desktopSurfaceFill + 10dp corner treatment.
-    val bg = bluebirdMenuSurfaceColor(isDark)
+    // The Add app dialog is the reference "strong" look every menu now follows, so it keeps its own
+    // surface unchanged.
+    val bg = bluebirdDialogSurfaceColor(isDark)
     val tc = desktopTextPrimary(isDark)
 
     LaunchedEffect(Unit) {

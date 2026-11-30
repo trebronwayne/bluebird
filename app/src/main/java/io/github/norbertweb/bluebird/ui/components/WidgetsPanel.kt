@@ -1681,8 +1681,8 @@ private fun WidgetCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val border = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f)
-    val shape = RoundedCornerShape(7.dp)
+    val border = shellCardBorder(isDark)
+    val shape = RoundedCornerShape(8.dp)
     val density = LocalWidgetDensity.current
     val surfaceColor = if (isDark) ShellCardDark else ShellCardLight
 

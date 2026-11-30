@@ -14,6 +14,8 @@ import io.github.norbertweb.bluebird.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -101,6 +103,8 @@ import java.io.File
 // Window size constraints (dp)
 // ─────────────────────────────────────────────────────────────────────────────
 private const val MIN_WINDOW_W = 320f
+/** Where a minimised window is parked (px, both axes): far outside any screen. */
+private const val MINIMIZED_PARK_PX = -100_000
 private const val MIN_WINDOW_H = 260f
 private const val MAX_WINDOW_W = 1600f
 private const val MAX_WINDOW_H = 1000f
@@ -406,10 +410,34 @@ fun FloatingWindow(
     // recomposed the whole window — title bar, content and all — for every pixel moved.
     // Maximize/restore and drag stay instant and 1:1 with input (no tween).
     val maximizedNow = windowState.isMaximized && !isPip
+    // ── Keep the whole window on screen ───────────────────────────────────────
+    // A window must never be bigger than the area it lives in, or its right-hand controls
+    // (minimise / maximise / close) and its bottom edge end up off screen. That is what happened on
+    // phones (a 750 x 520 dp default on a ~360 dp wide screen), after rotating to landscape (a
+    // remembered size that no longer fits), and with geometry saved on a larger display. The fit is
+    // applied at layout time, so even the very first frame is already on screen.
+    fun canvasWdpNow(): Float = with(density) { canvasWidthPx.toDp().value }
+    fun canvasHdpNow(): Float = with(density) { canvasHeightPx.toDp().value }
+    fun fitWidth(w: Float): Float {
+        val c = canvasWdpNow()
+        return if (c > 0f) w.coerceIn(minOf(MIN_WINDOW_W, c), c) else w
+    }
+    fun fitHeight(h: Float): Float {
+        val c = canvasHdpNow()
+        return if (c > 0f) h.coerceIn(minOf(MIN_WINDOW_H, c), c) else h
+    }
     fun widthDpNow(): Float = if (isPip) pipW else if (windowState.isMaximized)
-        with(density) { canvasWidthPx.toDp().value } else windowWidthDp
+        canvasWdpNow() else fitWidth(windowWidthDp)
     fun heightDpNow(): Float = if (isPip) pipH else if (windowState.isMaximized)
-        with(density) { canvasHeightPx.toDp().value } else windowHeightDp
+        canvasHdpNow() else fitHeight(windowHeightDp)
+    fun fitOffsetX(x: Float): Float {
+        val c = canvasWdpNow()
+        return if (c > 0f) x.coerceIn(0f, (c - widthDpNow()).coerceAtLeast(0f)) else x
+    }
+    fun fitOffsetY(y: Float): Float {
+        val c = canvasHdpNow()
+        return if (c > 0f) y.coerceIn(0f, (c - heightDpNow()).coerceAtLeast(0f)) else y
+    }
     val animCorner = if (maximizedNow) 0.dp else 8.dp
 
     // While a resize gesture is running the content only needs to know its size roughly (to pick
@@ -417,13 +445,16 @@ fun FloatingWindow(
     // the moment the finger lifts.
     var isResizing by remember { mutableStateOf(false) }
 
-    // ── Canvas size clamp: re-clamp window position if canvas shrinks ──────────
-    LaunchedEffect(canvasWidthPx, canvasHeightPx) {
-        if (canvasWidthPx > 0 && canvasHeightPx > 0) {
-            val maxX = with(density) { canvasWidthPx.toDp().value } - windowWidthDp
-            val maxY = with(density) { canvasHeightPx.toDp().value } - windowHeightDp
-            offsetX = offsetX.coerceIn(0f, maxX.coerceAtLeast(0f))
-            offsetY = offsetY.coerceIn(0f, maxY.coerceAtLeast(0f))
+    // ── Canvas size clamp: when the canvas changes (rotation, taskbar change, first measurement) or a
+    // maximised window is restored, write the fitted size and position back into the real state so
+    // dragging and resizing work from what is actually on screen. The saved geometry is rewritten
+    // with the fitted values by the debounced save above.
+    LaunchedEffect(canvasWidthPx, canvasHeightPx, windowState.isMaximized, isPip) {
+        if (canvasWidthPx > 0 && canvasHeightPx > 0 && !windowState.isMaximized && !isPip) {
+            windowWidthDp  = fitWidth(windowWidthDp)
+            windowHeightDp = fitHeight(windowHeightDp)
+            offsetX = fitOffsetX(offsetX)
+            offsetY = fitOffsetY(offsetY)
         }
     }
 
@@ -439,14 +470,26 @@ fun FloatingWindow(
         Box(
             modifier = Modifier
                 .offset {
-                    if (maximizedNow) IntOffset.Zero
-                    else IntOffset((offsetX * density.density).roundToInt(), (offsetY * density.density).roundToInt())
+                    // A minimized window is parked far outside the screen. Even if something still
+                    // thought it had a hit area, no touch can ever land there.
+                    if (windowState.isMinimized) IntOffset(MINIMIZED_PARK_PX, MINIMIZED_PARK_PX)
+                    else if (maximizedNow) IntOffset.Zero
+                    else IntOffset(
+                        (fitOffsetX(offsetX) * density.density).roundToInt(),
+                        (fitOffsetY(offsetY) * density.density).roundToInt()
+                    )
                 }
                 .layout { measurable, _ ->
                     val wPx = (widthDpNow() * density.density).roundToInt().coerceAtLeast(1)
                     val hPx = (heightDpNow() * density.density).roundToInt().coerceAtLeast(1)
+                    // Content is still measured at its real size (so a minimised media player, WebView
+                    // or Calculator keeps its state and keeps running), but a minimised window REPORTS
+                    // a 0 x 0 size. Compose hit-tests against the size a layout modifier reports, not
+                    // against the parent's constraints: the old "size(0.dp)" wrapper was ignored, so the
+                    // invisible window kept catching touches (even long-press -> File Explorer menu).
                     val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(wPx, hPx))
-                    layout(wPx, hPx) { placeable.place(0, 0) }
+                    if (windowState.isMinimized) layout(0, 0) { placeable.place(0, 0) }
+                    else layout(wPx, hPx) { placeable.place(0, 0) }
                 }
                 .graphicsLayer { alpha = windowOpacity }
                 .shadow(elevation, RoundedCornerShape(animCorner))
@@ -457,8 +500,16 @@ fun FloatingWindow(
                 )
                 .border(borderWidth, borderColor, RoundedCornerShape(animCorner))
                 .onGloballyPositioned { windowCoords[0] = it }
-                .pointerInput(Unit) {
-                    detectTapGestures(onPress = { onFocus() })
+                // Touching ANYWHERE on a window brings it to the front, including the buttons, lists and
+                // title bar inside it. This watches in the Initial pass and never consumes anything.
+                // The old detectTapGestures(onPress) only saw a touch that nothing inside the window had
+                // already used, so a window sitting behind another one ignored touches on its content
+                // and never came to the top.
+                .pointerInput(windowState.id) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        onFocus()
+                    }
                 }
                 .pointerInput(Unit) {
                     val handlePx = with(density) { RESIZE_HANDLE_DP.dp.toPx() }
@@ -699,7 +750,7 @@ private fun SnapLayoutPicker(
     onLayoutSelected: (SnapLayout) -> Unit
 ) {
     val density = LocalDensity.current
-    val bg     = if (isDark) DS.surfaceDark else DS.surfaceLight
+    val bg     = strongMenuFill(isDark)
     val accent = bluebirdColors.AccentBlue
     val cell   = if (isDark) bluebirdColors.SurfaceContainer else bluebirdColors.SurfaceContainerLight
     val hover  = accent.copy(alpha = 0.7f)
@@ -714,10 +765,10 @@ private fun SnapLayoutPicker(
     Box(
         modifier = Modifier
             .offset { IntOffset((anchorX * density.density).roundToInt(), (anchorY * density.density).roundToInt()) }
-            .shadow(12.dp, RoundedCornerShape(DS.cornerRadius))
+            .shadow(StrongMenuElevation, RoundedCornerShape(DS.cornerRadius))
             .clip(RoundedCornerShape(DS.cornerRadius))
             .background(bg)
-            .border(1.dp, if (isDark) DS.borderDark else DS.borderLight, RoundedCornerShape(DS.cornerRadius))
+            .border(1.dp, strongMenuBorder(isDark), RoundedCornerShape(DS.cornerRadius))
             .padding(10.dp)
             .pointerInput(Unit) { detectTapGestures { /* absorb */ } }
     ) {
@@ -807,9 +858,10 @@ private fun WindowContextMenu(
     onPip: () -> Unit
 ) {
     val density = LocalDensity.current
-    val bg      = if (isDark) DS.surfaceDark else DS.surfaceLight
+    // Same strong surface as every other context menu (nearly solid fill, visible hairline, deep shadow).
+    val bg      = strongMenuFill(isDark)
     val itemCol = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-    val divider = if (isDark) DS.borderDark else DS.borderLight
+    val divider = strongMenuDivider(isDark)
 
     Box(modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } })
 
@@ -817,10 +869,10 @@ private fun WindowContextMenu(
         modifier = Modifier
             .offset { IntOffset((anchorX * density.density).roundToInt(), (anchorY * density.density).roundToInt()) }
             .width(220.dp)
-            .shadow(16.dp, RoundedCornerShape(DS.cornerRadius))
+            .shadow(StrongMenuElevation, RoundedCornerShape(DS.cornerRadius))
             .clip(RoundedCornerShape(DS.cornerRadius))
             .background(bg)
-            .border(1.dp, if (isDark) DS.borderDark else DS.borderLight, RoundedCornerShape(DS.cornerRadius))
+            .border(1.dp, strongMenuBorder(isDark), RoundedCornerShape(DS.cornerRadius))
             .padding(6.dp)
             .pointerInput(Unit) { detectTapGestures { /* absorb */ } }
     ) {
@@ -870,8 +922,8 @@ private fun ContextMenuItem(label: String, color: Color, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(if (hovered) bluebirdColors.AccentBlue.copy(alpha = 0.15f) else Color.Transparent)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .background(if (hovered) bluebirdColors.AccentBlue.copy(alpha = 0.28f) else Color.Transparent)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -883,9 +935,15 @@ private fun ContextMenuItem(label: String, color: Color, onClick: () -> Unit) {
                     }
                 }
             }
-            .pointerInput(Unit) { detectTapGestures { onClick() } }
+            // Touch has no hover, so show the highlight while the finger is down as well.
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = { hovered = true; tryAwaitRelease(); hovered = false },
+                    onTap   = { onClick() }
+                )
+            }
     ) {
-        Text(label, color = color, fontSize = 13.sp)
+        Text(label, color = color, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 

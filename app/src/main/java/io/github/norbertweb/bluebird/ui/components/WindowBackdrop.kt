@@ -71,9 +71,56 @@ fun micaCardOr(solid: Color, isDark: Boolean): Color =
 val ShellScrimDark = Color(0x59202020)
 val ShellScrimLight = Color(0x47F6F6F6)
 
-/** Semi-translucent fill for individual cards that sit ON an acrylic panel (widgets etc.). */
-val ShellCardDark = Color(0x8C1F1F1F)
-val ShellCardLight = Color(0xB3F8F8F8)
+/**
+ * Fill for individual cards that sit ON an acrylic panel (widgets etc.). These used to be 55% / 70%
+ * see-through, which let the wallpaper wash the card out and made every card look faint. They are
+ * now nearly solid so the card reads as a firm tile, like the Add app dialog.
+ */
+val ShellCardDark = Color(0xEB2C2C2C)
+val ShellCardLight = Color(0xF5FFFFFF)
+
+/** Crisp 1 dp edge for a [ShellCardDark] / [ShellCardLight] card. */
+fun shellCardBorder(isDark: Boolean): Color =
+    if (isDark) Color(0x2EFFFFFF) else Color(0x24000000)
+
+// ─────────────────────────────────────────────────────────────────────────────
+// "STRONG" SURFACE TOKENS
+//
+// What makes the Add app dialog look strong, and the menus beside it look weak:
+//   1. the surface is close to solid, so the wallpaper never washes it out
+//   2. the edge is a clear, visible hairline (not a ghost outline)
+//   3. a deep shadow lifts it off whatever is behind it
+//   4. rows have firm text and a clear hover / press fill
+// Every context menu, flyout and dropdown reads these tokens so they all look like one family.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Nearly solid menu / flyout surface. Fully solid when Transparency effects is off. */
+@Composable
+fun strongMenuFill(isDark: Boolean): Color =
+    if (LocalTransparencyEnabled.current) {
+        if (isDark) Color(0xF5222222) else Color(0xF7FBFBFB)
+    } else {
+        if (isDark) Color(0xFF222222) else Color(0xFFFBFBFB)
+    }
+
+/** Visible hairline around a strong menu. */
+fun strongMenuBorder(isDark: Boolean): Color =
+    if (isDark) Color(0x3DFFFFFF) else Color(0x29000000)
+
+/** Separator between groups of rows in a strong menu. */
+fun strongMenuDivider(isDark: Boolean): Color =
+    if (isDark) Color(0x33FFFFFF) else Color(0x24000000)
+
+/** Row highlight while hovered. */
+fun strongMenuHover(isDark: Boolean): Color =
+    if (isDark) Color(0x24FFFFFF) else Color(0x14000000)
+
+/** Row highlight while pressed (touch). */
+fun strongMenuPressed(isDark: Boolean): Color =
+    if (isDark) Color(0x38FFFFFF) else Color(0x24000000)
+
+/** Shadow depth shared by every strong menu. */
+val StrongMenuElevation = 24.dp
 
 /**
  * Real backdrop blur for Compose `Popup`s (context menus, flyouts). A Popup is a separate OS

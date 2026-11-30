@@ -12,11 +12,29 @@
 
 <br/>
 
-<p align="center">
-  <img src="screenshots/desktop.png" width="32%">
-  <img src="screenshots/startmenu.png" width="32%">
-  <img src="screenshots/explorer.png" width="32%">
-</p>
+<!-- One portrait shot + two landscape shots: a table keeps every image at its real proportions. -->
+<table>
+  <tr>
+    <td rowspan="2" width="34%" align="center" valign="middle">
+      <img src="screenshots/desktop.png" alt="Bluebird desktop in portrait" width="100%"><br/>
+      <sub><b>Desktop</b></sub>
+    </td>
+    <td width="66%" align="center">
+      <img src="screenshots/startmenu.png" alt="Bluebird Start menu" width="100%"><br/>
+      <sub><b>Start menu</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="66%" align="center">
+      <img src="screenshots/explorer.png" alt="Bluebird File Explorer window" width="100%"><br/>
+      <sub><b>File Explorer</b></sub>
+    </td>
+  </tr>
+</table>
+
+<br/>
+
+[**Download**](https://github.com/norbert-web/bluebird/releases/latest) &nbsp;·&nbsp; [**Features**](FEATURES.md) &nbsp;·&nbsp; [**Build it**](BUILDING.md) &nbsp;·&nbsp; [**Changelog**](CHANGELOG.md)
 
 </div>
 
@@ -32,7 +50,7 @@ Most desktop-style launchers are designed for landscape or tablets and fall apar
 - A genuine file explorer, terminal, and rich-text word processor (Word Impress)
 - A built-in BPK manager for installing custom HTML/CSS/JS web apps as first-class desktop programs
 - Live wallpapers, desktop particle effects, and wallpaper-driven Mica/Acrylic theming
-- 
+- Windows 11 style taskbar with running-app indicators, Start menu, search and widgets
 
 See **[FEATURES.md](FEATURES.md)** for the full list.
 

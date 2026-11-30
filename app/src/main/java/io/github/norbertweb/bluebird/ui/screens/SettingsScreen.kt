@@ -239,7 +239,17 @@ private fun SettingsCategory.summary(): String = when (this) {
 // Windows 11 Settings palette: Mica base, a faint card layer on top, thin neutral strokes.
 private fun settingsBase(dark: Boolean)  = if (dark) Color(0xFF202020) else Color(0xFFF3F3F3)
 private fun settingsCard(dark: Boolean)  = if (dark) Color(0xFF2B2B2B) else Color(0xFFFBFBFB)
-private fun settingsStroke(dark: Boolean) = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
+private fun settingsStroke(dark: Boolean) = if (dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f)
+
+// Strong Settings surfaces. The default Mica card is a 12% white wash over the wallpaper blur, which is
+// why every Settings row looked faint. These are nearly solid tiles, like the Add app dialog.
+private fun settingsStrongCard(dark: Boolean) = if (dark) Color(0xF22B2B2B) else Color(0xF2FFFFFF)
+
+@androidx.compose.runtime.Composable
+private fun settingsStrongLayer(solid: Color, dark: Boolean): Color =
+    if (io.github.norbertweb.bluebird.ui.components.LocalMicaBackdrop.current)
+        (if (dark) Color(0xCC1C1C1C) else Color(0xCCF3F3F3))
+    else solid
 
 @Composable
 fun SettingsScreen(
@@ -397,7 +407,7 @@ fun SettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(micaLayerOr(baseBg, effectiveDark))
+                    .background(settingsStrongLayer(baseBg, effectiveDark))
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 28.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -430,7 +440,7 @@ fun SettingsScreen(
                     )
                 }
 
-                val args = ScreenArgs(effectiveDark, textColor, micaCardOr(cardBg, effectiveDark), accent, uiState, viewModel, context, scale = scale)
+                val args = ScreenArgs(effectiveDark, textColor, settingsStrongCard(effectiveDark), accent, uiState, viewModel, context, scale = scale)
                 when (current) {
                     SettingsCategory.LANGUAGE         -> LanguageSettings(args)
                     SettingsCategory.APPEARANCE       -> AppearanceSettings(args)
@@ -462,7 +472,7 @@ private fun SettingsTile(
     var pressed by remember { mutableStateOf(false) }
     val fill = when {
         pressed -> if (isDark) Color(0xFF353535) else Color(0xFFF0F0F0)
-        else    -> micaCardOr(cardBg, isDark)
+        else    -> settingsStrongCard(isDark)
     }
     Row(
         modifier = modifier

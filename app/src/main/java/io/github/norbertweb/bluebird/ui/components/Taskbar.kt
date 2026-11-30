@@ -531,12 +531,14 @@ private fun TaskbarAppIcon(
                 .then(if (showLabel) Modifier.width((metrics.buttonDp + 24).dp) else Modifier.size(metrics.buttonDp.dp))
                 .height(metrics.buttonDp.dp).scale(scale)
                 .clip(RoundedCornerShape(6.dp))
-                // Windows 11: only the focused app gets a (neutral) filled button; running apps
-                // are told apart by the indicator under the icon, never by a blue box.
+                // Windows 11 states, now clearly readable: the focused app gets a firm lighter
+                // button, a running (or minimised) app gets a soft one, and both carry the blue
+                // indicator bar underneath. A not-running pinned app stays flat.
                 .background(when {
-                    isActive -> hoverBg
-                    pressed  -> hoverBg.copy(alpha = hoverBg.alpha * 0.6f)
-                    else     -> Color.Transparent
+                    isActive  -> if (isDark) Color(0x2EFFFFFF) else Color(0x1F171A21)
+                    pressed   -> if (isDark) Color(0x24FFFFFF) else Color(0x16171A21)
+                    isRunning -> if (isDark) Color(0x14FFFFFF) else Color(0x0E171A21)
+                    else      -> Color.Transparent
                 })
                 .pointerInput(Unit) {
                     detectTapGestures(
@@ -609,7 +611,11 @@ private fun TaskbarWindowIcon(
     val metrics = LocalTaskbarMetrics.current
     val textColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
     val hoverBg = if (isDark) bluebirdColors.HoverBg else bluebirdColors.HoverBgLight
-    val bgColor = if (isActive) hoverBg else Color.Transparent
+    // Focused = firm lighter button, running/minimised = soft one (matches TaskbarAppIcon).
+    val bgColor = when {
+        isActive -> if (isDark) Color(0x2EFFFFFF) else Color(0x1F171A21)
+        else     -> if (isDark) Color(0x14FFFFFF) else Color(0x0E171A21)
+    }
     val bmpIcon = rememberWindowBitmapIcon(windowState.customIconPath)
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -664,25 +670,25 @@ private fun TaskbarWindowIcon(
 }
 
 /**
- * The Windows 11 running-app indicator under a taskbar icon:
- *   focused    → long pill in the accent colour
- *   running    → short neutral dot
- *   minimized  → the same short dot, dimmer
+ * The Windows 11 running-app indicator under a taskbar icon, always in the accent blue:
+ *   focused    → long, bright blue bar
+ *   running    → short blue bar (softer)
+ *   minimized  → the same short bar, dimmer
  *   not running→ nothing (the slot keeps its height so icons never jump)
- * The pill animates between short and long as focus moves.
+ * The bar animates between short and long as focus moves.
  */
 @Composable
 private fun TaskbarRunningIndicator(isRunning: Boolean, isActive: Boolean, isMinimized: Boolean, isDark: Boolean) {
     val width by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (isActive) 16.dp else 6.dp,
+        targetValue = if (isActive) 18.dp else 8.dp,
         animationSpec = androidx.compose.animation.core.tween(160),
         label = "taskbarIndicatorWidth"
     )
-    val neutral = if (isDark) Color.White else Color.Black
+    val blue = if (isDark) Color(0xFF60CDFF) else Color(0xFF005FB8)
     val color = when {
-        isActive    -> if (isDark) Color(0xFF60CDFF) else Color(0xFF005FB8)
-        isMinimized -> neutral.copy(alpha = 0.38f)
-        else        -> neutral.copy(alpha = 0.62f)
+        isActive    -> blue
+        isMinimized -> blue.copy(alpha = 0.45f)
+        else        -> blue.copy(alpha = 0.75f)
     }
     Spacer(Modifier.height(2.dp))
     Box(

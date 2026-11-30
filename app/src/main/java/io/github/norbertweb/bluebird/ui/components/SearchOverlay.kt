@@ -628,7 +628,8 @@ private fun BestMatchItem(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(DS.controlFill(isDark, 0.82f))
+            .background(if (isDark) ShellCardDark else ShellCardLight)
+            .border(1.dp, shellCardBorder(isDark), RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -810,12 +811,8 @@ private fun TopAppItem(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(DS.controlFill(isDark, 0.90f))
-            .border(
-                1.dp,
-                if (isDark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.07f),
-                RoundedCornerShape(10.dp)
-            )
+            .background(if (isDark) ShellCardDark else ShellCardLight)
+            .border(1.dp, shellCardBorder(isDark), RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 9.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -852,7 +849,8 @@ private fun QuickSearchChip(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
-            .background(DS.controlFill(isDark, 0.82f))
+            .background(if (isDark) ShellCardDark else ShellCardLight)
+            .border(1.dp, shellCardBorder(isDark), RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -877,7 +875,8 @@ private fun WebSearchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(11.dp))
-            .background(DS.controlFill(LocalIsDarkTheme.current, 0.95f))
+            .background(if (LocalIsDarkTheme.current) ShellCardDark else ShellCardLight)
+            .border(1.dp, shellCardBorder(LocalIsDarkTheme.current), RoundedCornerShape(11.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

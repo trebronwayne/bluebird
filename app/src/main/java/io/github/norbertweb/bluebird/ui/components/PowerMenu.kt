@@ -103,9 +103,15 @@ fun PowerMenuButton(
                 modifier = Modifier.size(16.dp)
             )
         }
+        // Anchored to THIS button (above it, right edges aligned), never to the last touch point:
+        // the touch-point placement is for long-pressed tiles and could leave this menu far away
+        // from the power button.
         BluebirdDropdownMenu(
             expanded = showPowerMenu,
-            onDismissRequest = { showPowerMenu = false }
+            onDismissRequest = { showPowerMenu = false },
+            anchorToParent = true,
+            preferAbove = true,
+            alignEnd = true
         ) {
             BluebirdMenuItem(
                 text = { Text(stringResource(R.string.restart)) },
