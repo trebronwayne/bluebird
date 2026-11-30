@@ -35,7 +35,7 @@ You don't need to write Kotlin to help:
 - **Bug reports** — even a clear description with device/Android version is valuable
 - **Design feedback** — screenshots comparing Bluebird to real Windows 11 behavior are especially useful, since visual/behavioral parity is a core goal
 - **Documentation** — README clarity, code comments, this file
-- **Translations** — no localization system exists yet; opening an issue to discuss one is welcome
+- **Translations** — Localization system now exists ; opening an issue to discuss or add clarity is welcome
 - **Code** — bug fixes, new features, performance improvements
 
 If you're not sure whether something is worth doing, open an issue first and ask — it saves everyone time versus a PR that doesn't align with the project direction.
@@ -65,7 +65,7 @@ cd bluebird
 3. Run `./gradlew installDebug` or use the Run button.
 4. When prompted, set Bluebird as your default launcher to test the full experience.
 
-To go back to your normal launcher at any point: **Settings → Apps → Default Apps → Home App**, and pick something else.
+To go back to your normal launcher at any point: **Settings → System → Default launcher → Home App**, and pick something else.
 
 ---
 
