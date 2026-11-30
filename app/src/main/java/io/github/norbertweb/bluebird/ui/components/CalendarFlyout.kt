@@ -87,7 +87,7 @@ fun CalendarFlyout(
 
     AcrylicSurface(
         modifier = modifier
-            .widthIn(min = 252.dp, max = 296.dp)
+            .widthIn(min = 252.dp, max = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 900) 340.dp else 296.dp)
             .wrapContentHeight(),
         isDark = isDark,
         accent = accent,
@@ -293,59 +293,85 @@ private fun MiniCalendarGrid(
     val todayDayOfMonth = today.get(Calendar.DAY_OF_MONTH)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             weekDays.forEachIndexed { index, day ->
                 val isWeekend = index == 5 || index == 6
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Text(
                         day,
                         color = if (isWeekend) accent.copy(alpha = 0.75f) else textColor.copy(alpha = 0.55f),
-                        fontSize = (8f * textScale).sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = (9.5f * textScale).sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
 
+        // Tapping a date outlines it; tapping it again clears it.
+        var selectedDay by remember(year, month) { mutableStateOf<Int?>(null) }
+        val daysInPrevMonth = remember(year, month) {
+            Calendar.getInstance().apply {
+                set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, 1)
+                add(Calendar.MONTH, -1)
+            }.getActualMaximum(Calendar.DAY_OF_MONTH)
+        }
         val totalCells = ((firstDayOffset + daysInMonth + 6) / 7) * 7
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        val cellShape = RoundedCornerShape(6.dp)
+        val cellFill = textColor.copy(alpha = 0.06f)
+        val cellBorder = textColor.copy(alpha = 0.10f)
+
+        // Every date sits in its own softly bounded cell: today is a solid accent tile, the
+        // selected date gets an accent outline, and the tail of the previous / head of the next
+        // month show dimmed with no boundary so the month's own days read as one block.
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             repeat(totalCells / 7) { rowIndex ->
-                Row(modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     repeat(7) { colIndex ->
-                        val cell = rowIndex * 7 + colIndex
-                        val day = cell - firstDayOffset + 1
-                        val isCurrent = isCurrentMonth && day == todayDayOfMonth && day in 1..daysInMonth
+                        val raw = rowIndex * 7 + colIndex - firstDayOffset + 1
+                        val inMonth = raw in 1..daysInMonth
+                        val shown = when {
+                            raw < 1 -> daysInPrevMonth + raw
+                            raw > daysInMonth -> raw - daysInMonth
+                            else -> raw
+                        }
+                        val isToday = isCurrentMonth && inMonth && raw == todayDayOfMonth
+                        val isSelected = inMonth && selectedDay == raw
                         val isWeekend = colIndex == 5 || colIndex == 6
                         Box(
-                            modifier = Modifier.weight(1f).height(19.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(30.dp)
+                                .clip(cellShape)
+                                .background(
+                                    when {
+                                        isToday -> accent
+                                        inMonth -> cellFill
+                                        else -> Color.Transparent
+                                    }
+                                )
+                                .border(
+                                    width = if (isSelected && !isToday) 1.5.dp else if (inMonth && !isToday) 0.5.dp else 0.dp,
+                                    color = if (isSelected) accent else cellBorder,
+                                    shape = cellShape
+                                )
+                                .then(
+                                    if (inMonth) Modifier.clickable { selectedDay = if (selectedDay == raw) null else raw }
+                                    else Modifier
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (day in 1..daysInMonth) {
-                                Box(
-                                    modifier = if (isCurrent) {
-                                        Modifier
-                                            .size(18.dp)
-                                            .clip(CircleShape)
-                                            .background(accent)
-                                            .border(1.dp, accent.copy(alpha = 0.55f), CircleShape)
-                                    } else {
-                                        Modifier.size(18.dp)
-                                    },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        day.toString(),
-                                        color = when {
-                                            isCurrent -> Color.White
-                                            isWeekend -> accent.copy(alpha = 0.80f)
-                                            else -> textColor.copy(alpha = 0.82f)
-                                        },
-                                        fontSize = (8.5f * textScale).sp,
-                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold
-                                    )
-                                }
-                            }
+                            Text(
+                                shown.toString(),
+                                color = when {
+                                    isToday -> Color.White
+                                    !inMonth -> textColor.copy(alpha = 0.30f)
+                                    isWeekend -> accent.copy(alpha = 0.90f)
+                                    else -> textColor.copy(alpha = 0.90f)
+                                },
+                                fontSize = (11.5f * textScale).sp,
+                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium
+                            )
                         }
                     }
                 }

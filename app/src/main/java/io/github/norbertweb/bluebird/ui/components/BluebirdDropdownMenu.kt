@@ -1,6 +1,12 @@
 package io.github.norbertweb.bluebird.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import kotlin.math.roundToInt
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.unit.sp
@@ -65,11 +71,19 @@ fun BluebirdDropdownMenu(
     val density = LocalDensity.current
     val isDark = LocalIsDarkTheme.current
     val fill = popupMenuFill(isDark)
-    val provider = remember(offset, density) {
-        AnchoredMenuPositionProvider(
-            offset = with(density) { IntOffset(offset.x.roundToPx(), offset.y.roundToPx()) },
-            margin = with(density) { 8.dp.roundToPx() }
-        )
+    // Where the touch that opened this menu was (null if nothing recent: then fall back to the
+    // old "below the parent" placement). Captured once per opening.
+    val touchPoint = remember(expanded) { MenuTouchTracker.recent() }
+    val provider = remember(offset, density, touchPoint) {
+        val margin = with(density) { 8.dp.roundToPx() }
+        if (touchPoint != null) {
+            ScreenPointMenuPosition(IntOffset(touchPoint.x.roundToInt(), touchPoint.y.roundToInt()), margin)
+        } else {
+            AnchoredMenuPositionProvider(
+                offset = with(density) { IntOffset(offset.x.roundToPx(), offset.y.roundToPx()) },
+                margin = margin
+            )
+        }
     }
     Popup(
         popupPositionProvider = provider,
@@ -98,6 +112,59 @@ fun BluebirdDropdownMenu(
                 )
             }
         }
+    }
+}
+
+/**
+ * Where the user last touched, in SCREEN coordinates.
+ *
+ * Popups in this app are positioned in screen space (the desktop menus already do it this way, with
+ * `trueScreenPosition`). The default "anchor under the parent layout" placement uses the parent's
+ * bounds in WINDOW space, which on a tablet with a desktop-style window, or inside a panel that is
+ * animating in, lands a long-pressed tile's menu hundreds of pixels away from the tile (it opened
+ * near the Start panel's left edge instead of at the tile). Menus now open where the finger is,
+ * exactly like the desktop icon menu, so they can never end up away from what was pressed.
+ */
+object MenuTouchTracker {
+    @Volatile private var lastPos: Offset? = null
+    @Volatile private var lastTimeMs = 0L
+
+    fun record(screenPos: Offset) { lastPos = screenPos; lastTimeMs = System.currentTimeMillis() }
+
+    /** The last touch if it is recent enough to be the one that opened the menu. */
+    fun recent(maxAgeMs: Long = 15_000L): Offset? =
+        lastPos?.takeIf { System.currentTimeMillis() - lastTimeMs <= maxAgeMs }
+}
+
+/**
+ * Records every touch's screen position (without consuming it) for [MenuTouchTracker]. Put this on
+ * the root container that every menu-opening surface lives inside.
+ */
+fun Modifier.trackMenuTouch(view: android.view.View): Modifier = pointerInput(view) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val origin = IntArray(2)
+        view.getLocationOnScreen(origin)
+        MenuTouchTracker.record(Offset(origin[0] + down.position.x, origin[1] + down.position.y))
+    }
+}
+
+/** Opens at a fixed point (the touch), nudged on-screen. Same placement the desktop menus use. */
+private class ScreenPointMenuPosition(
+    private val pointPx: IntOffset,
+    private val margin: Int
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset {
+        var x = pointPx.x
+        var y = pointPx.y
+        if (x + popupContentSize.width > windowSize.width - margin) x = windowSize.width - popupContentSize.width - margin
+        if (y + popupContentSize.height > windowSize.height - margin) y = windowSize.height - popupContentSize.height - margin
+        return IntOffset(x.coerceAtLeast(margin), y.coerceAtLeast(margin))
     }
 }
 
@@ -139,6 +206,11 @@ fun AppSystemMenuItems(
     val isAndroidApp = remember(packageName) { io.github.norbertweb.bluebird.AppActions.isInstalledAndroidApp(ctx, packageName) }
     if (!isAndroidApp) return
     val canUninstall = remember(packageName) { io.github.norbertweb.bluebird.AppActions.canUninstall(ctx, packageName) }
+    // Always makes a new shortcut, so the same app can be added to the desktop more than once.
+    BluebirdMenuItem(
+        text = { androidx.compose.material3.Text(stringResource(R.string.add_to_desktop), color = textColor) },
+        onClick = { onDismiss(); DesktopShortcuts.addApp(ctx, packageName) }
+    )
     BluebirdMenuDivider()
     BluebirdMenuItem(
         text = { androidx.compose.material3.Text(stringResource(R.string.app_info), color = textColor) },

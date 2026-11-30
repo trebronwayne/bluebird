@@ -84,11 +84,12 @@ fun PinnedDesktopItemsGrid(
 }
 
 @Composable
-private fun PinnedDesktopTile(
+fun PinnedDesktopTile(
     file: File,
     isDark: Boolean,
     editMode: Boolean,
-    viewModel: LauncherViewModel
+    viewModel: LauncherViewModel,
+    modifier: Modifier = Modifier.width(72.dp)
 ) {
     val context = LocalContext.current
     val textColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
@@ -112,8 +113,7 @@ private fun PinnedDesktopTile(
     Box(contentAlignment = Alignment.TopEnd) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .width(72.dp)
+            modifier = modifier
                 .clip(RoundedCornerShape(DS.sectionCorner))
                 .background(if (pressed) (if (isDark) DS.pressedDark else DS.pressedLight) else Color.Transparent)
                 .pointerInput(file.absolutePath) {

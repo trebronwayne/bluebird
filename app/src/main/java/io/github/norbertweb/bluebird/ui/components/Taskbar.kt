@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -189,14 +190,16 @@ fun bluebirdTaskbar(
         modifier = modifier
             .fillMaxWidth()
             .height(taskbarHeight)
-            .hazeMaterial(hazeState, windowsMica(accent, isDark), taskbarShape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(taskbarEdgeColor, Color.Transparent),
-                    endY = 10f
+            .hazeMaterial(hazeState, windowsTaskbarMaterial(isDark), taskbarShape)
+            // Windows 11: a single hairline on the top edge, no gradient wash and no outline.
+            .drawBehind {
+                drawLine(
+                    color = if (isDark) Color(0x1AFFFFFF) else Color(0x1F000000),
+                    start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                    end = androidx.compose.ui.geometry.Offset(size.width, 0f),
+                    strokeWidth = 1.dp.toPx()
                 )
-            )
-            .border(0.5.dp, taskbarBorderColor, taskbarShape)
+            }
     ) {
         Row(
             modifier = Modifier
@@ -299,13 +302,15 @@ private fun TaskbarWindowStrip(
             }
             val runningWindow = runningWindowsForApp.firstOrNull { !it.isMinimized }
             val isRunning = runningWindowsForApp.isNotEmpty()
-            val isActive = runningWindow?.id == uiState.activeWindowId
+            val isActive = runningWindow != null && runningWindow.id == uiState.activeWindowId
+            val isMinimized = isRunning && runningWindow == null
 
             TaskbarAppIcon(
                 appInfo = app,
                 showLabel = false,
                 isRunning = isRunning,
                 isActive = isActive,
+                isMinimized = isMinimized,
                 isDark = isDark,
                 onClick = {
                     val existing = uiState.openWindows.firstOrNull { it.title.contains(app.name, true) }
@@ -490,7 +495,8 @@ private fun TaskbarAppIcon(
     isActive: Boolean,
     isDark: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    isMinimized: Boolean = false
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var pressed  by remember { mutableStateOf(false) }
@@ -515,10 +521,12 @@ private fun TaskbarAppIcon(
                 .then(if (showLabel) Modifier.width(56.dp) else Modifier.size(32.dp))
                 .height(32.dp).scale(scale)
                 .clip(RoundedCornerShape(6.dp))
+                // Windows 11: only the focused app gets a (neutral) filled button; running apps
+                // are told apart by the indicator under the icon, never by a blue box.
                 .background(when {
-                    isActive  -> bluebirdColors.AccentBlue.copy(alpha = 0.18f)
-                    isRunning -> hoverBg
-                    else      -> Color.Transparent
+                    isActive -> hoverBg
+                    pressed  -> hoverBg.copy(alpha = hoverBg.alpha * 0.6f)
+                    else     -> Color.Transparent
                 })
                 .pointerInput(Unit) {
                     detectTapGestures(
@@ -572,14 +580,7 @@ private fun TaskbarAppIcon(
         }
         }
 
-        if (isRunning || isActive) {
-            Box(
-                modifier = Modifier
-                    .width(if (isActive) 14.dp else 4.dp).height(2.dp)
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(if (isActive) bluebirdColors.AccentBlue else textColor.copy(alpha = 0.45f))
-            )
-        }
+        TaskbarRunningIndicator(isRunning = isRunning, isActive = isActive, isMinimized = isMinimized, isDark = isDark)
     }
 }
 
@@ -597,8 +598,7 @@ private fun TaskbarWindowIcon(
 ) {
     val textColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
     val hoverBg = if (isDark) bluebirdColors.HoverBg else bluebirdColors.HoverBgLight
-    val bgColor = if (isActive) bluebirdColors.AccentBlue.copy(alpha = 0.22f)
-        else hoverBg.copy(alpha = 0.5f)
+    val bgColor = if (isActive) hoverBg else Color.Transparent
     val bmpIcon = rememberWindowBitmapIcon(windowState.customIconPath)
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -646,15 +646,40 @@ private fun TaskbarWindowIcon(
                 }
             }
         }
-        val indicatorWidth = if (isActive) 16.dp else if (windowCount > 1) 10.dp else 6.dp
-        Box(
-            modifier = Modifier
-                .width(indicatorWidth)
-                .height(2.dp)
-                .clip(RoundedCornerShape(1.dp))
-                .background(if (isActive) DS.accentStart else textColor.copy(alpha = 0.35f))
+        TaskbarRunningIndicator(
+            isRunning = true, isActive = isActive, isMinimized = windowState.isMinimized, isDark = isDark
         )
     }
+}
+
+/**
+ * The Windows 11 running-app indicator under a taskbar icon:
+ *   focused    → long pill in the accent colour
+ *   running    → short neutral dot
+ *   minimized  → the same short dot, dimmer
+ *   not running→ nothing (the slot keeps its height so icons never jump)
+ * The pill animates between short and long as focus moves.
+ */
+@Composable
+private fun TaskbarRunningIndicator(isRunning: Boolean, isActive: Boolean, isMinimized: Boolean, isDark: Boolean) {
+    val width by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (isActive) 16.dp else 6.dp,
+        animationSpec = androidx.compose.animation.core.tween(160),
+        label = "taskbarIndicatorWidth"
+    )
+    val neutral = if (isDark) Color.White else Color.Black
+    val color = when {
+        isActive    -> if (isDark) Color(0xFF60CDFF) else Color(0xFF005FB8)
+        isMinimized -> neutral.copy(alpha = 0.38f)
+        else        -> neutral.copy(alpha = 0.62f)
+    }
+    Spacer(Modifier.height(2.dp))
+    Box(
+        modifier = Modifier
+            .width(width).height(3.dp)
+            .clip(RoundedCornerShape(1.5.dp))
+            .background(if (isRunning || isActive) color else Color.Transparent)
+    )
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

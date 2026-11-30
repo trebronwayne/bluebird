@@ -13,6 +13,13 @@ import android.content.res.Configuration
  */
 class LauncherApplication : Application() {
 
+    override fun onCreate() {
+        super.onCreate()
+        // Register the daily update check / update reminder / feedback delivery jobs. Off the main
+        // thread so it can never slow the launcher's startup.
+        Thread({ BackgroundJobs.onAppStart(this) }, "bluebird-jobs").start()
+    }
+
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(DesktopModeHelper.buildDesktopContext(base))
     }

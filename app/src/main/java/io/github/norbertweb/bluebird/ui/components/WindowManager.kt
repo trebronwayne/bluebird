@@ -63,6 +63,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -342,6 +343,12 @@ fun FloatingWindow(
     // ── Snap-zone highlight (accent border while dragging near an edge) ────────
     var isSnapping by remember { mutableStateOf(false) }
 
+    // The window's own placed layout. Resize reads pointer positions in ROOT space through it:
+    // pointer positions are local to the window, and the window itself moves/resizes under the
+    // finger while its left/top edge is dragged, so local deltas fed back into the very size
+    // being changed (a feedback loop that made the window shake and flash while resizing).
+    val windowCoords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+
     // ── Parent canvas size — measured so we can clamp drag within bounds ───────
     var canvasWidthPx  by remember { mutableStateOf(0) }
     var canvasHeightPx by remember { mutableStateOf(0) }
@@ -437,6 +444,7 @@ fun FloatingWindow(
                     else Modifier.background(windowBg, RoundedCornerShape(animCorner))
                 )
                 .border(borderWidth, borderColor, RoundedCornerShape(animCorner))
+                .onGloballyPositioned { windowCoords[0] = it }
                 .pointerInput(Unit) {
                     detectTapGestures(onPress = { onFocus() })
                 }
@@ -461,26 +469,53 @@ fun FloatingWindow(
                             onFocus()
                             down.consume()
 
-                            var prevPos = down.position
+                            // Finger position in ROOT space: local position + where the window is
+                            // placed right now. Both come from the same layout pass, so the sum
+                            // is the true finger position even while the window moves.
+                            fun rootOf(local: Offset): Offset =
+                                local + (windowCoords[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero)
+
+                            var prevPos = rootOf(down.position)
                             while (true) {
                                 val dragEvent = awaitPointerEvent(PointerEventPass.Initial)
                                 val change    = dragEvent.changes.firstOrNull() ?: break
                                 if (!change.pressed) break
 
-                                val delta = change.position - prevPos
-                                prevPos   = change.position
+                                val rootPos = rootOf(change.position)
+                                val delta = rootPos - prevPos
+                                prevPos   = rootPos
 
                                 val dx = with(density) { delta.x.toDp().value }
                                 val dy = with(density) { delta.y.toDp().value }
+                                val canvasWdp = with(density) { canvasWidthPx.toDp().value }
+                                val canvasHdp = with(density) { canvasHeightPx.toDp().value }
 
-                                applyResize(
-                                    edge       = edge,
-                                    dx         = dx, dy = dy,
-                                    offsetXRef = { offsetX = (offsetX + it).coerceAtLeast(0f) },
-                                    offsetYRef = { offsetY = (offsetY + it).coerceAtLeast(0f) },
-                                    widthRef   = { windowWidthDp  = (windowWidthDp  + it).coerceIn(MIN_WINDOW_W, MAX_WINDOW_W) },
-                                    heightRef  = { windowHeightDp = (windowHeightDp + it).coerceIn(MIN_WINDOW_H, MAX_WINDOW_H) }
-                                )
+                                // Work on local copies, clamp each edge against min/max size AND
+                                // the canvas, and move the left/top edge by the amount the size
+                                // REALLY changed, so a clamped edge no longer slides the window.
+                                var x = offsetX; var y = offsetY
+                                var w = windowWidthDp; var h = windowHeightDp
+                                val left   = edge == ResizeEdge.LEFT  || edge == ResizeEdge.TOP_LEFT    || edge == ResizeEdge.BOTTOM_LEFT
+                                val right  = edge == ResizeEdge.RIGHT || edge == ResizeEdge.TOP_RIGHT   || edge == ResizeEdge.BOTTOM_RIGHT
+                                val top    = edge == ResizeEdge.TOP   || edge == ResizeEdge.TOP_LEFT    || edge == ResizeEdge.TOP_RIGHT
+                                val bottom = edge == ResizeEdge.BOTTOM|| edge == ResizeEdge.BOTTOM_LEFT || edge == ResizeEdge.BOTTOM_RIGHT
+                                if (left) {
+                                    val nw = (w - dx).coerceIn(MIN_WINDOW_W, minOf(MAX_WINDOW_W, w + x).coerceAtLeast(MIN_WINDOW_W))
+                                    x += w - nw; w = nw
+                                }
+                                if (right) {
+                                    val maxW = if (canvasWdp > 0f) minOf(MAX_WINDOW_W, canvasWdp - x) else MAX_WINDOW_W
+                                    w = (w + dx).coerceIn(MIN_WINDOW_W, maxW.coerceAtLeast(MIN_WINDOW_W))
+                                }
+                                if (top) {
+                                    val nh = (h - dy).coerceIn(MIN_WINDOW_H, minOf(MAX_WINDOW_H, h + y).coerceAtLeast(MIN_WINDOW_H))
+                                    y += h - nh; h = nh
+                                }
+                                if (bottom) {
+                                    val maxH = if (canvasHdp > 0f) minOf(MAX_WINDOW_H, canvasHdp - y) else MAX_WINDOW_H
+                                    h = (h + dy).coerceIn(MIN_WINDOW_H, maxH.coerceAtLeast(MIN_WINDOW_H))
+                                }
+                                offsetX = x; offsetY = y; windowWidthDp = w; windowHeightDp = h
                                 change.consume()
                             }
                         }

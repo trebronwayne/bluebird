@@ -122,6 +122,28 @@ fun windowsMica(accent: Color, isDark: Boolean): HazeStyle {
     )
 }
 
+/**
+ * Windows 11 taskbar material: a neutral, fairly translucent dark/light acrylic.
+ *
+ * The taskbar used windowsMica(), whose Color + Luminosity blend tints at a 240 dp blur shifted
+ * the hue of whatever sat behind it, which read as faint coloured bands and smudges in dark
+ * mode with the blur barely visible. The real taskbar is a plain neutral tint over a moderate
+ * blur, so that is what this is: one SrcOver tint, no blend-mode tricks, no accent colour.
+ */
+@Composable
+@ReadOnlyComposable
+fun windowsTaskbarMaterial(isDark: Boolean): HazeStyle {
+    val base = if (isDark) Color(0xFF1C1C1C) else Color(0xFFF3F3F3)
+    if (!LocalTransparencyEnabled.current) return opaqueFallbackStyle(base)
+    return HazeStyle(
+        blurRadius = 40.dp,
+        noiseFactor = 0.02f,
+        backgroundColor = base,
+        tints = listOf(HazeTint(color = base.copy(alpha = if (isDark) 0.70f else 0.66f))),
+        fallbackTint = HazeTint(base)
+    )
+}
+
 /** Windows 11 Acrylic, tinted by a muted hint of the wallpaper accent —
  *  thin wrapper around Haze's own accent-aware Fluent material so callers
  *  don't need the `@OptIn`/import at every call site. */

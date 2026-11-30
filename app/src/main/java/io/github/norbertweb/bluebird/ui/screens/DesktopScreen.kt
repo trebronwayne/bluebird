@@ -40,6 +40,7 @@ import io.github.norbertweb.bluebird.WallpaperTarget
 import io.github.norbertweb.bluebird.PowerAction // Imported enum type safely
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import io.github.norbertweb.bluebird.ui.components.trackMenuTouch
 import io.github.norbertweb.bluebird.ui.components.*
 import io.github.norbertweb.bluebird.ui.components.wallpaperGradients
 import io.github.norbertweb.bluebird.ui.theme.LocalTextScale
@@ -148,9 +149,12 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
         return
     }
 
+    val rootView = androidx.compose.ui.platform.LocalView.current
     Box(
         modifier = Modifier
             .fillMaxSize()
+            // Remember where the finger is so popup menus open at the pressed tile, not away from it.
+            .trackMenuTouch(rootView)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onDoubleTap = { viewModel.toggleTaskbar() },

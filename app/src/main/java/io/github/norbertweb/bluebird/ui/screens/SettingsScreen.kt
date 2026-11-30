@@ -6,6 +6,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import io.github.norbertweb.bluebird.ui.components.BluebirdDropdownMenu
 import io.github.norbertweb.bluebird.ui.components.micaCardOr
 import io.github.norbertweb.bluebird.AppLinks
+import io.github.norbertweb.bluebird.BackgroundJobs
+import io.github.norbertweb.bluebird.FeedbackOutbox
+import io.github.norbertweb.bluebird.UpdateCheckResult
+import io.github.norbertweb.bluebird.UpdateChecker
+import io.github.norbertweb.bluebird.UpdateNotifier
+import io.github.norbertweb.bluebird.UpdatePrefs
 import io.github.norbertweb.bluebird.ui.components.micaLayerOr
 import io.github.norbertweb.bluebird.ui.components.micaOr
 import io.github.norbertweb.bluebird.i18n.ui
@@ -523,16 +529,17 @@ internal data class ScreenArgs(
 @Composable
 internal fun SettingsGroup(title: String, a: ScreenArgs, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title.uppercase(),
-            color      = a.textColor.copy(alpha = 0.72f),
-            fontSize   = (11.5f * (a.scale)).sp,
+        // Windows 11 Settings: a sentence-case section title above a flat 8 dp card with a thin
+        // neutral stroke (no shouting capitals, no heavy rounding).
+        Text(title,
+            color      = a.textColor.copy(alpha = 0.9f),
+            fontSize   = (13.5f * (a.scale)).sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.6.sp,
-            modifier   = Modifier.padding(start = 4.dp))
+            modifier   = Modifier.padding(start = 2.dp))
         Card(
             colors = CardDefaults.cardColors(containerColor = a.surfaceBg),
-            shape  = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, if (a.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)),
+            shape  = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, if (a.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) { Column(modifier = Modifier.padding(4.dp), content = content) }
     }
@@ -567,21 +574,25 @@ internal fun SToggle(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(6.dp))
             .clickable { onToggle() }           // ← FIX: whole row tappable
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment  = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        SIconBadge(icon, tint = a.textColor.copy(alpha = 0.8f), bg = a.textColor.copy(alpha = 0.055f))
+        SIconBadge(icon, tint = a.textColor.copy(alpha = 0.85f), bg = Color.Transparent)
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, color = a.textColor, fontSize = (14 * (a.scale)).sp, fontWeight = FontWeight.Medium)
+            Text(label, color = a.textColor, fontSize = (14 * (a.scale)).sp, fontWeight = FontWeight.Normal)
             if (sub.isNotEmpty()) Text(sub, color = a.textColor.copy(alpha = 0.68f), fontSize = (12 * (a.scale)).sp)
         }
         Switch(
             checked         = checked,
             onCheckedChange = { onToggle() },
-            colors          = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = a.accent)
+            colors          = SwitchDefaults.colors(
+                checkedThumbColor = Color.White, checkedTrackColor = a.accent, checkedBorderColor = a.accent,
+                uncheckedThumbColor = a.textColor.copy(alpha = 0.75f), uncheckedTrackColor = Color.Transparent,
+                uncheckedBorderColor = a.textColor.copy(alpha = 0.55f)
+            )
         )
     }
 }
@@ -1457,266 +1468,242 @@ private fun StatusPill(icon: ImageVector?, text: String, tint: Color, scale: Flo
 @Composable
 private fun FeedbackUpdatesSettings(a: ScreenArgs) {
     val scale = a.scale
+    val ctx = a.ctx
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val danger = Color(0xFFE5484D)
+    val ok = Color(0xFF3FA66B)
 
     // ── Send feedback ──────────────────────────────────────────────────────
-    // Collapsed by default — only the compact header row shows until the
-    // user taps it. The full form (and the always-open look it had before)
-    // isn't shown unless they actually want to write something.
-    var feedbackExpanded by remember { mutableStateOf(false) }
+    // Feedback is saved on the device first and delivered when there is a network (see
+    // FeedbackOutbox), so a bad connection never loses it and never leaves the form stuck.
+    var category by remember { mutableStateOf("Bug") }
     var message by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
-    var isSubmitting by remember { mutableStateOf(false) }
-    var submitResult by remember { mutableStateOf<Boolean?>(null) } // null=idle, true=ok, false=error
+    var isSending by remember { mutableStateOf(false) }
+    // null = idle, "sent" = confirmed by the server, "queued" = saved, will deliver later
+    var outcome by remember { mutableStateOf<String?>(null) }
+    var waiting by remember { mutableStateOf(FeedbackOutbox.pending(ctx).size) }
 
-    // After a successful send, collapse back to the compact row on its own
-    // shortly after — the person can still see the "Sent" chip for a beat
-    // first, so it doesn't feel like the form just vanished.
-    LaunchedEffect(submitResult) {
-        if (submitResult == true) {
-            delay(1400)
-            feedbackExpanded = false
+    fun send() {
+        val item = FeedbackOutbox.create(ctx, message, email, category)
+        FeedbackOutbox.enqueue(ctx, item)
+        isSending = true; outcome = null
+        scope.launch {
+            val delivered = FeedbackOutbox.trySend(ctx, item)
+            isSending = false
+            waiting = FeedbackOutbox.pending(ctx).size
+            if (delivered) { outcome = "sent"; message = ""; email = "" }
+            else { outcome = "queued"; message = ""; email = ""; BackgroundJobs.flushFeedbackSoon(ctx) }
         }
     }
 
-    val feedbackFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor   = a.textColor.copy(alpha = 0.04f),
-        unfocusedContainerColor = a.textColor.copy(alpha = 0.03f),
-        focusedBorderColor      = a.accent,
-        unfocusedBorderColor    = Color.Transparent,
-        focusedTextColor        = a.textColor,
-        unfocusedTextColor      = a.textColor,
-        cursorColor             = a.accent,
-        focusedPlaceholderColor   = a.textColor.copy(alpha = 0.35f),
-        unfocusedPlaceholderColor = a.textColor.copy(alpha = 0.35f)
-    )
+    SettingsGroup(stringResource(R.string.send_feedback), a) {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                stringResource(R.string.report_a_bug_or_share_an_idea_it_goes),
+                color = a.textColor.copy(alpha = 0.68f), fontSize = (12.5f * scale).sp
+            )
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = a.surfaceBg),
-        shape  = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, if (a.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
-            // Header — always visible, tap to expand/collapse the form.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { feedbackExpanded = !feedbackExpanded },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(a.accent.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(painter = painterResource(R.drawable.ic_feedback), contentDescription = null, modifier = Modifier.size(19.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.send_feedback),
-                        color = a.textColor,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = (15 * scale).sp)
-                    Text(stringResource(R.string.report_a_bug_or_share_an_idea_it_goes),
-                        color = a.textColor.copy(alpha = 0.68f),
-                        fontSize = (12 * scale).sp)
-                }
-                Icon(
-                    if (feedbackExpanded) FluentIcons.Regular.ChevronDown else FluentIcons.Regular.ChevronRight,
-                    null, tint = a.textColor.copy(alpha = 0.4f), modifier = Modifier.size(16.dp)
-                )
-            }
-
-            AnimatedVisibility(visible = feedbackExpanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Spacer(Modifier.height(16.dp))
-                    OutlinedTextField(
-                        value = message,
-                        onValueChange = { if (it.length <= 1000) { message = it; submitResult = null } },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text(stringResource(R.string.whats_on_your_mind)) },
-                        minLines = 4,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = feedbackFieldColors
-                    )
-                    Text(
-                        "${message.length}/1000",
-                        color = a.textColor.copy(alpha = 0.35f),
-                        fontSize = (10.5f * scale).sp,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.End
-                    )
-
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = { email = it; submitResult = null },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text(stringResource(R.string.email_optional_only_if_youd_like_a)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = feedbackFieldColors
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+            // What kind of feedback
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Bug", "Idea", "Other").forEach { option ->
+                    val selected = category == option
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (selected) a.accent.copy(alpha = 0.16f) else a.textColor.copy(alpha = 0.06f))
+                            .border(1.dp, if (selected) a.accent else Color.Transparent, RoundedCornerShape(6.dp))
+                            .clickable { category = option }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
-                        AnimatedStatusChip(submitResult, scale)
-
-                        Button(
-                            enabled = message.isNotBlank() && !isSubmitting,
-                            shape = RoundedCornerShape(20.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = a.accent),
-                            onClick = {
-                                isSubmitting = true
-                                submitResult = null
-                                val feedback = hashMapOf(
-                                    "message" to message.trim(),
-                                    "email" to email.trim().ifBlank { null },
-                                    "appVersion" to (a.ctx.packageManager.getPackageInfo(a.ctx.packageName, 0).versionName ?: "unknown"),
-                                    "deviceModel" to Build.MODEL,
-                                    "deviceManufacturer" to Build.MANUFACTURER,
-                                    "androidSdk" to Build.VERSION.SDK_INT,
-                                    "timestamp" to FieldValue.serverTimestamp()
-                                )
-                                FirebaseFirestore.getInstance().collection("feedback").add(feedback)
-                                    .addOnSuccessListener {
-                                        isSubmitting = false; submitResult = true
-                                        message = ""; email = ""
-                                    }
-                                    .addOnFailureListener {
-                                        isSubmitting = false; submitResult = false
-                                    }
-                            }
-                        ) {
-                            if (isSubmitting) {
-                                LinearProgressIndicator(
-                                    modifier = Modifier.width(52.dp).height(3.dp),
-                                    color = Color.White,
-                                    trackColor = Color.White.copy(alpha = 0.3f)
-                                )
-                            } else {
-                                Text(stringResource(R.string.send_feedback), fontSize = (13 * scale).sp, fontWeight = FontWeight.Medium)
-                            }
-                        }
+                        Text(
+                            ui(option), fontSize = (12.5f * scale).sp,
+                            color = if (selected) a.accent else a.textColor.copy(alpha = 0.85f),
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        )
                     }
                 }
             }
+
+            FeedbackBox(message, { if (it.length <= 1000) { message = it; outcome = null } },
+                stringResource(R.string.whats_on_your_mind), a, minHeight = 110.dp, singleLine = false)
+            Text(
+                "${message.length}/1000", color = a.textColor.copy(alpha = 0.4f), fontSize = (10.5f * scale).sp,
+                modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End
+            )
+            FeedbackBox(email, { email = it; outcome = null },
+                stringResource(R.string.email_optional_only_if_youd_like_a), a, minHeight = 0.dp, singleLine = true)
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Box(Modifier.weight(1f).padding(end = 10.dp)) {
+                    when {
+                        isSending -> StatusPill(null, ui("Sending…"), a.textColor.copy(alpha = 0.68f), scale, spinning = true)
+                        outcome == "sent" -> StatusPill(FluentIcons.Regular.Checkmark, stringResource(R.string.sent), ok, scale)
+                        outcome == "queued" -> StatusPill(FluentIcons.Regular.ArrowClockwise, ui("Saved. Sends when you're online"), a.accent, scale)
+                    }
+                }
+                Button(
+                    enabled = message.isNotBlank() && !isSending,
+                    shape = RoundedCornerShape(6.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = a.accent, contentColor = Color.White),
+                    onClick = { send() }
+                ) { Text(stringResource(R.string.send_feedback), fontSize = (13 * scale).sp, fontWeight = FontWeight.Medium) }
+            }
+
+            if (waiting > 0 && !isSending) {
+                Divider(color = divColor(a))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        if (waiting == 1) ui("1 feedback is waiting to be sent. It goes out automatically when you're online.")
+                        else ui("$waiting feedback items are waiting to be sent. They go out automatically when you're online."),
+                        color = a.textColor.copy(alpha = 0.68f), fontSize = (12 * scale).sp, modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        isSending = true
+                        scope.launch {
+                            waiting = FeedbackOutbox.flush(ctx)
+                            isSending = false
+                            if (waiting == 0) outcome = "sent"
+                        }
+                    }) { Text(ui("Send now"), color = a.accent, fontSize = (12.5f * scale).sp) }
+                }
+            }
         }
     }
 
-    // ── Check for updates ──────────────────────────────────────────────────
-    // Fully inline now — no dialog. Checks once automatically when this
-    // screen opens (so an outdated version is indicated without the person
-    // needing to tap anything), with a persistent status pill and a
-    // "Check again" row for a manual re-check; update details expand in
-    // place below instead of interrupting with a popup.
+    // ── Updates ────────────────────────────────────────────────────────────
+    // Bluebird checks once a day in the background. As soon as it finds a newer version it STOPS
+    // checking and reminds you (with the download link from Firebase) until you install it.
     var isChecking by remember { mutableStateOf(false) }
-    var checkError by remember { mutableStateOf(false) }
-    var upToDate by remember { mutableStateOf(false) }
-    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var checkFailed by remember { mutableStateOf(false) }
+    var pendingName by remember { mutableStateOf(UpdatePrefs.pendingName(ctx)) }
+    var pendingNotes by remember { mutableStateOf(UpdatePrefs.pendingNotes(ctx)) }
+    var pendingUrl by remember { mutableStateOf(UpdatePrefs.pendingUrl(ctx)) }
+    var updatePending by remember { mutableStateOf(UpdatePrefs.isUpdatePending(ctx)) }
+    var checkedOnce by remember { mutableStateOf(false) }
 
-    fun runUpdateCheck() {
-        isChecking = true; checkError = false; upToDate = false; updateInfo = null
-        val currentCode = try {
-            a.ctx.packageManager.getPackageInfo(a.ctx.packageName, 0).let {
-                if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong()
+    fun runCheck() {
+        if (isChecking) return
+        isChecking = true; checkFailed = false
+        scope.launch {
+            // minFetch 0: the person asked, so look right now (the daily job stays throttled).
+            when (val r = UpdateChecker.check(ctx, minFetchSeconds = 0L)) {
+                is UpdateCheckResult.Available -> {
+                    pendingName = r.versionName; pendingNotes = r.notes; pendingUrl = r.url
+                    updatePending = true
+                    UpdateNotifier.post(ctx)
+                }
+                UpdateCheckResult.UpToDate -> { updatePending = false }
+                UpdateCheckResult.Failed -> checkFailed = true
             }
-        } catch (_: Exception) { 0L }
-
-        val remoteConfig = Firebase.remoteConfig
-        remoteConfig.setConfigSettingsAsync(remoteConfigSettings { minimumFetchIntervalInSeconds = 3600 })
-        remoteConfig.fetchAndActivate().addOnCompleteListener { task ->
+            checkedOnce = true
             isChecking = false
-            if (!task.isSuccessful) { checkError = true; return@addOnCompleteListener }
-            val latestCode = remoteConfig.getLong("latest_version_code")
-            if (latestCode > currentCode) {
-                updateInfo = UpdateInfo(
-                    versionName = remoteConfig.getString("latest_version_name"),
-                    releaseNotes = remoteConfig.getString("release_notes"),
-                    downloadUrl = remoteConfig.getString("download_url")
-                )
-            } else {
-                upToDate = true
-            }
         }
     }
-
-    LaunchedEffect(Unit) { runUpdateCheck() }
+    // Opening this page checks once, but only while no update is known (otherwise checking has stopped).
+    LaunchedEffect(Unit) { if (!updatePending) runCheck() }
 
     SettingsGroup(stringResource(R.string.check_for_updates), a) {
-        val pkgInfo = remember(a.ctx) {
-            try { a.ctx.packageManager.getPackageInfo(a.ctx.packageName, 0) } catch (_: Exception) { null }
-        }
+        val pkgInfo = remember(ctx) { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull() }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(stringResource(R.string.current_version), color = a.textColor.copy(alpha = 0.6f), fontSize = (12 * scale).sp)
-                Text(pkgInfo?.versionName ?: "1.0", color = a.textColor, fontSize = (13 * scale).sp, fontWeight = FontWeight.Medium)
+                Text(pkgInfo?.versionName ?: "1.0", color = a.textColor, fontSize = (14 * scale).sp, fontWeight = FontWeight.Medium)
             }
             when {
-                isChecking  -> StatusPill(null, stringResource(R.string.checking), a.textColor.copy(alpha = 0.68f), scale, spinning = true)
-                checkError  -> StatusPill(FluentIcons.Regular.Dismiss, stringResource(R.string.couldnt_check), Color(0xFFE57373), scale)
-                updateInfo != null -> StatusPill(FluentIcons.Regular.ArrowDownload, stringResource(R.string.update_available), a.accent, scale)
-                upToDate    -> StatusPill(FluentIcons.Regular.Checkmark, stringResource(R.string.up_to_date), Color(0xFF4CAF50), scale)
+                isChecking -> StatusPill(null, stringResource(R.string.checking), a.textColor.copy(alpha = 0.68f), scale, spinning = true)
+                updatePending -> StatusPill(FluentIcons.Regular.ArrowDownload, stringResource(R.string.update_available), a.accent, scale)
+                checkFailed -> StatusPill(FluentIcons.Regular.Dismiss, stringResource(R.string.couldnt_check), danger, scale)
+                checkedOnce -> StatusPill(FluentIcons.Regular.Checkmark, stringResource(R.string.up_to_date), ok, scale)
             }
         }
-
         Divider(color = divColor(a), modifier = Modifier.padding(horizontal = 12.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(enabled = !isChecking) { runUpdateCheck() }
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(FluentIcons.Regular.ArrowClockwise, null, tint = a.accent, modifier = Modifier.size(16.dp))
-            Text(stringResource(R.string.check_again), color = a.accent, fontSize = (13 * scale).sp, fontWeight = FontWeight.Medium)
-        }
 
-        // Update details — expand in place, no popup.
-        AnimatedVisibility(visible = updateInfo != null) {
-            updateInfo?.let { info ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp)
-                        .padding(bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Divider(color = divColor(a))
-                    Spacer(Modifier.height(2.dp))
-                    Text(stringResource(R.string.version_is_available, info.versionName),
-                        color = a.textColor, fontWeight = FontWeight.Medium, fontSize = (13 * scale).sp)
-                    if (info.releaseNotes.isNotBlank()) {
-                        Text(info.releaseNotes, color = a.textColor.copy(alpha = 0.6f), fontSize = (12 * scale).sp)
+        if (updatePending) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    if (pendingName.isNotBlank()) stringResource(R.string.version_is_available, pendingName) else ui("A new version is available"),
+                    color = a.textColor, fontWeight = FontWeight.SemiBold, fontSize = (14 * scale).sp
+                )
+                if (pendingNotes.isNotBlank()) Text(pendingNotes, color = a.textColor.copy(alpha = 0.7f), fontSize = (12.5f * scale).sp)
+                Text(
+                    ui("Bluebird has stopped checking and will remind you daily until you update."),
+                    color = a.textColor.copy(alpha = 0.55f), fontSize = (11.5f * scale).sp
+                )
+                Button(
+                    shape = RoundedCornerShape(6.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = a.accent, contentColor = Color.White),
+                    onClick = {
+                        ctx.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(pendingUrl.ifBlank { AppLinks.STORE_URL })).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = a.accent),
-                            onClick = {
-                                a.ctx.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }
-                        ) { Text(stringResource(R.string.download), fontSize = (12.5f * scale).sp) }
-                        TextButton(onClick = { updateInfo = null }) {
-                            Text(stringResource(R.string.common_dismiss), fontSize = (12.5f * scale).sp)
-                        }
-                    }
+                ) { Text(stringResource(R.string.download), fontSize = (13 * scale).sp, fontWeight = FontWeight.Medium) }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(enabled = !isChecking) { runCheck() }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(FluentIcons.Regular.ArrowClockwise, null, tint = a.accent, modifier = Modifier.size(16.dp))
+                Column {
+                    Text(stringResource(R.string.check_again), color = a.accent, fontSize = (13.5f * scale).sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        ui("Bluebird also checks once a day on its own."),
+                        color = a.textColor.copy(alpha = 0.55f), fontSize = (11.5f * scale).sp
+                    )
                 }
             }
         }
     }
+}
+
+/** A Windows 11 style text box used by the feedback form. */
+@Composable
+private fun FeedbackBox(
+    value: String,
+    onChange: (String) -> Unit,
+    placeholder: String,
+    a: ScreenArgs,
+    minHeight: androidx.compose.ui.unit.Dp,
+    singleLine: Boolean
+) {
+    BasicTextField(
+        value = value,
+        onValueChange = onChange,
+        singleLine = singleLine,
+        textStyle = androidx.compose.ui.text.TextStyle(
+            fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current,
+            color = a.textColor, fontSize = (13.5f * a.scale).sp
+        ),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(a.accent),
+        modifier = Modifier.fillMaxWidth(),
+        decorationBox = { inner ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = minHeight)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(a.textColor.copy(alpha = 0.05f))
+                    .border(1.dp, a.textColor.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                if (value.isEmpty()) Text(placeholder, color = a.textColor.copy(alpha = 0.4f), fontSize = (13.5f * a.scale).sp)
+                inner()
+            }
+        }
+    )
 }
 
 // Remote Config keys to set in Firebase Console → Remote Config:

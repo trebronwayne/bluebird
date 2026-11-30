@@ -66,6 +66,12 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.unit.DpOffset
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -290,6 +296,13 @@ private fun loadPinnedWidgets(context: Context): Set<String> =
 
 // ─── Compact density ────────────────────────────────────────────────────────
 
+private fun saveWidgetSize(context: Context, widgetId: Int, size: String) {
+    context.widgetPrefs().edit().putString("widget_size_$widgetId", size).apply()
+}
+
+private fun loadWidgetSize(context: Context, widgetId: Int): String =
+    context.widgetPrefs().getString("widget_size_$widgetId", "S") ?: "S"
+
 private fun saveCompactDensity(context: Context, compact: Boolean) {
     context.widgetPrefs().edit().putBoolean("compact_density", compact).apply()
 }
@@ -449,62 +462,92 @@ private fun loadExternalWidgetMeta(context: Context, appWidgetManager: AppWidget
 // widgets here, so a constant is fine).
 private const val BLUEBIRD_APPWIDGET_HOST_ID = 1042
 
-// ─── Custom widget picker ───────────────────────────────────────────────────
-// Replaces the raw system ACTION_APPWIDGET_PICK dialog (a plain, unstyled
-// list owned entirely by the OS) with our own grid of real widget previews,
-// grouped by app — the same shape every mainstream launcher uses. We still
-// go through the system exactly once, but only to ask for BIND_APPWIDGET
-// permission on the *specific* widget the user already chose in our UI,
-// never to browse.
+// ─── Widget picker ──────────────────────────────────────────────────────────
+// Modern two-step picker, like the Android / Windows widget galleries:
+//   1. a searchable list of every APP that offers widgets (icon, name, widget count);
+//   2. choosing an app opens a swipeable gallery of ITS widgets, each page showing the widget's
+//      name, the app's own description of it, a preview and its size, with "Add widget" below.
+// We still go through the system only once, to ask for BIND_APPWIDGET permission on the exact
+// widget chosen here, never to browse.
 
-private data class WidgetPickerEntry(
-    val provider: android.appwidget.AppWidgetProviderInfo,
-    val appLabel: String,
-    val widgetLabel: String,
-    val previewBitmap: android.graphics.Bitmap?,
-    val iconBitmap: android.graphics.Bitmap?,
-    val spanCols: Int,
-    val spanRows: Int,
+private data class WidgetProviderEntry(
+    val info: android.appwidget.AppWidgetProviderInfo,
+    val label: String,
+    val description: String?,
+    val preview: android.graphics.Bitmap?,
+    val cols: Int,
+    val rows: Int,
 )
 
-/** Rough cell size (dp) used only to turn a provider's minWidth/minHeight into an N×M badge. */
-private const val WIDGET_GRID_CELL_DP = 72
+private data class WidgetAppGroup(
+    val packageName: String,
+    val appLabel: String,
+    val icon: android.graphics.Bitmap?,
+    val widgets: List<WidgetProviderEntry>,
+)
 
-private fun loadWidgetPickerEntries(context: Context, appWidgetManager: AppWidgetManager): List<WidgetPickerEntry> {
+/**
+ * Draws any drawable into a bitmap no larger than [maxSide]. Widget previews can be huge (some
+ * apps ship multi-megapixel previews) and loading them at full size for every provider at once
+ * ran the launcher out of memory; this also copes with drawables that report no intrinsic size.
+ */
+private fun android.graphics.drawable.Drawable.toSafeBitmap(maxSide: Int): android.graphics.Bitmap? = try {
+    val w = intrinsicWidth.takeIf { it > 0 } ?: maxSide
+    val h = intrinsicHeight.takeIf { it > 0 } ?: maxSide
+    val scale = minOf(1f, maxSide.toFloat() / maxOf(w, h))
+    val bw = (w * scale).roundToInt().coerceAtLeast(1)
+    val bh = (h * scale).roundToInt().coerceAtLeast(1)
+    val bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
+    setBounds(0, 0, bw, bh)
+    draw(android.graphics.Canvas(bmp))
+    bmp
+} catch (_: Throwable) { null }
+
+/** Rough home-screen cell size (dp) used to turn a provider's minWidth/minHeight into "N×M". */
+private fun widgetCells(sizeDp: Int): Int = ((sizeDp + 30) / 70).coerceIn(1, 6)
+
+private fun loadWidgetGroups(context: Context, appWidgetManager: AppWidgetManager): List<WidgetAppGroup> {
     val pm = context.packageManager
     val densityDpi = context.resources.displayMetrics.densityDpi
-    return appWidgetManager.installedProviders.mapNotNull { info ->
+    val entries = appWidgetManager.installedProviders.mapNotNull { info ->
         try {
-            val appInfo = pm.getApplicationInfo(info.provider.packageName, 0)
+            // Lock-screen-only widgets cannot be bound by a launcher.
+            if ((info.widgetCategory and android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) == 0) return@mapNotNull null
+            val pkg = info.provider.packageName
+            val appInfo = pm.getApplicationInfo(pkg, 0)
             val appLabel = pm.getApplicationLabel(appInfo).toString()
-            val widgetLabel = info.loadLabel(pm).ifBlank { appLabel }
-
-            val previewDrawable = when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-                    try { info.loadPreviewImage(context, densityDpi) } catch (e: Exception) { null }
-                else -> null
-            } ?: if (info.previewImage != 0) {
-                try { pm.getDrawable(info.provider.packageName, info.previewImage, appInfo) } catch (e: Exception) { null }
-            } else null
-
-            val iconDrawable = try { info.loadIcon(context, densityDpi) } catch (e: Exception) {
-                try { appInfo.loadIcon(pm) } catch (e2: Exception) { null }
-            }
-
-            val cellPx = (WIDGET_GRID_CELL_DP * (densityDpi / 160f)).roundToInt().coerceAtLeast(1)
-            WidgetPickerEntry(
-                provider = info,
-                appLabel = appLabel,
-                widgetLabel = widgetLabel,
-                previewBitmap = previewDrawable?.let { runCatching { it.toBitmap() }.getOrNull() },
-                iconBitmap = iconDrawable?.let { runCatching { it.toBitmap(width = 96, height = 96) }.getOrNull() },
-                spanCols = (info.minWidth / cellPx).coerceIn(1, 4),
-                spanRows = (info.minHeight / cellPx).coerceIn(1, 4),
+            val label = runCatching { info.loadLabel(pm) }.getOrNull()?.takeIf { it.isNotBlank() } ?: appLabel
+            val description = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                runCatching { info.loadDescription(context)?.toString() }.getOrNull()?.takeIf { it.isNotBlank() } else null
+            val preview = runCatching { info.loadPreviewImage(context, densityDpi) }.getOrNull()?.toSafeBitmap(560)
+            Triple(
+                pkg to (appLabel to runCatching { appInfo.loadIcon(pm) }.getOrNull()),
+                info,
+                WidgetProviderEntry(
+                    info, label, description, preview,
+                    widgetCells((info.minWidth / context.resources.displayMetrics.density).roundToInt()),
+                    widgetCells((info.minHeight / context.resources.displayMetrics.density).roundToInt())
+                )
             )
-        } catch (e: Exception) { null }
+        } catch (e: Throwable) { null }
+    }
+    return entries.groupBy { it.first.first }.map { (pkg, items) ->
+        val (appLabel, iconDrawable) = items.first().first.second
+        // Two widgets from one app with the same name get their size appended, so the gallery
+        // never shows two identical titles.
+        val raw = items.map { it.third }
+        val dupes = raw.groupBy { it.label }.filter { it.value.size > 1 }.keys
+        WidgetAppGroup(
+            packageName = pkg,
+            appLabel = appLabel,
+            icon = iconDrawable?.toSafeBitmap(96),
+            widgets = raw.map { if (it.label in dupes) it.copy(label = "${it.label} (${it.cols}\u00D7${it.rows})") else it }
+                .sortedBy { it.label.lowercase(Locale.getDefault()) }
+        )
     }.sortedBy { it.appLabel.lowercase(Locale.getDefault()) }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun WidgetPickerSheet(
     isDark: Boolean,
@@ -515,193 +558,225 @@ private fun WidgetPickerSheet(
 ) {
     val context = LocalContext.current
     val appWidgetManager = remember { AppWidgetManager.getInstance(context) }
-    val bg = if (isDark) bluebirdColors.WidgetBg else bluebirdColors.WidgetBgLight
-    val border = if (isDark) DS.borderDark else DS.borderLight
+    val sheetBg = if (isDark) Color(0xFF2B2B2B) else Color(0xFFF9F9F9)
+    val border = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f)
+    val accent = LocalWidgetAccent.current
     var query by remember { mutableStateOf("") }
-    var entries by remember { mutableStateOf<List<WidgetPickerEntry>?>(null) }
+    var groups by remember { mutableStateOf<List<WidgetAppGroup>?>(null) }
+    var selectedPackage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        entries = withContext(Dispatchers.IO) { loadWidgetPickerEntries(context, appWidgetManager) }
-    }
-
-    val grouped: Map<String, List<WidgetPickerEntry>> = remember(entries, query) {
-        val list = entries ?: emptyList()
-        val filtered = if (query.isBlank()) list else list.filter {
-            it.appLabel.contains(query, ignoreCase = true) || it.widgetLabel.contains(query, ignoreCase = true)
+        groups = withContext(Dispatchers.IO) {
+            runCatching { loadWidgetGroups(context, appWidgetManager) }.getOrDefault(emptyList())
         }
-        filtered.groupBy { it.appLabel }.toSortedMap(compareBy { it.lowercase(Locale.getDefault()) })
     }
+    val selected = groups?.firstOrNull { it.packageName == selectedPackage }
 
-    // Scrim + sheet, drawn as the topmost layer of the panel.
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.35f))
+            .background(Color.Black.copy(alpha = 0.40f))
             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onDismiss() },
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.BottomCenter
     ) {
         Column(
             modifier = Modifier
-                .padding(20.dp)
-                .fillMaxSize()
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
                 .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
-                .shadow(elevation = 24.dp, shape = RoundedCornerShape(PANEL_CORNER))
-                .clip(RoundedCornerShape(PANEL_CORNER))
-                .background(bg)
-                .border(1.dp, border, RoundedCornerShape(PANEL_CORNER))
+                .shadow(elevation = 24.dp, shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                .background(sheetBg)
+                .border(1.dp, border, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
         ) {
-            // Header: title + close.
+            // Grab handle
+            Box(
+                Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
+                    .size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(textColor.copy(alpha = 0.25f))
+            )
+
+            // Header: back (detail page) + title + close
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.add_a_widget), color = textColor, fontSize = (17 * textScale).sp, fontWeight = FontWeight.SemiBold)
-                IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                    Icon(imageVector = FluentIcon.Dismiss, contentDescription = stringResource(R.string.close), tint = textColor.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
-                }
-            }
-
-            // Search field, styled like a real search bar rather than a bare OutlinedTextField.
-            Row(
-                modifier = Modifier
-                    .padding(horizontal = 18.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(textColor.copy(alpha = 0.06f))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text(stringResource(R.string.search_widgets_or_apps), color = textColor.copy(alpha = 0.4f), fontSize = (13 * textScale).sp)
+                if (selected != null) {
+                    IconButton(onClick = { selectedPackage = null }, modifier = Modifier.size(34.dp)) {
+                        Icon(FluentIcon.ChevronRight, stringResource(R.string.setup_back), tint = textColor.copy(alpha = 0.85f),
+                            modifier = Modifier.size(18.dp).rotate(180f))
                     }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, color = textColor, fontSize = (13 * textScale).sp),
-                        cursorBrush = Brush.verticalGradient(listOf(LocalWidgetAccent.current, LocalWidgetAccent.current)),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Spacer(Modifier.width(4.dp))
                 }
-                if (query.isNotEmpty()) {
-                    Icon(
-                        imageVector = FluentIcon.Dismiss, contentDescription = stringResource(R.string.clear_search),
-                        tint = textColor.copy(alpha = 0.4f),
-                        modifier = Modifier.size(14.dp).clickable { query = "" }
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            when {
-                entries == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = LocalWidgetAccent.current, modifier = Modifier.size(28.dp))
-                }
-                grouped.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.no_widgets_found), color = textColor.copy(alpha = 0.5f), fontSize = (13 * textScale).sp)
-                }
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    grouped.forEach { (appLabel, widgets) ->
-                        item(key = "header:$appLabel") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                widgets.first().iconBitmap?.let {
-                                    Image(bitmap = it.asImageBitmap(), contentDescription = null, modifier = Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)))
-                                }
-                                Text(appLabel, color = textColor, fontSize = (13 * textScale).sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                        item(key = "row:$appLabel") {
-                            LazyRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                items(widgets, key = { it.provider.provider.flattenToString() }) { entry ->
-                                    WidgetPickerCard(entry, isDark, textColor, textScale) { onPick(entry.provider) }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WidgetPickerCard(
-    entry: WidgetPickerEntry,
-    isDark: Boolean,
-    textColor: Color,
-    textScale: Float,
-    onClick: () -> Unit,
-) {
-    val cardBg = if (isDark) bluebirdColors.WidgetBgLight.copy(alpha = 0.06f) else Color.White
-    val cardBorder = if (isDark) DS.borderDark else DS.borderLight
-
-    Column(
-        modifier = Modifier
-            .width((WIDGET_GRID_CELL_DP * entry.spanCols + 24).dp.coerceAtMost(220.dp))
-            .shadow(elevation = 4.dp, shape = RoundedCornerShape(WIDGET_CORNER + 3.dp), ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
-            .clip(RoundedCornerShape(WIDGET_CORNER + 3.dp))
-            .background(cardBg)
-            .border(1.dp, cardBorder, RoundedCornerShape(WIDGET_CORNER + 3.dp))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onClick() }
-            .padding(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height((WIDGET_GRID_CELL_DP * entry.spanRows).dp.coerceAtMost(140.dp))
-                .clip(RoundedCornerShape(WIDGET_CORNER))
-                .background(if (isDark) Color.White.copy(alpha = 0.04f) else Color.Black.copy(alpha = 0.03f)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (entry.previewBitmap != null) {
-                Image(
-                    bitmap = entry.previewBitmap.asImageBitmap(),
-                    contentDescription = entry.widgetLabel,
-                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(WIDGET_CORNER)),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                Text(
+                    selected?.appLabel ?: stringResource(R.string.add_a_widget),
+                    color = textColor, fontSize = (18 * textScale).sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                 )
-            } else if (entry.iconBitmap != null) {
-                Image(bitmap = entry.iconBitmap.asImageBitmap(), contentDescription = entry.widgetLabel, modifier = Modifier.size(40.dp))
-            } else {
-                Icon(imageVector = FluentIcon.Image, contentDescription = null, tint = textColor.copy(alpha = 0.3f), modifier = Modifier.size(28.dp))
+                IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
+                    Icon(FluentIcon.Dismiss, stringResource(R.string.close), tint = textColor.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                }
             }
-            // Size badge, e.g. "4×2" — exactly what Android's own S+ widget
-            // picker overlays on every preview, so this reads as native.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
-            ) {
-                Text("${entry.spanCols}\u00D7${entry.spanRows}", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+
+            if (selected == null) {
+                // ── Page 1: apps that offer widgets ───────────────────────────
+                Row(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(textColor.copy(alpha = 0.07f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(FluentIcon.Search, null, tint = textColor.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (query.isEmpty()) {
+                            Text(stringResource(R.string.search_widgets_or_apps), color = textColor.copy(alpha = 0.45f), fontSize = (13.5f * textScale).sp)
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(
+                                fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current,
+                                color = textColor, fontSize = (13.5f * textScale).sp
+                            ),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (query.isNotEmpty()) {
+                        Icon(FluentIcon.Dismiss, stringResource(R.string.clear_search), tint = textColor.copy(alpha = 0.5f),
+                            modifier = Modifier.size(14.dp).clickable { query = "" })
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+
+                val list = groups
+                val filtered = remember(list, query) {
+                    if (query.isBlank()) list.orEmpty() else list.orEmpty().filter { g ->
+                        g.appLabel.contains(query, ignoreCase = true) || g.widgets.any { it.label.contains(query, ignoreCase = true) }
+                    }
+                }
+                when {
+                    list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = accent, modifier = Modifier.size(28.dp))
+                    }
+                    filtered.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.no_widgets_found), color = textColor.copy(alpha = 0.5f), fontSize = (13 * textScale).sp)
+                    }
+                    else -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        items(filtered, key = { it.packageName }) { group ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { selectedPackage = group.packageName }
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                                    if (group.icon != null) Image(bitmap = group.icon.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
+                                    else Icon(FluentIcon.Apps, null, tint = textColor.copy(alpha = 0.4f), modifier = Modifier.size(24.dp))
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(group.appLabel, color = textColor, fontSize = (15 * textScale).sp, fontWeight = FontWeight.Medium,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        if (group.widgets.size == 1) "1 widget" else "${group.widgets.size} widgets",
+                                        color = textColor.copy(alpha = 0.55f), fontSize = (12 * textScale).sp
+                                    )
+                                }
+                                Icon(FluentIcon.ChevronRight, null, tint = textColor.copy(alpha = 0.4f), modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            } else {
+                // ── Page 2: swipe through this app's widgets ─────────────────
+                val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { selected.widgets.size })
+                androidx.compose.foundation.pager.HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    pageSpacing = 12.dp
+                ) { page ->
+                    val w = selected.widgets[page]
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp).verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(w.label, color = textColor, fontSize = (20 * textScale).sp, fontWeight = FontWeight.SemiBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            w.description ?: "Add ${w.label} from ${selected.appLabel} to your widgets panel.",
+                            color = textColor.copy(alpha = 0.62f), fontSize = (13.5f * textScale).sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(textColor.copy(alpha = if (isDark) 0.07f else 0.05f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (w.preview != null) {
+                                Image(bitmap = w.preview.asImageBitmap(), contentDescription = w.label,
+                                    modifier = Modifier.padding(20.dp).fillMaxSize(),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                            } else if (selected.icon != null) {
+                                Image(bitmap = selected.icon.asImageBitmap(), contentDescription = w.label,
+                                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)))
+                            } else {
+                                Icon(FluentIcon.Image, null, tint = textColor.copy(alpha = 0.3f), modifier = Modifier.size(40.dp))
+                            }
+                            Box(
+                                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
+                                    .clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.55f))
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                            ) {
+                                Text("${w.cols}\u00D7${w.rows}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
+
+                // Page dots (only when this app has more than one widget)
+                if (selected.widgets.size > 1) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        repeat(selected.widgets.size) { i ->
+                            Box(
+                                Modifier.padding(horizontal = 3.dp).size(7.dp).clip(CircleShape)
+                                    .background(if (i == pagerState.currentPage) textColor.copy(alpha = 0.9f) else textColor.copy(alpha = 0.25f))
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth().padding(horizontal = 40.dp, vertical = 16.dp)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(23.dp))
+                        .background(accent)
+                        .clickable { onPick(selected.widgets[pagerState.currentPage].info) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(stringResource(R.string.add_a_widget), color = Color.White, fontSize = (15 * textScale).sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            entry.widgetLabel, color = textColor, fontSize = (11 * textScale).sp, fontWeight = FontWeight.Medium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -785,17 +860,43 @@ fun WidgetsPanel(
     // Step 2b: the widget's own configuration activity (e.g. "pick a
     // calendar", "pick a photo album") — only added to the panel once the
     // provider itself reports success, same as a real home screen.
+    var configureEditing by remember { mutableStateOf(false) }
+    var refreshAfterEdit by remember { mutableStateOf(0) }
     val configureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val id = configurePendingId
+        val editing = configureEditing
         configurePendingId = -1
+        configureEditing = false
         if (id != -1) {
-            if (result.resultCode == android.app.Activity.RESULT_OK) {
-                addExternalWidget(id)
-            } else {
-                appWidgetHost.deleteAppWidgetId(id)
+            when {
+                // Editing an existing widget: whatever the user chose, the widget stays; just
+                // make the host re-read it so the new settings show.
+                editing -> refreshAfterEdit++
+                result.resultCode == android.app.Activity.RESULT_OK -> addExternalWidget(id)
+                else -> runCatching { appWidgetHost.deleteAppWidgetId(id) }
             }
+        }
+    }
+
+    /** Starts a provider's own configuration screen. False if this device cannot open it. */
+    fun launchConfigure(id: Int, provider: android.appwidget.AppWidgetProviderInfo, editing: Boolean): Boolean {
+        configurePendingId = id
+        configureEditing = editing
+        return try {
+            configureLauncher.launch(
+                Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+                    component = provider.configure
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                }
+            )
+            true
+        } catch (e: Exception) {
+            // Not exported / not found / blocked: never take the launcher down for it.
+            configurePendingId = -1
+            configureEditing = false
+            false
         }
     }
 
@@ -804,30 +905,21 @@ fun WidgetsPanel(
     // it's actually added to the panel.
     fun finishAdding(id: Int, provider: android.appwidget.AppWidgetProviderInfo?) {
         if (provider?.configure != null) {
-            configurePendingId = id
-            configureLauncher.launch(
-                Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
-                    component = provider.configure
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                }
-            )
+            if (!launchConfigure(id, provider, editing = false)) {
+                // The setup screen cannot be opened, so the widget would stay blank. Add it
+                // as-is: most widgets still work with their defaults.
+                addExternalWidget(id)
+            }
         } else {
             addExternalWidget(id)
         }
     }
 
-    // Step 2 (only reached if the provider needed explicit bind approval):
-    // the system asked the user a single yes/no "allow?" question scoped to
-    // the exact widget already chosen in our own picker UI below — never a
-    // browsing list.
-    val bindLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val id = result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) ?: -1
-        if (result.resultCode == android.app.Activity.RESULT_OK && id != -1) {
-            finishAdding(id, appWidgetManager.getAppWidgetInfo(id))
-        } else if (id != -1) {
-            appWidgetHost.deleteAppWidgetId(id)
+    /** Long-press → Edit: reopen the widget's own settings (weather location, calendar, ...). */
+    fun editWidget(id: Int) {
+        val provider = runCatching { appWidgetManager.getAppWidgetInfo(id) }.getOrNull() ?: return
+        if (provider.configure != null && !launchConfigure(id, provider, editing = true)) {
+            android.widget.Toast.makeText(context, "This widget can't be edited here.", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -837,10 +929,14 @@ fun WidgetsPanel(
     // with zero system UI at all. Only fall back to asking the system for
     // permission when bindAppWidgetIdIfAllowed refuses.
     fun addProviderWidget(provider: android.appwidget.AppWidgetProviderInfo) {
-        val newId = appWidgetHost.allocateAppWidgetId()
+        val newId = try { appWidgetHost.allocateAppWidgetId() } catch (e: Exception) {
+            android.widget.Toast.makeText(context, "Couldn't add that widget.", android.widget.Toast.LENGTH_SHORT).show()
+            showWidgetPicker = false
+            return
+        }
         val bound = try {
             appWidgetManager.bindAppWidgetIdIfAllowed(newId, provider.provider)
-        } catch (e: SecurityException) { false }
+        } catch (e: Exception) { false }
         if (bound) {
             finishAdding(newId, provider)
         } else {
@@ -972,16 +1068,51 @@ fun WidgetsPanel(
             visibleWidgetIds.forEachIndexed { index, id ->
                 key(id) {
                     when {
-                        id == "clock"      -> ClockWidget(isDark, context, effectiveTextScale)
-                        id == "photos"     -> PhotosWidget(isDark, context, effectiveTextScale, onOpenPhoto = onOpenPhoto)
-                        id == "todo"       -> TodoWidget(isDark, context, effectiveTextScale)
-                        id == "notes"      -> StickyNotesWidget(isDark, context, effectiveTextScale)
-                        id == "alarm"      -> AlarmWidget(isDark, context, effectiveTextScale)
-                        id == "network"    -> NetworkSpeedWidget(isDark, effectiveTextScale)
                         id.startsWith("ext:") -> {
                             val widgetId = id.removePrefix("ext:").toIntOrNull()
                             if (widgetId != null) {
-                                ExternalAppWidget(widgetId, appWidgetHost, appWidgetManager, isDark)
+                                ExternalAppWidget(
+                                    widgetId = widgetId,
+                                    host = appWidgetHost,
+                                    manager = appWidgetManager,
+                                    isDark = isDark,
+                                    refreshTick = refreshTick + refreshAfterEdit,
+                                    onRemove = { removeExternalWidget(widgetId) },
+                                    onEdit = { editWidget(widgetId) }
+                                )
+                            }
+                        }
+                        else -> {
+                            // Built-in widgets: long-press for Pin / Hide, same menu as the rest.
+                            val builtInMenu: @Composable ColumnScope.(() -> Unit) -> Unit = { dismiss ->
+                                BluebirdMenuItem(
+                                    text = { Text(if (id in pinnedWidgets) "Unpin from top" else "Pin to top") },
+                                    leadingIcon = { Icon(FluentIcon.Pin, null, modifier = Modifier.size(16.dp)) },
+                                    onClick = {
+                                        dismiss()
+                                        pinnedWidgets = if (id in pinnedWidgets) pinnedWidgets - id else pinnedWidgets + id
+                                        savePinnedWidgets(context, pinnedWidgets)
+                                    }
+                                )
+                                BluebirdMenuItem(
+                                    text = { Text(stringResource(R.string.remove), color = Color(0xFFE5484D)) },
+                                    leadingIcon = { Icon(FluentIcon.Dismiss, null, tint = Color(0xFFE5484D), modifier = Modifier.size(16.dp)) },
+                                    onClick = {
+                                        dismiss()
+                                        hiddenWidgets = hiddenWidgets + id
+                                        saveHiddenWidgets(context, hiddenWidgets)
+                                    }
+                                )
+                            }
+                            WidgetContextHost(menu = builtInMenu) {
+                                when (id) {
+                                    "clock"   -> ClockWidget(isDark, context, effectiveTextScale)
+                                    "photos"  -> PhotosWidget(isDark, context, effectiveTextScale, onOpenPhoto = onOpenPhoto)
+                                    "todo"    -> TodoWidget(isDark, context, effectiveTextScale)
+                                    "notes"   -> StickyNotesWidget(isDark, context, effectiveTextScale)
+                                    "alarm"   -> AlarmWidget(isDark, context, effectiveTextScale)
+                                    "network" -> NetworkSpeedWidget(isDark, effectiveTextScale)
+                                }
                             }
                         }
                     }
@@ -1006,59 +1137,182 @@ fun WidgetsPanel(
 }
 
 // ─────────────────────────────────────────────────────────
+// Long-press menu shared by every widget
+// ─────────────────────────────────────────────────────────
+
+/**
+ * Detects a long press without stealing taps or scrolls: it watches in the Initial pass, only
+ * fires if the finger stays put for the long-press timeout, and then swallows the rest of that
+ * touch so the widget underneath does not also receive a click. Works over hosted third-party
+ * widgets (AndroidView), which handle their own touches.
+ */
+private fun Modifier.widgetLongPress(onLongPress: (Offset) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val completedEarly = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull true
+                if (!change.pressed) return@withTimeoutOrNull true
+                if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull true
+            }
+            @Suppress("UNREACHABLE_CODE") false
+        }
+        if (completedEarly == null) {
+            // Timed out while still pressed and still: that is a long press.
+            onLongPress(down.position)
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
+        }
+    }
+}
+
+/** Wraps a widget so a long press opens a small Windows 11 style menu next to the finger. */
+@Composable
+private fun WidgetContextHost(
+    menu: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
+    content: @Composable () -> Unit
+) {
+    val density = LocalDensity.current
+    var showMenu by remember { mutableStateOf(false) }
+    var touch by remember { mutableStateOf(Offset.Zero) }
+    var heightPx by remember { mutableStateOf(0) }
+    Box(
+        Modifier
+            .onSizeChanged { heightPx = it.height }
+            .widgetLongPress { pos -> touch = pos; showMenu = true }
+    ) {
+        content()
+        // The menu is anchored to this Box's bottom-left, so shift it up to where the finger is.
+        val offset = with(density) { DpOffset(touch.x.toDp(), (touch.y - heightPx).toDp()) }
+        BluebirdDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, offset = offset) {
+            menu { showMenu = false }
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────
 // External app widget host — renders a widget picked from another app,
-// wrapped in the same card language as the built-in widgets.
+// wrapped in the same card language as the built-in widgets, with a long-press menu:
+//   Resize (Small / Medium / Large, only if the widget allows vertical resizing)
+//   Edit   (only if the widget has a settings screen it lets hosts reopen — weather, calendar...)
+//   Remove
 // ─────────────────────────────────────────────────────────
 @Composable
 private fun ExternalAppWidget(
     widgetId: Int,
     host: AppWidgetHost,
     manager: AppWidgetManager,
-    isDark: Boolean
+    isDark: Boolean,
+    refreshTick: Int,
+    onRemove: () -> Unit,
+    onEdit: () -> Unit
 ) {
-    val info = remember(widgetId) { manager.getAppWidgetInfo(widgetId) } ?: return
+    val context = LocalContext.current
     val density = LocalDensity.current
+    val textColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
+    val danger = Color(0xFFE5484D)
+    val info = remember(widgetId, refreshTick) { runCatching { manager.getAppWidgetInfo(widgetId) }.getOrNull() }
 
-    // Most third-party widgets already ship their own opaque background,
-    // shape, and often their own corner radius — wrapping that in a second
-    // card (our bg + border + WIDGET_CORNER on top of the widget's own
-    // radius) is what produced the "double frame" / mismatched-corner look.
-    // We now only *clip* the hosted view to our shared radius so it sits
-    // flush with the rest of the panel, and let the widget's own chrome
-    // show through untouched — the same approach a home-screen launcher
-    // takes with third-party widgets.
-    var slotWidthPx by remember { mutableStateOf(0) }
-    val minHeightDp = remember(info) { info.minHeight }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = minHeightDp.dp)
-            .onSizeChanged { slotWidthPx = it.width }
-            .clip(RoundedCornerShape(WIDGET_CORNER))
-    ) {
-        AndroidView(
-            modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
-            factory = { ctx ->
-                host.createView(ctx, widgetId, info).apply {
-                    setPadding(0, 0, 0, 0)
-                }
-            },
-            // Without this, RemoteViews never learn how much room they
-            // actually have and frequently fall back to a cramped default
-            // layout — this is the most common cause of a bound widget
-            // rendering squished or oddly proportioned inside a host.
-            update = { view ->
-                if (slotWidthPx > 0) {
-                    val widthDp = with(density) { slotWidthPx.toDp().value.toInt() }
-                    view.updateAppWidgetSize(
-                        Bundle(),
-                        widthDp, minHeightDp,
-                        widthDp, minHeightDp
-                    )
-                }
+    // The provider app was uninstalled or disabled: keep the slot so the user can remove it,
+    // instead of silently drawing nothing forever.
+    if (info == null) {
+        WidgetContextHost(menu = { dismiss ->
+            BluebirdMenuItem(
+                text = { Text(stringResource(R.string.remove), color = danger) },
+                leadingIcon = { Icon(FluentIcon.Dismiss, null, tint = danger, modifier = Modifier.size(16.dp)) },
+                onClick = { dismiss(); onRemove() }
+            )
+        }) {
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(WIDGET_CORNER))
+                    .background(textColor.copy(alpha = 0.06f)).padding(16.dp)
+            ) {
+                Text("This widget is no longer available. Long-press to remove it.", color = textColor.copy(alpha = 0.6f), fontSize = 12.sp)
             }
+        }
+        return
+    }
+
+    var size by remember(widgetId) { mutableStateOf(loadWidgetSize(context, widgetId)) }
+    val canResize = (info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL) != 0
+    val canEdit = info.configure != null && (
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.P ||
+            (info.widgetFeatures and android.appwidget.AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE) != 0
         )
+
+    // Provider sizes are PIXELS (the system already scaled them for this screen), not dp.
+    val dm = context.resources.displayMetrics
+    val minHeightDp = (info.minHeight / dm.density).roundToInt().coerceAtLeast(96)
+    val minResizeDp = if (info.minResizeHeight > 0) (info.minResizeHeight / dm.density).roundToInt() else 0
+    val maxResizeDp = if (info.maxResizeHeight > 0) (info.maxResizeHeight / dm.density).roundToInt() else 640
+    val heightDp = remember(size, minHeightDp, minResizeDp, maxResizeDp, canResize) {
+        if (!canResize) minHeightDp else {
+            val wanted = when (size) { "L" -> minHeightDp * 2.4f; "M" -> minHeightDp * 1.6f; else -> minHeightDp.toFloat() }
+            wanted.roundToInt().coerceIn(minOf(minHeightDp, maxOf(minResizeDp, 1)), maxOf(maxResizeDp, minHeightDp))
+        }
+    }
+
+    var slotWidthPx by remember { mutableStateOf(0) }
+
+    WidgetContextHost(menu = { dismiss ->
+        if (canResize) {
+            listOf("S" to "Small", "M" to "Medium", "L" to "Large").forEach { (code, label) ->
+                BluebirdMenuItem(
+                    text = { Text(label) },
+                    leadingIcon = { if (size == code) Icon(FluentIcon.Checkmark, null, modifier = Modifier.size(16.dp)) },
+                    onClick = { dismiss(); size = code; saveWidgetSize(context, widgetId, code) }
+                )
+            }
+            BluebirdMenuDivider()
+        }
+        if (canEdit) {
+            BluebirdMenuItem(
+                text = { Text(stringResource(R.string.edit)) },
+                leadingIcon = { Icon(FluentIcon.Edit, null, modifier = Modifier.size(16.dp)) },
+                onClick = { dismiss(); onEdit() }
+            )
+        }
+        BluebirdMenuItem(
+            text = { Text(stringResource(R.string.remove), color = danger) },
+            leadingIcon = { Icon(FluentIcon.Dismiss, null, tint = danger, modifier = Modifier.size(16.dp)) },
+            onClick = { dismiss(); onRemove() }
+        )
+    }) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(heightDp.dp)
+                .onSizeChanged { slotWidthPx = it.width }
+                .clip(RoundedCornerShape(WIDGET_CORNER))
+        ) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    // A misbehaving provider can throw while its view is built. Show a note in
+                    // its place; never let one widget take the whole launcher down.
+                    try {
+                        host.createView(ctx, widgetId, info).apply { setPadding(0, 0, 0, 0) }
+                    } catch (e: Throwable) {
+                        android.widget.TextView(ctx).apply {
+                            text = "This widget can't be shown."
+                            setTextColor(textColor.copy(alpha = 0.6f).toArgb())
+                            gravity = android.view.Gravity.CENTER
+                        }
+                    }
+                },
+                update = { view ->
+                    // RemoteViews only pick the right layout once they know how much room they
+                    // have, so tell the widget its real size (in dp) whenever it changes.
+                    if (slotWidthPx > 0 && view is android.appwidget.AppWidgetHostView) {
+                        val widthDp = with(density) { slotWidthPx.toDp().value.toInt() }
+                        runCatching { view.updateAppWidgetSize(Bundle(), widthDp, heightDp, widthDp, heightDp) }
+                    }
+                }
+            )
+        }
     }
 }
 

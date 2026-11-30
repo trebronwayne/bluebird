@@ -326,12 +326,17 @@ fun StartMenu(
         onDispose { viewModel.updateSearchQuery("") }
     }
 
+    // Landscape phones are only ~360 dp tall. A fixed 520 dp minimum made Start taller than the
+    // screen, so the bottom (Recommended + user/power bar) was pushed off-screen under the pinned
+    // grid. Size from the real screen instead, and drop Recommended when space is short.
+    val screenConfig = androidx.compose.ui.platform.LocalConfiguration.current
+    val compactHeight = screenConfig.screenHeightDp < 600
     Box(
         modifier = modifier
             .fillMaxWidth(0.94f)
-            .fillMaxHeight(0.82f)
-            .widthIn(min = 320.dp, max = 640.dp)
-            .heightIn(min = 520.dp, max = 760.dp)
+            .fillMaxHeight(if (compactHeight) 0.94f else 0.82f)
+            .widthIn(min = 300.dp, max = if (screenConfig.screenWidthDp >= 900) 720.dp else 640.dp)
+            .heightIn(min = 240.dp, max = 760.dp)
             .softShadow(
                 cornerRadius = DS.cornerRadius,
                 blurRadius = 40.dp,
@@ -367,7 +372,12 @@ fun StartMenu(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 12.dp)
+                    .padding(
+                        start = if (compactHeight) 16.dp else 24.dp,
+                        end = if (compactHeight) 16.dp else 24.dp,
+                        top = if (compactHeight) 8.dp else 16.dp,
+                        bottom = if (compactHeight) 6.dp else 12.dp
+                    )
             ) {
                 if (activeTab == StartMenuTab.SEARCH) {
                     SearchResultsView(
@@ -430,9 +440,9 @@ fun StartMenu(
                         )
                     }
 
-                    Spacer(Modifier.height(14.dp))
+                    if (!compactHeight) Spacer(Modifier.height(14.dp))
 
-                    Windows11RecommendedRow(
+                    if (!compactHeight) Windows11RecommendedRow(
                         uiState = uiState,
                         viewModel = viewModel,
                         context = context,
@@ -534,12 +544,17 @@ private fun Windows11PinnedContent(
         (bpkPinned + pinnedInstalled).distinctBy { it.packageName }
     }
 
+    // Desktop shortcuts / folders / files pinned from the desktop context menu.
+    val desktopPinVersion = StartPinnedItems.version
+    val customIconVersion = ItemCustomization.version
+    val pinnedDesktopFiles = remember(desktopPinVersion, customIconVersion) { StartPinnedItems.existing(context) }
+
     fun openApp(app: AppInfo) {
         incrementAppOpenCount(context, app.packageName)
         viewModel.openApp(context, app)
     }
 
-    if (allPinned.isEmpty() && pinnedBuiltIns.isEmpty()) {
+    if (allPinned.isEmpty() && pinnedBuiltIns.isEmpty() && pinnedDesktopFiles.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
@@ -566,13 +581,16 @@ private fun Windows11PinnedContent(
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Fixed(5),
+        // Adaptive, not Fixed(5): five 72 dp tiles overflow a 360 dp phone, and leave unused
+        // space on a wide tablet or landscape screen.
+        columns = GridCells.Adaptive(minSize = 72.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         items(allPinned, key = { "win11_pinned_${it.packageName}" }) { app ->
+          Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             AnimatedPinnedIcon(
                 app = app,
                 isDark = isDark,
@@ -592,9 +610,11 @@ private fun Windows11PinnedContent(
                 showLabel = true,
                 category = AppCategory.PINNED
             )
+          }
         }
 
         items(pinnedBuiltIns, key = { "win11_builtin_${it.first}" }) { (name, icon, screen) ->
+          Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             AnimatedBuiltInIcon(
                 name = name,
                 icon = icon,
@@ -610,6 +630,13 @@ private fun Windows11PinnedContent(
                 iconSize = 40,
                 showLabel = true
             )
+          }
+        }
+
+        items(pinnedDesktopFiles, key = { "win11_desktop_item_${it.absolutePath}" }) { file ->
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                PinnedDesktopTile(file = file, isDark = isDark, editMode = false, viewModel = viewModel)
+            }
         }
     }
 }

@@ -36,6 +36,11 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: LauncherViewModel by viewModels()
 
+    // Android 13+ needs the user's OK before Bluebird can post the "update available" reminder.
+    private val notificationPermission = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { /* granted or not, the reminder job simply stays quiet if it is off */ }
+
     // Context wrapper — handles Views and XML inflation outside Compose
     override fun attachBaseContext(base: Context) {
         val desktopContext = DesktopModeHelper.buildDesktopContext(base)
@@ -190,6 +195,17 @@ class MainActivity : ComponentActivity() {
         androidx.core.content.ContextCompat.registerReceiver(
             this, packageChangeReceiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
         )
+
+        // Android 13+ needs the user's OK before Bluebird can post the "update available"
+        // reminder. Asked only when there is actually an update to remind about, and only once.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            UpdatePrefs.isUpdatePending(this) &&
+            !UpdatePrefs.askedNotificationPermission(this) &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            UpdatePrefs.setAskedNotificationPermission(this)
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     override fun onStop() {

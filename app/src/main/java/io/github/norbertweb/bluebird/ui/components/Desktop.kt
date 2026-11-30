@@ -3795,7 +3795,7 @@ private fun bluebirdMenuSurfaceColor(isDark: Boolean): Color = popupMenuFill(isD
 private fun bluebirdMenuBorderColor(isDark: Boolean): Color =
     if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f)
 
-private val bluebirdMenuCorner = RoundedCornerShape(12.dp)
+private val bluebirdMenuCorner = RoundedCornerShape(8.dp)
 
 @Composable
 private fun bluebirdMenuPopup(
@@ -3921,7 +3921,7 @@ fun bluebirdDesktopContextMenu(
             shadowElevation = 16.dp,
             border          = BorderStroke(1.dp, borderClr)
         ) {
-            Column(Modifier.padding(vertical = 5.dp)) {
+            Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 bluebirdFlyoutRow(
                     icon = FluentIcon.Grid, label = stringResource(R.string.view), tc = tc, tcDim = tcDim,
                     isOpen = openSub == "view",
@@ -3932,7 +3932,7 @@ fun bluebirdDesktopContextMenu(
                         modifier = Modifier.width(190.dp), shape = corner, color = bg,
                         shadowElevation = 16.dp, border = BorderStroke(1.dp, borderClr)
                     ) {
-                        Column(Modifier.padding(vertical = 5.dp)) {
+                        Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             W11SubRow(stringResource(R.string.large_icons),  viewMode == DesktopIconSize.LARGE,  tc, accent) { onViewChange(DesktopIconSize.LARGE) }
                             W11SubRow(stringResource(R.string.medium_icons), viewMode == DesktopIconSize.MEDIUM, tc, accent) { onViewChange(DesktopIconSize.MEDIUM) }
                             W11SubRow(stringResource(R.string.small_icons),  viewMode == DesktopIconSize.SMALL,  tc, accent) { onViewChange(DesktopIconSize.SMALL) }
@@ -3964,7 +3964,7 @@ fun bluebirdDesktopContextMenu(
                         modifier = Modifier.width(190.dp), shape = corner, color = bg,
                         shadowElevation = 16.dp, border = BorderStroke(1.dp, borderClr)
                     ) {
-                        Column(Modifier.padding(vertical = 5.dp)) {
+                        Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             // "None" — the default, matching real Windows (sort isn't on until you
                             // turn it on). Files stay exactly where created/pasted/dropped.
                             W11SubRow("(None)",        sortMode == DesktopSortMode.NONE,          tc, accent) { onSortChange(DesktopSortMode.NONE,          sortAscending) }
@@ -3996,7 +3996,7 @@ fun bluebirdDesktopContextMenu(
                         modifier = Modifier.width(220.dp), shape = corner, color = bg,
                         shadowElevation = 16.dp, border = BorderStroke(1.dp, borderClr)
                     ) {
-                        Column(Modifier.padding(vertical = 5.dp)) {
+                        Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             W11SubRowIcon(FluentIcon.Folder,      stringResource(R.string.folder),                     Color(0xFFFFC107), tc) { onNewFolder();       onDismiss() }
                             W11SubRowIcon(FluentIcon.Link,        stringResource(R.string.shortcut),              DS.accentStart, tc) { onNewShortcut();      onDismiss() }
                             W11SubRowIcon(FluentIcon.Apps,        stringResource(R.string.add_installed_app_shortcut), Color(0xFF107C10), tc) { onAddAppShortcut();   onDismiss() }
@@ -4060,7 +4060,7 @@ fun bluebirdIconContextMenu(
             shadowElevation = 16.dp,
             border          = BorderStroke(1.dp, borderClr)
         ) {
-            Column(Modifier.padding(vertical = 5.dp)) {
+            Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 // Quick action row
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
@@ -4100,7 +4100,7 @@ fun bluebirdIconContextMenu(
                         modifier = Modifier.width(190.dp), shape = corner, color = bg,
                         shadowElevation = 16.dp, border = BorderStroke(1.dp, borderClr)
                     ) {
-                        Column(Modifier.padding(vertical = 5.dp)) {
+                        Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             W11SubRowIcon(FluentIcon.Open, stringResource(R.string.choose_app), tc.copy(0.8f), tc) { onOpenWith(); onDismiss() }
                         }
                     }
@@ -4168,24 +4168,27 @@ private fun W11CtxRow(
     onClick: () -> Unit
 ) {
     var isHovered by remember { mutableStateOf(false) }
+    // Windows 11 menu row: the highlight is a 4 dp rounded pill inset from the menu edge (the
+    // menu itself adds the 4 dp inset), subtle fill, 13 sp label, 16 dp icon.
     Row(
         Modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.4f)
-            .background(if (isHovered) tc.copy(0.06f) else Color.Transparent)
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (isHovered) tc.copy(0.08f) else Color.Transparent)
             .pointerInput(enabled) {
                 if (enabled) detectTapGestures(
                     onPress = { isHovered = true; tryAwaitRelease(); isHovered = false },
                     onTap   = { onClick() }
                 )
             }
-            .padding(horizontal = 12.dp)
-            .height(32.dp),
+            .padding(horizontal = 10.dp)
+            .heightIn(min = 34.dp),
         verticalAlignment     = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = tc.copy(0.8f), modifier = Modifier.size(15.dp))
-        Text(label, color = tc, fontSize = 12.5.sp,
+        Icon(imageVector = icon, contentDescription = null, tint = tc.copy(0.85f), modifier = Modifier.size(16.dp))
+        Text(label, color = tc, fontSize = 13.sp,
             fontWeight = if (isBold) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.weight(1f), maxLines = 1)
         if (hasArrow) Icon(imageVector = FluentIcon.ChevronRight, contentDescription = null, tint = tcDim, modifier = Modifier.size(14.dp))

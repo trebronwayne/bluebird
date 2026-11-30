@@ -159,4 +159,7 @@ implementation("io.github.niyajali:fluentui-system-icons:1.0.1")
     implementation("com.google.firebase:firebase-crashlytics")
 implementation("com.google.firebase:firebase-firestore-ktx")
 implementation("com.google.firebase:firebase-config-ktx")
+
+    // Daily update check, update reminders and feedback delivery (see BackgroundJobs.kt)
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 }
