@@ -6,6 +6,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import io.github.norbertweb.bluebird.ui.components.BluebirdDropdownMenu
 import io.github.norbertweb.bluebird.ui.components.micaCardOr
 import io.github.norbertweb.bluebird.AppLinks
+import io.github.norbertweb.bluebird.ui.components.TaskbarSizes
+import io.github.norbertweb.bluebird.ui.components.TaskbarSizeSetting
+import io.github.norbertweb.bluebird.ui.components.TaskbarSizePrefs
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.RadioButton
 import io.github.norbertweb.bluebird.BackgroundJobs
 import io.github.norbertweb.bluebird.FeedbackOutbox
 import io.github.norbertweb.bluebird.UpdateCheckResult
@@ -1250,6 +1255,17 @@ private fun PersonalizationSection(a: ScreenArgs) {
 @Composable
 private fun AppearanceSettings(a: ScreenArgs) {
 
+    // Ordered by how often people reach for them: look and feel first, then the taskbar, then the
+    // performance switch.
+
+    // ── Personalization ─────────────────────────────────────────────────────
+    // Wallpaper, theme, colours, desktop icons. Right-click → Personalize on the desktop opens
+    // Settings straight to this page (see Desktop.kt's onPersonalize).
+    PersonalizationSection(a)
+
+    // ── Taskbar ─────────────────────────────────────────────────────────────
+    TaskbarSizeSection(a)
+
     // ── Effects & performance ───────────────────────────────────────────────
     // Global switch for every Acrylic/Mica blur (windows, taskbar, Start, flyouts). Off = flat,
     // opaque surfaces and no blur sampling at all — the fastest option on slower devices.
@@ -1263,19 +1279,89 @@ private fun AppearanceSettings(a: ScreenArgs) {
             checked = transparencyOn
         ) { a.vm?.setTransparencyEffects(!transparencyOn) }
     }
+}
 
-    // ── Personalization ─────────────────────────────────────────────────────
-    // Everything that used to live in Desktop.kt's own right-click "Personalise"
-    // dialog (WallpaperPersonalisePanel) now lives here instead, laid out as a
-    // normal Settings section rather than a popup dialog — matching how Windows
-    // 11 folds Personalization straight into Settings rather than giving it its
-    // own separate surface. Right-click → Personalize on the desktop now opens
-    // Settings directly to this category (see Desktop.kt's onPersonalize).
-    PersonalizationSection(a)
+/**
+ * Taskbar size: Automatic (picked from the screen) or Small / Medium / Large / Extra large. A live
+ * preview shows the real bar height and icon size, so the choice is obvious before leaving the page.
+ * Everything that sits above or around the taskbar follows the real bar, so changing this never
+ * leaves a gap or an overlap.
+ */
+@Composable
+private fun TaskbarSizeSection(a: ScreenArgs) {
+    val ctx = a.ctx
+    val scale = a.scale
+    var selected by remember { mutableStateOf(TaskbarSizePrefs.get(ctx)) }
+    val automatic = remember { TaskbarSizePrefs.automaticLevel() }
+    val shown = TaskbarSizes.forLevel(if (selected == TaskbarSizeSetting.AUTOMATIC) automatic else selected)
 
-    // "System font" removed — launcherFont was only ever written back to itself
-    // (persisted, exported, imported, reset) but never read anywhere to actually
-    // change any rendered font, so the dropdown had no visible effect.
+    fun nameOf(level: TaskbarSizeSetting) = when (level) {
+        TaskbarSizeSetting.AUTOMATIC   -> "Automatic"
+        TaskbarSizeSetting.SMALL       -> "Small"
+        TaskbarSizeSetting.MEDIUM      -> "Medium"
+        TaskbarSizeSetting.LARGE       -> "Large"
+        TaskbarSizeSetting.EXTRA_LARGE -> "Extra large"
+    }
+
+    SettingsGroup(ui("Taskbar"), a) {
+        // Live preview at true size
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(if (a.isDark) Color(0xFF1C1C1C) else Color(0xFFE9E9E9))
+                .border(1.dp, a.textColor.copy(alpha = 0.10f), RoundedCornerShape(6.dp))
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(shown.heightDp.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                repeat(5) { i ->
+                    Box(
+                        modifier = Modifier
+                            .size(shown.iconDp.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (i == 0) a.accent else a.textColor.copy(alpha = 0.28f))
+                    )
+                }
+            }
+        }
+
+        TaskbarSizeSetting.entries.forEach { option ->
+            val isSelected = selected == option
+            val detail = when (option) {
+                TaskbarSizeSetting.AUTOMATIC ->
+                    ui("Best fit for this screen (now ${nameOf(automatic)}, ${TaskbarSizes.forLevel(automatic).heightDp} dp)")
+                TaskbarSizeSetting.SMALL -> ui("${TaskbarSizes.SMALL.heightDp} dp, the default")
+                else -> "${TaskbarSizes.forLevel(option).heightDp} dp"
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { selected = option; TaskbarSizePrefs.set(ctx, option) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                RadioButton(
+                    selected = isSelected,
+                    onClick = { selected = option; TaskbarSizePrefs.set(ctx, option) },
+                    colors = RadioButtonDefaults.colors(
+                        selectedColor = a.accent,
+                        unselectedColor = a.textColor.copy(alpha = 0.55f)
+                    )
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(ui(nameOf(option)), color = a.textColor, fontSize = (14 * scale).sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal)
+                    Text(detail, color = a.textColor.copy(alpha = 0.62f), fontSize = (12 * scale).sp)
+                }
+            }
+        }
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

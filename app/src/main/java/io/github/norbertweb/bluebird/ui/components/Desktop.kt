@@ -1394,33 +1394,6 @@ private const val TASKBAR_HIDDEN_KEY = "taskbarHidden"
 private const val TASKBAR_ROUNDED_KEY = "roundedTaskbar"
 private const val SHOW_DESKTOP_ICONS_KEY = "show_desktop_icons"
 
-private data class TaskbarDesktopGeometry(
-    val bottomInsetPx: Float,
-    val visible: Boolean
-)
-
-private fun readTaskbarDesktopGeometry(context: Context, density: Density): TaskbarDesktopGeometry {
-    val prefs = context.getSharedPreferences(TASKBAR_PREFS_FILE, Context.MODE_PRIVATE)
-    if (prefs.getBoolean(TASKBAR_HIDDEN_KEY, false)) {
-        return TaskbarDesktopGeometry(0f, false)
-    }
-
-    val baseHeightDp = when (prefs.getString(TASKBAR_HEIGHT_KEY, "NORMAL")) {
-        "COMPACT" -> 32f
-        "LARGE" -> 52f
-        else -> 40f
-    }
-
-    // Taskbar.kt renders +8dp outside the nominal height when Rounded taskbar is enabled.
-    // Use that same physical footprint so desktop icons never sit underneath the rounded
-    // container's extra bottom area.
-    val outerExtraDp = if (prefs.getBoolean(TASKBAR_ROUNDED_KEY, false)) 8f else 0f
-
-    return TaskbarDesktopGeometry(
-        bottomInsetPx = with(density) { (baseHeightDp + outerExtraDp).dp.toPx() },
-        visible = true
-    )
-}
 
 // Main Desktop Component
 // ─────────────────────────────────────────────────────────────────
@@ -1759,24 +1732,21 @@ fun Desktop(
         // Manager, all of which read LocalIsDarkTheme.
         val isDark = LocalIsDarkTheme.current
 
-        // Taskbar is an overlay, so Desktop observes its live height/visibility.
-        var taskbarGeometryVersion by remember { mutableIntStateOf(0) }
-        DisposableEffect(context) {
-            val taskbarPrefs = context.getSharedPreferences(TASKBAR_PREFS_FILE, Context.MODE_PRIVATE)
-            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                if (key == TASKBAR_HEIGHT_KEY ||
-                    key == TASKBAR_HIDDEN_KEY ||
-                    key == TASKBAR_ROUNDED_KEY) {
-                    taskbarGeometryVersion++
-                }
-            }
-            taskbarPrefs.registerOnSharedPreferenceChangeListener(listener)
-            onDispose { taskbarPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        // The taskbar is an overlay drawn on top of the desktop, so the icon area must stop where the
+        // taskbar starts. The ONLY source for that is the taskbar's REAL measured height
+        // (bottomSafeAreaPx, from DesktopScreen). This used to be max(measured, a second height read
+        // from an old "taskbarHeight" setting); whenever the two disagreed the larger one won and
+        // left a dead strip above the taskbar that icons were refused and pushed out of.
+        // Before the first measurement arrives, use the chosen taskbar preset's own height.
+        val taskbarPresetVersion = TaskbarSizePrefs.version
+        val presetTaskbarPx = remember(taskbarPresetVersion, density) {
+            with(density) { TaskbarSizePrefs.metrics(context).heightDp.dp.toPx() }
         }
-        val liveTaskbarGeometry = remember(taskbarGeometryVersion, density) {
-            readTaskbarDesktopGeometry(context, density)
+        val liveTaskbarInsetPx = when {
+            !vmUiState.isTaskbarVisible -> 0f
+            bottomSafeAreaPx > 0f       -> bottomSafeAreaPx
+            else                        -> presetTaskbarPx
         }
-        val liveTaskbarInsetPx = liveTaskbarGeometry.bottomInsetPx
 
         // ── Grid metrics ──
         val cellWDp     = cellWidthDp(iconSize)
@@ -1797,7 +1767,7 @@ fun Desktop(
         val padLeftPx = with(density) { gridPadLeft.dp.toPx() }
         val padTopPx  = with(density) { gridPadTop.dp.toPx() }
 
-        val effectiveBottomSafeAreaPx = maxOf(bottomSafeAreaPx, liveTaskbarInsetPx)
+        val effectiveBottomSafeAreaPx = liveTaskbarInsetPx
         val viewportRows = ((screenHPxTotal - padTopPx * 2 - effectiveBottomSafeAreaPx) / cellHPx).toInt().coerceAtLeast(1)
         val maxCols = ((screenWPxTotal - padLeftPx * 2) / cellWPx).toInt().coerceAtLeast(1)
         val workspaceRows = viewportRows

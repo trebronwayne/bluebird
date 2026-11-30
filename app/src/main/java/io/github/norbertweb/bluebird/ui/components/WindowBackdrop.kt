@@ -61,7 +61,7 @@ fun screenUsesMica(screen: io.github.norbertweb.bluebird.LauncherScreen): Boolea
 /** Win11 "CardBackground" fill: a faint layer over Mica (light: 70% white, dark: 10% white). */
 @Composable
 fun micaCardOr(solid: Color, isDark: Boolean): Color =
-    if (LocalMicaBackdrop.current) (if (isDark) Color(0x14FFFFFF) else Color(0xB3FFFFFF)) else solid
+    if (LocalMicaBackdrop.current) (if (isDark) Color(0x1FFFFFFF) else Color(0xB3FFFFFF)) else solid
 
 /**
  * Legibility scrim painted over a shell panel's own Acrylic. The panels used to paint a 90%-opaque

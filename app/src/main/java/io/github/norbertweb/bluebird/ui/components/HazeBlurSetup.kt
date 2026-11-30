@@ -111,7 +111,10 @@ fun windowsMica(accent: Color, isDark: Boolean): HazeStyle {
     val tintOpacity = if (isDark) 0.8f else 0.5f
     val luminosityOpacity = 1f
     return HazeStyle(
-        blurRadius = 240.dp,
+        // 128 dp, down from 240: Mica is already a smooth, wallpaper-dominated wash at this radius,
+        // so it looks the same, but every open window re-blurs its backdrop whenever it moves, so
+        // roughly halving the radius cuts the GPU cost of dragging and resizing noticeably.
+        blurRadius = 128.dp,
         noiseFactor = 0f,
         backgroundColor = containerColor,
         tints = listOf(

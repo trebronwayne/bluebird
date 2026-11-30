@@ -39,6 +39,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -178,14 +179,18 @@ fun bluebirdTaskbar(
     // The production Taskbar intentionally has one fixed, compact form.
     // It follows the Start Menu material and never switches into launcher-style
     // alternate layouts that could crowd narrow screens.
-    val taskbarHeight = 40.dp
-    val iconSize = 15.dp
+    // One preset (Settings → Appearance → Taskbar) sizes the bar and everything on it together.
+    val metricsVersion = TaskbarSizePrefs.version
+    val metrics = remember(metricsVersion) { TaskbarSizePrefs.metrics(context) }
+    val taskbarHeight = metrics.heightDp.dp
+    val iconSize = metrics.iconDp.dp
     val taskbarShape = RectangleShape
     val taskbarBorderColor = if (isDark) DS.borderDark else DS.borderLight
     val taskbarEdgeColor = if (isDark) Color(0x1FFFFFFF) else Color(0x1F171A21)
     val showDesktopIcons = remember { TaskbarPrefs.showDesktopIcons(context) }
     var desktopIconsVisible by remember(showDesktopIcons) { mutableStateOf(showDesktopIcons) }
 
+    CompositionLocalProvider(LocalTaskbarMetrics provides metrics) {
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -275,6 +280,7 @@ fun bluebirdTaskbar(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -345,6 +351,7 @@ private fun TaskbarWindowStrip(
 }
 @Composable
 private fun StartButton(isActive: Boolean, isDark: Boolean, onClick: () -> Unit) {
+    val metrics = LocalTaskbarMetrics.current
     var pressed by remember { mutableStateOf(false) }
     // Windows 11 gives the Start button a soft accent glow while the menu is
     // open, plus a lighter press flash — now an instant state switch instead
@@ -353,7 +360,7 @@ private fun StartButton(isActive: Boolean, isDark: Boolean, onClick: () -> Unit)
     val hoverBg = if (isDark) bluebirdColors.HoverBg else bluebirdColors.HoverBgLight
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(metrics.startDp.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(
                 if (isActive) DS.accentStart.copy(alpha = 0.22f * bgAlpha)
@@ -370,7 +377,7 @@ private fun StartButton(isActive: Boolean, isDark: Boolean, onClick: () -> Unit)
         Image(
             painter = painterResource(id = R.drawable.ic_taskbar_start_logo),
             contentDescription = stringResource(R.string.start),
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(metrics.startLogoDp.dp),
             contentScale = androidx.compose.ui.layout.ContentScale.Fit
         )
     }
@@ -384,6 +391,7 @@ private fun StartButton(isActive: Boolean, isDark: Boolean, onClick: () -> Unit)
 // ─────────────────────────────────────────────────────────────────────────────
 @Composable
 private fun SearchPill(isDark: Boolean, onClick: () -> Unit, onWeatherClick: () -> Unit) {
+    val metrics = LocalTaskbarMetrics.current
     var pressed by remember { mutableStateOf(false) }
     val bgColor = if (isDark) {
         if (pressed) Color(0x1FFFFFFF) else Color(0x14FFFFFF)
@@ -395,7 +403,7 @@ private fun SearchPill(isDark: Boolean, onClick: () -> Unit, onWeatherClick: () 
     val mutedIcon = if (isDark) Color(0xFFBBBBBB) else Color(0xFF6B7280)
     Row(
         modifier = Modifier
-            .width(160.dp).height(32.dp)
+            .width(metrics.searchWidthDp.dp).height(metrics.searchHeightDp.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(bgColor)
             .border(0.5.dp, borderColor.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
@@ -409,7 +417,7 @@ private fun SearchPill(isDark: Boolean, onClick: () -> Unit, onWeatherClick: () 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Image(painter = painterResource(id = R.drawable.ic_taskbar_search), contentDescription = stringResource(R.string.search), modifier = Modifier.size(16.dp))
+        Image(painter = painterResource(id = R.drawable.ic_taskbar_search), contentDescription = stringResource(R.string.search), modifier = Modifier.size(metrics.searchIconDp.dp))
         Text(stringResource(R.string.search), color = mutedText, fontSize = 12.sp)
         Spacer(Modifier.weight(1f))
         // Weather icon inside the bar (like Windows' search highlights) — opens the widgets panel.
@@ -437,6 +445,7 @@ internal fun TaskbarIconButton(
     iconSize: Dp = 15.dp,
     modifier: Modifier = Modifier
 ) {
+    val metrics = LocalTaskbarMetrics.current
     var pressed by remember { mutableStateOf(false) }
     // Was `val scale = if (pressed) 0.88f else 1f` — an instant hard-cut with
     // no animation at all between the two values, so every icon press in the
@@ -455,7 +464,7 @@ internal fun TaskbarIconButton(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = modifier
-                .size(32.dp).scale(scale)
+                .size(metrics.buttonDp.dp).scale(scale)
                 .clip(RoundedCornerShape(6.dp))
                 .background(if (isActive) hoverBg else Color.Transparent)
                 .pointerInput(Unit) {
@@ -498,6 +507,7 @@ private fun TaskbarAppIcon(
     onLongClick: () -> Unit,
     isMinimized: Boolean = false
 ) {
+    val metrics = LocalTaskbarMetrics.current
     var showMenu by remember { mutableStateOf(false) }
     var pressed  by remember { mutableStateOf(false) }
     // Same fix as TaskbarIconButton above — was an instant hard-cut scale.
@@ -518,8 +528,8 @@ private fun TaskbarAppIcon(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
-                .then(if (showLabel) Modifier.width(56.dp) else Modifier.size(32.dp))
-                .height(32.dp).scale(scale)
+                .then(if (showLabel) Modifier.width((metrics.buttonDp + 24).dp) else Modifier.size(metrics.buttonDp.dp))
+                .height(metrics.buttonDp.dp).scale(scale)
                 .clip(RoundedCornerShape(6.dp))
                 // Windows 11: only the focused app gets a (neutral) filled button; running apps
                 // are told apart by the indicator under the icon, never by a blue box.
@@ -544,13 +554,13 @@ private fun TaskbarAppIcon(
                     modifier = Modifier.padding(horizontal = 6.dp)
                 ) {
                     AppIconSmall(drawable = appInfo.icon, contentDescription = appInfo.name,
-                        modifier = Modifier.size(18.dp).clip(RoundedCornerShape(3.dp)))
+                        modifier = Modifier.size(metrics.iconDp.dp).clip(RoundedCornerShape(3.dp)))
                     Text(localizedAppName(appInfo.name), color = textColor, fontSize = 10.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else {
                 AppIconSmall(drawable = appInfo.icon, contentDescription = appInfo.name,
-                    modifier = Modifier.size(20.dp).clip(RoundedCornerShape(4.dp)))
+                    modifier = Modifier.size(metrics.iconDp.dp).clip(RoundedCornerShape(4.dp)))
             }
 
             BluebirdDropdownMenu(
@@ -596,6 +606,7 @@ private fun TaskbarWindowIcon(
     isDark: Boolean = true,
     onClick: () -> Unit
 ) {
+    val metrics = LocalTaskbarMetrics.current
     val textColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
     val hoverBg = if (isDark) bluebirdColors.HoverBg else bluebirdColors.HoverBgLight
     val bgColor = if (isActive) hoverBg else Color.Transparent
@@ -604,7 +615,7 @@ private fun TaskbarWindowIcon(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
-                .wrapContentWidth().height(32.dp)
+                .wrapContentWidth().height(metrics.buttonDp.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .background(bgColor)
                 .clickable(onClick = onClick)
@@ -618,11 +629,11 @@ private fun TaskbarWindowIcon(
                 Box {
                     if (bmpIcon != null) {
                         Image(bmpIcon, contentDescription = windowState.title,
-                            modifier = Modifier.size(15.dp).clip(RoundedCornerShape(3.dp)))
+                            modifier = Modifier.size(metrics.iconDp.dp).clip(RoundedCornerShape(3.dp)))
                     } else {
                         // Now checks for the same custom SVG Start Menu/Desktop use before
                         // falling back to iconForKey()'s Fluent glyph.
-                        PngIcon(res = windowIconRes(windowState.iconKey), modifier = Modifier.size(15.dp))
+                        PngIcon(res = windowIconRes(windowState.iconKey), modifier = Modifier.size(metrics.iconDp.dp))
                     }
                     if (windowCount > 1) {
                         Box(
@@ -693,6 +704,7 @@ private fun SystemTray(
     onClickActionCenter: () -> Unit,
     onClickCalendar: () -> Unit
 ) {
+    val metrics = LocalTaskbarMetrics.current
     val textColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -714,7 +726,7 @@ private fun SystemTray(
                         imageVector = if (uiState.isWifiOn) FluentIcon.Wifi else FluentIcon.WifiOff,
                         contentDescription = "Wi-Fi",
                         tint = textColor,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(metrics.trayIconDp.dp)
                     )
                 }
                 if (settings.showVolume) {
@@ -726,12 +738,12 @@ private fun SystemTray(
                             },
                         contentDescription = stringResource(R.string.media_volume),
                         tint = textColor,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(metrics.trayIconDp.dp)
                     )
                 }
                 if (settings.showBattery) {
                     Icon(imageVector = FluentIcon.Battery10, contentDescription = stringResource(R.string.battery), tint = textColor,
-                        modifier = Modifier.size(13.dp))
+                        modifier = Modifier.size(metrics.trayIconDp.dp))
                 }
             }
         }

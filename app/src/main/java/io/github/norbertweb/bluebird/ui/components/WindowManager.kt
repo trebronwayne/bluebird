@@ -62,6 +62,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -332,9 +333,11 @@ fun FloatingWindow(
     // The debounce above would LOSE the final position if the window is closed within 150 ms of
     // the last drag (the coroutine is cancelled before it fires). Flush the latest geometry when
     // the window leaves composition so close → reopen is exact.
-    val latestGeometry by rememberUpdatedState(WindowGeometry(offsetX, offsetY, windowWidthDp, windowHeightDp))
+    // (A lambda, not rememberUpdatedState(WindowGeometry(...)): building the value in composition
+    // would read the geometry state there, recomposing the whole window on every dragged pixel.)
+    val geometryNow = remember { { WindowGeometry(offsetX, offsetY, windowWidthDp, windowHeightDp) } }
     if (!isFixedBpkInstaller) DisposableEffect(windowState.id) {
-        onDispose { viewModel.saveWindowGeometry(saveKey, latestGeometry) }
+        onDispose { viewModel.saveWindowGeometry(saveKey, geometryNow()) }
     }
 
     // ── Snap layout picker visibility ─────────────────────────────────────────
@@ -396,21 +399,23 @@ fun FloatingWindow(
         else       -> 1.dp
     }
 
-    // ── Effective size: PiP shrinks window to thumbnail ───────────────────────
-    val effectiveW = if (isPip) pipW else if (windowState.isMaximized)
+    // ── Position and size ─────────────────────────────────────────────────────
+    // PERFORMANCE: dragging or resizing changes these values dozens of times a second. They are
+    // read ONLY inside layout lambdas below (offset { } and layout { }), so a drag just re-places
+    // the window and a resize just re-measures it. Reading them in the composable body instead
+    // recomposed the whole window — title bar, content and all — for every pixel moved.
+    // Maximize/restore and drag stay instant and 1:1 with input (no tween).
+    val maximizedNow = windowState.isMaximized && !isPip
+    fun widthDpNow(): Float = if (isPip) pipW else if (windowState.isMaximized)
         with(density) { canvasWidthPx.toDp().value } else windowWidthDp
-    val effectiveH = if (isPip) pipH else if (windowState.isMaximized)
+    fun heightDpNow(): Float = if (isPip) pipH else if (windowState.isMaximized)
         with(density) { canvasHeightPx.toDp().value } else windowHeightDp
+    val animCorner = if (maximizedNow) 0.dp else 8.dp
 
-    // Position, size, and corner radius now track state directly — no
-    // per-frame tween interpolation. Maximize/restore and drag are instant
-    // and 1:1 with input instead of animating over ~200ms each, which adds
-    // up fast with several windows open at once.
-    val animOffsetX = if (windowState.isMaximized && !isPip) 0f else offsetX
-    val animOffsetY = if (windowState.isMaximized && !isPip) 0f else offsetY
-    val animW = effectiveW
-    val animH = effectiveH
-    val animCorner = if (windowState.isMaximized && !isPip) 0.dp else 8.dp
+    // While a resize gesture is running the content only needs to know its size roughly (to pick
+    // compact / medium / expanded layouts), so report it in 12 dp steps. Exact size is restored
+    // the moment the finger lifts.
+    var isResizing by remember { mutableStateOf(false) }
 
     // ── Canvas size clamp: re-clamp window position if canvas shrinks ──────────
     LaunchedEffect(canvasWidthPx, canvasHeightPx) {
@@ -433,9 +438,16 @@ fun FloatingWindow(
         // ── Single always-composed window Box ─────────────────────────────────
         Box(
             modifier = Modifier
-                .offset { IntOffset((animOffsetX * density.density).roundToInt(), (animOffsetY * density.density).roundToInt()) }
-                .width(animW.dp)
-                .height(animH.dp)
+                .offset {
+                    if (maximizedNow) IntOffset.Zero
+                    else IntOffset((offsetX * density.density).roundToInt(), (offsetY * density.density).roundToInt())
+                }
+                .layout { measurable, _ ->
+                    val wPx = (widthDpNow() * density.density).roundToInt().coerceAtLeast(1)
+                    val hPx = (heightDpNow() * density.density).roundToInt().coerceAtLeast(1)
+                    val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(wPx, hPx))
+                    layout(wPx, hPx) { placeable.place(0, 0) }
+                }
                 .graphicsLayer { alpha = windowOpacity }
                 .shadow(elevation, RoundedCornerShape(animCorner))
                 .clip(RoundedCornerShape(animCorner))
@@ -476,6 +488,7 @@ fun FloatingWindow(
                                 local + (windowCoords[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero)
 
                             var prevPos = rootOf(down.position)
+                            isResizing = true
                             while (true) {
                                 val dragEvent = awaitPointerEvent(PointerEventPass.Initial)
                                 val change    = dragEvent.changes.firstOrNull() ?: break
@@ -518,11 +531,14 @@ fun FloatingWindow(
                                 offsetX = x; offsetY = y; windowWidthDp = w; windowHeightDp = h
                                 change.consume()
                             }
+                            isResizing = false
                         }
                     }
                 }
         ) {
-            val winSize = WindowSize.from(animW.dp, animH.dp)
+            val winSize = if (isResizing) {
+                WindowSize.from(((widthDpNow() / 12f).toInt() * 12f).dp, ((heightDpNow() / 12f).toInt() * 12f).dp)
+            } else WindowSize.from(widthDpNow().dp, heightDpNow().dp)
 
             if (!isPip) {
                 // ── Full window content ───────────────────────────────────────
@@ -600,8 +616,8 @@ fun FloatingWindow(
                 isDark          = isDark,
                 canvasW         = with(density) { canvasWidthPx.toDp().value },
                 canvasH         = with(density) { canvasHeightPx.toDp().value },
-                anchorX         = animOffsetX + animW - 80f, // near maximize btn
-                anchorY         = animOffsetY + 34f,
+                anchorX         = (if (maximizedNow) 0f else offsetX) + widthDpNow() - 80f, // near maximize btn
+                anchorY         = (if (maximizedNow) 0f else offsetY) + 34f,
                 onDismiss       = { showSnapPicker = false },
                 onLayoutSelected = { layout ->
                     showSnapPicker = false
@@ -627,8 +643,8 @@ fun FloatingWindow(
                 alwaysOnTop     = alwaysOnTop,
                 windowOpacity   = windowOpacity,
                 canMaximize     = !isFixedBpkInstaller,
-                anchorX         = animOffsetX + 10f,
-                anchorY         = animOffsetY + 34f,
+                anchorX         = (if (maximizedNow) 0f else offsetX) + 10f,
+                anchorY         = (if (maximizedNow) 0f else offsetY) + 34f,
                 onDismiss       = { showContextMenu = false },
                 onMinimize      = { showContextMenu = false; onMinimize() },
                 onMaximize      = { showContextMenu = false; if (!isFixedBpkInstaller) onMaximize() },

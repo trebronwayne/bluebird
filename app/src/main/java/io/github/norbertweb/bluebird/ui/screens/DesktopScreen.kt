@@ -65,6 +65,15 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
     // height/rounded-corner setting the user has chosen, without this file needing to
     // know about TaskbarPrefs at all.
     var taskbarHeightPx by remember { mutableStateOf(0f) }
+    // The taskbar's real height in dp (its preset height until the first measurement lands).
+    // Every flyout sits above it, so none of them can overlap a taller taskbar.
+    val taskbarMetricsVersion = io.github.norbertweb.bluebird.ui.components.TaskbarSizePrefs.version
+    val taskbarDp: androidx.compose.ui.unit.Dp = with(androidx.compose.ui.platform.LocalDensity.current) {
+        if (taskbarHeightPx > 0f) taskbarHeightPx.toDp()
+        else io.github.norbertweb.bluebird.ui.components.TaskbarSizePrefs
+            .metrics(androidx.compose.ui.platform.LocalContext.current).heightDp.dp
+            .also { taskbarMetricsVersion }
+    }
 
     // ── Real Acrylic/Mica backdrop blur (see HazeBlurSetup.kt) ──
     // One HazeState for the whole screen: Desktop + open Windows are the
@@ -199,7 +208,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
             accent = wallpaperAccent,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = if (uiState.isTaskbarVisible) 48.dp else 0.dp)
+                .padding(bottom = if (uiState.isTaskbarVisible) taskbarDp + 8.dp else 0.dp)
                 .then(if (uiState.transparencyEffects) Modifier.hazeSource(state = hazeState) else Modifier)
         )
 
@@ -230,7 +239,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .padding(bottom = if (uiState.isTaskbarVisible) 48.dp else 0.dp)
+                    .padding(bottom = if (uiState.isTaskbarVisible) taskbarDp + 8.dp else 0.dp)
                     .pointerInput(Unit) { detectTapGestures { /* consume */ } }
             ) {
                 WidgetsPanel(uiState = uiState, viewModel = viewModel, hazeState = hazeState, accent = wallpaperAccent)
@@ -246,7 +255,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
         ) {
             Box(
                 modifier = Modifier
-                    .padding(bottom = if (uiState.isTaskbarVisible) 54.dp else 8.dp)
+                    .padding(bottom = if (uiState.isTaskbarVisible) taskbarDp + 14.dp else 8.dp)
                     .pointerInput(Unit) { detectTapGestures { /* consume */ } }
             ) {
                 StartMenu(uiState = uiState, viewModel = viewModel, hazeState = hazeState, accent = wallpaperAccent)
@@ -262,7 +271,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
         ) {
             Box(
                 modifier = Modifier
-                    .padding(bottom = if (uiState.isTaskbarVisible) 58.dp else 12.dp)
+                    .padding(bottom = if (uiState.isTaskbarVisible) taskbarDp + 18.dp else 12.dp)
                     .padding(end = 160.dp)
                     .pointerInput(Unit) { detectTapGestures { /* consume */ } }
             ) {
@@ -287,7 +296,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
         ) {
             Box(
                 modifier = Modifier
-                    .padding(bottom = if (uiState.isTaskbarVisible) 54.dp else 8.dp)
+                    .padding(bottom = if (uiState.isTaskbarVisible) taskbarDp + 14.dp else 8.dp)
                     .padding(end = 8.dp)
                     .pointerInput(Unit) { detectTapGestures { /* consume */ } }
             ) {
@@ -305,7 +314,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
         ) {
             Box(
                 modifier = Modifier
-                    .padding(bottom = if (uiState.isTaskbarVisible) 54.dp else 8.dp)
+                    .padding(bottom = if (uiState.isTaskbarVisible) taskbarDp + 14.dp else 8.dp)
                     .padding(end = 8.dp)
                     .pointerInput(Unit) { detectTapGestures { /* consume */ } }
             ) {
@@ -322,7 +331,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
         ) {
             Box(
                 modifier = Modifier
-                    .padding(bottom = if (uiState.isTaskbarVisible) 54.dp else 8.dp)
+                    .padding(bottom = if (uiState.isTaskbarVisible) taskbarDp + 14.dp else 8.dp)
                     .pointerInput(Unit) { detectTapGestures { /* consume */ } }
             ) {
                 SearchOverlay(uiState = uiState, viewModel = viewModel, hazeState = hazeState, accent = wallpaperAccent)
@@ -373,7 +382,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
             visible = uiState.undoAction != null,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = if (uiState.isTaskbarVisible) 60.dp else 16.dp),
+                .padding(bottom = if (uiState.isTaskbarVisible) taskbarDp + 20.dp else 16.dp),
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
             exit  = slideOutVertically(targetOffsetY = { it }) + fadeOut()
         ) {
@@ -395,7 +404,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
             isDark    = isDarkNow,
             textScale = textScale,
             maxVisible = MAX_TOASTS_ON_SCREEN,
-            modifier  = Modifier.padding(bottom = if (uiState.isTaskbarVisible) 48.dp else 0.dp),
+            modifier  = Modifier.padding(bottom = if (uiState.isTaskbarVisible) taskbarDp + 8.dp else 0.dp),
             onDismiss = { id -> activeToasts.removeAll { it.id == id } },
             onOpen    = { toast ->
                 toast.packageName?.let { pkg ->

@@ -923,6 +923,21 @@ fun WidgetsPanel(
         }
     }
 
+    // Step 2 (only reached if the provider needed explicit bind approval):
+    // the system asked the user a single yes/no "allow?" question scoped to
+    // the exact widget already chosen in our own picker UI below — never a
+    // browsing list.
+    val bindLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) ?: -1
+        if (result.resultCode == android.app.Activity.RESULT_OK && id != -1) {
+            finishAdding(id, appWidgetManager.getAppWidgetInfo(id))
+        } else if (id != -1) {
+            runCatching { appWidgetHost.deleteAppWidgetId(id) }
+        }
+    }
+
     // Step 1: our own picker (grid of real previews, grouped by app) has
     // already chosen a specific provider. Try to bind it directly — most
     // widgets are pre-approved for a launcher and this succeeds silently,
@@ -2416,7 +2431,8 @@ private fun PhotosWidget(
         // whatever was recent the first time permission was granted.
         while (isActive) {
             photos = withContext(Dispatchers.IO) { getRecentPhotos(context, 10) }
-            delay(if (windowRuntime.isMinimized) 15000 else 4000)
+            // Recent photos rarely change; a MediaStore query every 4 s kept the disk and CPU busy.
+            delay(if (windowRuntime.isMinimized) 60000 else 15000)
         }
     }
 
