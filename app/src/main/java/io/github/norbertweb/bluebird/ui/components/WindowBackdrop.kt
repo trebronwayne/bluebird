@@ -76,12 +76,12 @@ val ShellScrimLight = Color(0x47F6F6F6)
  * see-through, which let the wallpaper wash the card out and made every card look faint. They are
  * now nearly solid so the card reads as a firm tile, like the Add app dialog.
  */
-val ShellCardDark = Color(0xEB2C2C2C)
-val ShellCardLight = Color(0xF5FFFFFF)
+val ShellCardDark = Color(0xF01F1F1F)
+val ShellCardLight = Color(0xF0F8F8F8)
 
 /** Crisp 1 dp edge for a [ShellCardDark] / [ShellCardLight] card. */
 fun shellCardBorder(isDark: Boolean): Color =
-    if (isDark) Color(0x2EFFFFFF) else Color(0x24000000)
+    if (isDark) Color(0x14FFFFFF) else Color(0x14000000)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // "STRONG" SURFACE TOKENS
@@ -94,22 +94,27 @@ fun shellCardBorder(isDark: Boolean): Color =
 // Every context menu, flyout and dropdown reads these tokens so they all look like one family.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Nearly solid menu / flyout surface. Fully solid when Transparency effects is off. */
+/**
+ * Menu / flyout surface = the Add app dialog's own surface (popupMenuFill): in dark mode with
+ * Transparency off that is flat solid #202020. When transparency is on, the dialog's translucent
+ * "blur" variant is NOT used for menus (a popup can't sample real blur reliably, so it just looked
+ * washed out); the near-solid variant is used instead.
+ */
 @Composable
 fun strongMenuFill(isDark: Boolean): Color =
     if (LocalTransparencyEnabled.current) {
-        if (isDark) Color(0xF5222222) else Color(0xF7FBFBFB)
+        if (isDark) Color(0xF01F1F1F) else Color(0xF0F8F8F8)
     } else {
-        if (isDark) Color(0xFF222222) else Color(0xFFFBFBFB)
+        if (isDark) Color(0xFF202020) else Color(0xFFF8F8F8)
     }
 
-/** Visible hairline around a strong menu. */
+/** The dialog has no outline (smooth edge); light mode keeps only a ghost hairline. */
 fun strongMenuBorder(isDark: Boolean): Color =
-    if (isDark) Color(0x3DFFFFFF) else Color(0x29000000)
+    if (isDark) Color.Transparent else Color(0x0F000000)
 
 /** Separator between groups of rows in a strong menu. */
 fun strongMenuDivider(isDark: Boolean): Color =
-    if (isDark) Color(0x33FFFFFF) else Color(0x24000000)
+    if (isDark) Color(0x1FFFFFFF) else Color(0x1A000000)
 
 /** Row highlight while hovered. */
 fun strongMenuHover(isDark: Boolean): Color =
@@ -120,7 +125,7 @@ fun strongMenuPressed(isDark: Boolean): Color =
     if (isDark) Color(0x38FFFFFF) else Color(0x24000000)
 
 /** Shadow depth shared by every strong menu. */
-val StrongMenuElevation = 24.dp
+val StrongMenuElevation = 8.dp
 
 /**
  * Real backdrop blur for Compose `Popup`s (context menus, flyouts). A Popup is a separate OS

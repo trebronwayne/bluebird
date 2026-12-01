@@ -243,7 +243,7 @@ private fun settingsStroke(dark: Boolean) = if (dark) Color.White.copy(alpha = 0
 
 // Strong Settings surfaces. The default Mica card is a 12% white wash over the wallpaper blur, which is
 // why every Settings row looked faint. These are nearly solid tiles, like the Add app dialog.
-private fun settingsStrongCard(dark: Boolean) = if (dark) Color(0xF22B2B2B) else Color(0xF2FFFFFF)
+private fun settingsStrongCard(dark: Boolean) = if (dark) Color(0xF01F1F1F) else Color(0xF0F8F8F8)
 
 @androidx.compose.runtime.Composable
 private fun settingsStrongLayer(solid: Color, dark: Boolean): Color =

@@ -3338,7 +3338,7 @@ private fun ExplorerContextPopup(
         val bg = if (isDark) Color(0xFA2C2C2C) else Color(0xFCFCFCFC)
         // Popups are separate windows, so Haze can't sample the wallpaper from here. Ask the
         // compositor to blur whatever is behind this popup window instead (Android 12+).
-        PopupWindowBlur()
+        
         Surface(
             modifier = Modifier.width(212.dp),
             shape = RoundedCornerShape(9.dp),
