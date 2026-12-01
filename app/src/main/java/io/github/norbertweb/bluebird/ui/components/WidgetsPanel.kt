@@ -558,7 +558,7 @@ private fun WidgetPickerSheet(
 ) {
     val context = LocalContext.current
     val appWidgetManager = remember { AppWidgetManager.getInstance(context) }
-    val sheetBg = if (isDark) Color(0xFF2B2B2B) else Color(0xFFF9F9F9)
+    val sheetBg = shellSolidBody(isDark)
     val border = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f)
     val accent = LocalWidgetAccent.current
     var query by remember { mutableStateOf("") }

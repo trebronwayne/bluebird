@@ -82,8 +82,8 @@ fun CalendarFlyout(
     // one solid surface, and hairline dividers do the section separation
     // instead of swinging opacity up and down.
     val panelBg = if (isDark) ShellScrimDark else ShellScrimLight
-    val dividerColor = if (isDark) DS.borderDark else DS.borderLight
-    val headerTint = accent.copy(alpha = if (isDark) 0.10f else 0.06f)
+    val dividerColor = shellZoneDivider(isDark)
+    val headerTint = shellHeaderFill(isDark)
 
     AcrylicSurface(
         modifier = modifier
@@ -154,11 +154,13 @@ fun CalendarFlyout(
 
             HorizontalDivider(color = dividerColor, thickness = 0.5.dp)
 
-            CalendarFooter(
-                now = now,
-                textColor = textColor,
-                textScale = textScale
-            )
+            Box(Modifier.fillMaxWidth().background(shellFooterFill(isDark))) {
+                CalendarFooter(
+                    now = now,
+                    textColor = textColor,
+                    textScale = textScale
+                )
+            }
         }
     }
 }

@@ -9,6 +9,7 @@ import io.github.norbertweb.bluebird.AppLinks
 import io.github.norbertweb.bluebird.ui.components.TaskbarSizes
 import io.github.norbertweb.bluebird.ui.components.TaskbarSizeSetting
 import io.github.norbertweb.bluebird.ui.components.TaskbarSizePrefs
+import io.github.norbertweb.bluebird.ui.components.ShellSizePrefs
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.RadioButton
 import io.github.norbertweb.bluebird.BackgroundJobs
@@ -1275,6 +1276,23 @@ private fun AppearanceSettings(a: ScreenArgs) {
 
     // ── Taskbar ─────────────────────────────────────────────────────────────
     TaskbarSizeSection(a)
+
+    // ── Start & Search size ─────────────────────────────────────────────────
+    // Compact by default (Windows 11's Start and Search don't fill the screen); this switches on
+    // the bigger layout.
+    var largeShell by remember { mutableStateOf(ShellSizePrefs.isLarge(a.ctx)) }
+    SettingsGroup(ui("Start and Search"), a) {
+        SToggle(
+            icon = FluentIcons.Regular.Apps,
+            label = ui("Larger Start and Search"),
+            sub = ui("Make the Start menu and Search panel bigger. Off keeps them compact, like Windows 11"),
+            a = a,
+            checked = largeShell
+        ) {
+            largeShell = !largeShell
+            ShellSizePrefs.setLarge(a.ctx, largeShell)
+        }
+    }
 
     // ── Effects & performance ───────────────────────────────────────────────
     // Global switch for every Acrylic/Mica blur (windows, taskbar, Start, flyouts). Off = flat,

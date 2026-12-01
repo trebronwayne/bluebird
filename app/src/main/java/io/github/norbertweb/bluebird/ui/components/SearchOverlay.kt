@@ -221,10 +221,7 @@ fun SearchOverlay(
 
     Box(
         modifier = modifier
-            .fillMaxWidth(0.94f)
-            .fillMaxHeight(0.82f)
-            .widthIn(min = 320.dp, max = 640.dp)
-            .heightIn(min = 520.dp, max = 760.dp)
+            .shellPanelSize()
             .imePadding()
             .softShadow(
                 cornerRadius = DS.cornerRadius,
@@ -232,16 +229,7 @@ fun SearchOverlay(
                 alpha = 0.34f,
                 offsetY = 12.dp
             )
-            .hazeMaterial(hazeState, windowsAcrylic(accent, isDark), panelShape)
-            .background(
-                if (isDark) ShellScrimDark else ShellScrimLight,
-                panelShape
-            )
-            .border(
-                1.dp,
-                if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f),
-                panelShape
-            )
+            .shellPanel(hazeState, accent, isDark, panelShape)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Header band with its own tint + boundary, same as Start.
@@ -259,7 +247,7 @@ fun SearchOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = 14.dp)
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
             // Keep the idle Search home visually quiet. Category filters appear
             // once the user has an actual query, matching Windows Search's flow.

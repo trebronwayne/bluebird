@@ -65,7 +65,7 @@ fun ActionCenter(
     val textScale = LocalTextScale.current
     val isDark = LocalIsDarkTheme.current
     val textColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-    val divColor = if (isDark) DS.borderDark else DS.borderLight
+    val divColor = shellZoneDivider(isDark)
 
     // One compact Windows-style flyout. It shares Start's exact neutral
     // surface/border language through AcrylicSurface + DS/bluebirdColors.

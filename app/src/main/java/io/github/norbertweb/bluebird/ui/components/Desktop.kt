@@ -3784,6 +3784,7 @@ private fun bluebirdMenuPopup(
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true, dismissOnClickOutside = true)
     ) {
+        PopupWindowBlur()
         content()
     }
 }
@@ -3829,7 +3830,7 @@ private fun bluebirdFlyoutRow(
             onDismissRequest = onCloseFlyout,
             properties = PopupProperties(focusable = false, dismissOnClickOutside = true)
         ) {
-            
+            PopupWindowBlur()
             submenuContent()
         }
     }

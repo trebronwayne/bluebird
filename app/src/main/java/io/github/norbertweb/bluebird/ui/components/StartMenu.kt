@@ -32,6 +32,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -331,28 +334,19 @@ fun StartMenu(
     // grid. Size from the real screen instead, and drop Recommended when space is short.
     val screenConfig = androidx.compose.ui.platform.LocalConfiguration.current
     val compactHeight = screenConfig.screenHeightDp < 600
+    // Short + wide (landscape phone): put Recommended beside Pinned instead of dropping it, so
+    // neither section is squeezed and no icon gets clipped.
+    val sideBySide = compactHeight && screenConfig.screenWidthDp >= 600
     Box(
         modifier = modifier
-            .fillMaxWidth(0.94f)
-            .fillMaxHeight(if (compactHeight) 0.94f else 0.82f)
-            .widthIn(min = 300.dp, max = if (screenConfig.screenWidthDp >= 900) 720.dp else 640.dp)
-            .heightIn(min = 240.dp, max = 760.dp)
+            .shellPanelSize()
             .softShadow(
                 cornerRadius = DS.cornerRadius,
                 blurRadius = 40.dp,
                 alpha = 0.34f,
                 offsetY = 12.dp
             )
-            .hazeMaterial(hazeState, windowsAcrylic(accent, isDark), panelShape)
-            .background(
-                if (isDark) ShellScrimDark else ShellScrimLight,
-                panelShape
-            )
-            .border(
-                1.dp,
-                if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f),
-                panelShape
-            )
+            .shellPanel(hazeState, accent, isDark, panelShape)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Distinct header band with its own boundary (Windows 11 style).
@@ -422,16 +416,55 @@ fun StartMenu(
                         )
                     }
                 } else {
-                    Windows11SectionHeader(
-                        title = stringResource(R.string.pinned),
-                        actionLabel = stringResource(R.string.all_apps_3),
-                        isDark = isDark,
-                        onAction = { activeTab = StartMenuTab.ALL_APPS }
-                    )
-                    Spacer(Modifier.height(8.dp))
+                    if (sideBySide) {
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Column(Modifier.weight(1.6f).fillMaxHeight()) {
+                                Windows11SectionHeader(
+                                    title = stringResource(R.string.pinned),
+                                    actionLabel = stringResource(R.string.all_apps_3),
+                                    isDark = isDark,
+                                    onAction = { activeTab = StartMenuTab.ALL_APPS }
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Box(Modifier.weight(1f)) {
+                                    Windows11PinnedContent(uiState, viewModel, context, isDark, textSecondary)
+                                }
+                            }
+                            Column(
+                                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
+                            ) {
+                                Windows11RecommendedRow(
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    context = context,
+                                    isDark = isDark,
+                                    textSecondary = textSecondary,
+                                    forcedColumns = 1
+                                )
+                            }
+                        }
+                    } else {
+                        Windows11SectionHeader(
+                            title = stringResource(R.string.pinned),
+                            actionLabel = stringResource(R.string.all_apps_3),
+                            isDark = isDark,
+                            onAction = { activeTab = StartMenuTab.ALL_APPS }
+                        )
+                        Spacer(Modifier.height(8.dp))
 
-                    Box(Modifier.weight(1f)) {
-                        Windows11PinnedContent(
+                        Box(Modifier.weight(1f)) {
+                            Windows11PinnedContent(
+                                uiState = uiState,
+                                viewModel = viewModel,
+                                context = context,
+                                isDark = isDark,
+                                textSecondary = textSecondary
+                            )
+                        }
+
+                        if (!compactHeight) Spacer(Modifier.height(12.dp))
+
+                        if (!compactHeight) Windows11RecommendedRow(
                             uiState = uiState,
                             viewModel = viewModel,
                             context = context,
@@ -439,16 +472,6 @@ fun StartMenu(
                             textSecondary = textSecondary
                         )
                     }
-
-                    if (!compactHeight) Spacer(Modifier.height(14.dp))
-
-                    if (!compactHeight) Windows11RecommendedRow(
-                        uiState = uiState,
-                        viewModel = viewModel,
-                        context = context,
-                        isDark = isDark,
-                        textSecondary = textSecondary
-                    )
                 }
             }
 
@@ -656,7 +679,8 @@ private fun Windows11RecommendedRow(
     viewModel: LauncherViewModel,
     context: Context,
     isDark: Boolean,
-    textSecondary: Color
+    textSecondary: Color,
+    forcedColumns: Int? = null
 ) {
     var showAll by rememberSaveable { mutableStateOf(false) }
     var historyVersion by remember { mutableStateOf(0) }
@@ -694,6 +718,10 @@ private fun Windows11RecommendedRow(
     val textPrimary = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
     val visible = if (showAll) resolved else resolved.take(6)
 
+    // Columns follow the real width (about one per 230 dp, 1..3) instead of a fixed pair of
+    // stretched halves, so wide panels don't leave huge empty boundaries around each item.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val columns = forcedColumns ?: (maxWidth.value / 230f).toInt().coerceIn(1, 3)
     Column {
         Windows11SectionHeader(
             title = stringResource(R.string.recommended),
@@ -713,7 +741,7 @@ private fun Windows11RecommendedRow(
                 textAlign = TextAlign.Center
             )
         } else {
-            visible.chunked(2).forEach { rowItems ->
+            visible.chunked(columns).forEach { rowItems ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     rowItems.forEach { item ->
                         Windows11RecommendedItem(
@@ -727,10 +755,11 @@ private fun Windows11RecommendedRow(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    repeat(2 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
+    }
     }
 }
 
@@ -792,8 +821,8 @@ private fun Windows11StartFooter(
     textPrimary: Color,
     controlShape: RoundedCornerShape
 ) {
-    val topBorder = if (isDark) Color.White.copy(alpha = 0.075f) else Color.Black.copy(alpha = 0.075f)
-    val footerFill = if (isDark) Color.Black.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.04f)
+    val topBorder = shellZoneDivider(isDark)
+    val footerFill = shellFooterFill(isDark)
 
     Column(
         modifier = Modifier
@@ -809,7 +838,7 @@ private fun Windows11StartFooter(
                     size = Size(size.width, 1.dp.toPx())
                 )
             }
-            .padding(horizontal = 24.dp, vertical = 9.dp)
+            .padding(horizontal = 20.dp, vertical = 6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

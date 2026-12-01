@@ -3335,14 +3335,14 @@ private fun ExplorerContextPopup(
     ) {
         // Fluent flyout: layered Mica-style surface with a soft border and shadow,
         // matching Windows 11's context-menu chrome rather than a flat card.
-        val bg = if (isDark) Color(0xFA2C2C2C) else Color(0xFCFCFCFC)
+        val bg = io.github.norbertweb.bluebird.ui.components.strongMenuFill(isDark)
         // Popups are separate windows, so Haze can't sample the wallpaper from here. Ask the
         // compositor to blur whatever is behind this popup window instead (Android 12+).
-        
+        PopupWindowBlur()
         Surface(
             modifier = Modifier.width(212.dp),
-            shape = RoundedCornerShape(9.dp),
-            color = if (LocalTransparencyEnabled.current && rememberBlurBehindSupported()) bg.copy(alpha = 0.72f) else bg,
+            shape = RoundedCornerShape(8.dp),
+            color = bg,
             shadowElevation = 18.dp,
             border = null
         ) {

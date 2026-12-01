@@ -103,6 +103,7 @@ fun BluebirdDropdownMenu(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true)
     ) {
+        PopupWindowBlur()
         Surface(
             shape = RoundedCornerShape(8.dp),
             color = fill,

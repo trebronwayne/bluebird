@@ -94,7 +94,7 @@ fun ItemPropertiesDialog(
     onChanged: () -> Unit = {}
 ) {
     val ctx = LocalContext.current
-    val surface = if (isDark) Color(0xFF2B2B2B) else Color(0xFFF9F9F9)
+    val surface = shellSolidBody(isDark)
     val text = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
     val dim = text.copy(alpha = 0.62f)
     val line = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f)
@@ -354,7 +354,7 @@ fun ItemPropertiesDialog(
 @Composable
 fun ChangeIconDialog(isDark: Boolean, onDismiss: () -> Unit, onPicked: (Bitmap) -> Unit) {
     val ctx = LocalContext.current
-    val surface = if (isDark) Color(0xFF2B2B2B) else Color(0xFFF9F9F9)
+    val surface = shellSolidBody(isDark)
     val text = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
     val line = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f)
     val accent = bluebirdColors.AccentBlue

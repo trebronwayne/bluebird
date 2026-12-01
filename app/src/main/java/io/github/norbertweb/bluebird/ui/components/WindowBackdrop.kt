@@ -95,18 +95,12 @@ fun shellCardBorder(isDark: Boolean): Color =
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Menu / flyout surface = the Add app dialog's own surface (popupMenuFill): in dark mode with
- * Transparency off that is flat solid #202020. When transparency is on, the dialog's translucent
- * "blur" variant is NOT used for menus (a popup can't sample real blur reliably, so it just looked
- * washed out); the near-solid variant is used instead.
+ * Menu / flyout surface = the Add app dialog's own surface. Transparency off, dark: flat solid
+ * #202020. Transparency on: the same colour made translucent over a REAL compositor blur
+ * (PopupWindowBlur) where the device supports it, otherwise near-solid so it never looks washed out.
  */
 @Composable
-fun strongMenuFill(isDark: Boolean): Color =
-    if (LocalTransparencyEnabled.current) {
-        if (isDark) Color(0xF01F1F1F) else Color(0xF0F8F8F8)
-    } else {
-        if (isDark) Color(0xFF202020) else Color(0xFFF8F8F8)
-    }
+fun strongMenuFill(isDark: Boolean): Color = popupMenuFill(isDark)
 
 /** The dialog has no outline (smooth edge); light mode keeps only a ghost hairline. */
 fun strongMenuBorder(isDark: Boolean): Color =

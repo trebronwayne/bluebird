@@ -52,8 +52,8 @@ import io.github.norbertweb.bluebird.ui.theme.bluebirdColors
  */
 @Composable
 fun Win11SearchHeader(isDark: Boolean, content: @Composable () -> Unit) {
-    val band = if (isDark) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.45f)
-    val boundary = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f)
+    val band = shellHeaderFill(isDark)
+    val boundary = shellZoneDivider(isDark)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -62,7 +62,7 @@ fun Win11SearchHeader(isDark: Boolean, content: @Composable () -> Unit) {
                 val h = 1.dp.toPx()
                 drawRect(boundary, topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
             }
-            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .padding(horizontal = 16.dp, vertical = 9.dp)
     ) { content() }
 }
 
@@ -89,20 +89,15 @@ fun Win11SearchBox(
     val textPrimary = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
     val shape = RoundedCornerShape(8.dp)
 
-    val fill = when {
-        isDark && focused -> Color.White.copy(alpha = 0.13f)
-        isDark -> Color.White.copy(alpha = 0.09f)
-        focused -> Color.White.copy(alpha = 0.95f)
-        else -> Color.White.copy(alpha = 0.72f)
-    }
-    val stroke = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)
+    val fill = shellSearchFieldFill(isDark, focused)
+    val stroke = if (isDark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.07f)
     val focusLine = if (focused) accent else Color.Transparent
     val localFocus = focusRequester ?: remember { FocusRequester() }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 36.dp)
             .clip(shape)
             .background(fill)
             .drawBehind {
@@ -115,14 +110,14 @@ fun Win11SearchBox(
                 indication = null,
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             ) { runCatching { localFocus.requestFocus() } }
-            .padding(start = 16.dp, end = 12.dp),
+            .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Image(
             painter = painterResource(R.drawable.ic_bluebird_start_search),
             contentDescription = stringResource(R.string.search),
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(16.dp),
             contentScale = ContentScale.Fit
         )
 
@@ -132,7 +127,7 @@ fun Win11SearchBox(
             singleLine = true,
             textStyle = TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current,
                 color = textPrimary,
-                fontSize = 15.sp,
+                fontSize = 13.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false)
             ),
             cursorBrush = SolidColor(accent),
@@ -143,9 +138,9 @@ fun Win11SearchBox(
                 .focusRequester(localFocus)
                 .onFocusChanged { focused = it.isFocused },
             decorationBox = { inner ->
-                Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
-                        Text(placeholder, color = textPrimary.copy(alpha = 0.60f), fontSize = 15.sp, maxLines = 1)
+                        Text(placeholder, color = textPrimary.copy(alpha = 0.60f), fontSize = 13.sp, maxLines = 1)
                     }
                     inner()
                 }
@@ -155,7 +150,7 @@ fun Win11SearchBox(
         if (query.isNotEmpty()) {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(26.dp)
                     .clip(CircleShape)
                     .clickable { onQueryChange("") },
                 contentAlignment = Alignment.Center
@@ -164,7 +159,7 @@ fun Win11SearchBox(
                     FluentIcon.Dismiss,
                     contentDescription = stringResource(R.string.clear_search),
                     tint = textPrimary.copy(alpha = 0.70f),
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(14.dp)
                 )
             }
         }

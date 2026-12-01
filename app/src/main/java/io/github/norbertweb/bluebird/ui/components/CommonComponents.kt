@@ -78,7 +78,8 @@ fun AcrylicSurface(
             )
             .then(
                 if (hazeState != null)
-                    Modifier.hazeMaterial(hazeState, windowsAcrylic(accent, isDark), shape)
+                    // Blur on: Haze Acrylic. Off: the Add app dialog's flat solid surface.
+                    Modifier.shellPanelFill(hazeState, accent, isDark, shape)
                 else {
                     // No HazeState: flat fallback, still tonally tied to the wallpaper
                     // accent (blended toward the neutral surface base) instead of a
@@ -88,7 +89,7 @@ fun AcrylicSurface(
                     Modifier.clip(shape).background(fallback)
                 }
             )
-            .border(width = 0.5.dp, color = borderColor, shape = shape),
+            .border(width = 0.5.dp, color = if (!LocalTransparencyEnabled.current && isDark) Color.Transparent else borderColor, shape = shape),
         content = content
     )
 }
