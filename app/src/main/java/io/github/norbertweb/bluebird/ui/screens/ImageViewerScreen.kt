@@ -2767,8 +2767,10 @@ private fun PhotoViewer(
             .fillMaxSize()
             .background(p.viewer)
     ) {
-        val narrow = maxWidth < 560.dp
-        val inlineInfo = maxWidth >= 720.dp
+        // Captured here: BoxWithConstraints' maxWidth can't be read from nested Box/Row scopes.
+        val screenWidth = maxWidth
+        val narrow = screenWidth < 560.dp
+        val inlineInfo = screenWidth >= 720.dp
         val chrome = state.controlsVisible
 
         val topInset by animateDpAsState(
@@ -2788,158 +2790,144 @@ private fun PhotoViewer(
             animationSpec = tween(150)
         )
 
-        Row(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
+        // On wide windows the info pane docks on the right and the stage makes room for it.
+        val infoDock by animateDpAsState(
+            targetValue = if (inlineInfo && state.showInfo) 320.dp else 0.dp,
+            animationSpec = tween(200)
+        )
+        val stageWidth = screenWidth - infoDock
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(end = infoDock)
+        ) {
+            key(photo.key) {
+                ViewerStage(
+                    photo = photo,
+                    transform = transform,
+                    contentPadding = PaddingValues(
+                        start = sideInset,
+                        end = sideInset,
+                        top = topInset,
+                        bottom = bottomInset
+                    ),
+                    onTap = { state.controlsVisible = !state.controlsVisible }
+                )
+            }
+
+            AnimatedVisibility(
+                visible = chrome,
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(150)),
+                modifier = Modifier.fillMaxSize()
             ) {
-                key(photo.key) {
-                    ViewerStage(
+                Box(Modifier.fillMaxSize()) {
+                    ViewerTopRow(
                         photo = photo,
-                        transform = transform,
-                        contentPadding = PaddingValues(
-                            start = sideInset,
-                            end = sideInset,
-                            top = topInset,
-                            bottom = bottomInset
-                        ),
-                        onTap = { state.controlsVisible = !state.controlsVisible }
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = chrome,
-                    enter = fadeIn(tween(150)),
-                    exit = fadeOut(tween(150)),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Box(Modifier.fillMaxSize()) {
-                        ViewerTopRow(
-                            photo = photo,
-                            index = index,
-                            total = photos.size,
-                            narrow = narrow,
-                            isDark = isDark,
-                            onBack = onBack,
-                            onFullScreen = { state.controlsVisible = false },
-                            modifier = Modifier.align(Alignment.TopStart)
-                        )
-
-                        ViewerCommandPill(
-                            isDark = isDark,
-                            isFavorite = photo.key in state.favorites,
-                            editOpen = editOpen,
-                            moreOpen = moreOpen,
-                            onEditOpenChange = { editOpen = it },
-                            onMoreOpenChange = { moreOpen = it },
-                            onFavorite = { state.toggleFavorite(photo.key) },
-                            onRotate = { transform.quarterTurns += 1 },
-                            onRotateLeft = { transform.quarterTurns -= 1 },
-                            onDelete = { state.pendingDelete = setOf(photo.key) },
-                            onInfo = { state.showInfo = !state.showInfo },
-                            onShare = { sharePhoto(context, photo.uri) },
-                            onWallpaper = {
-                                viewModel?.setCustomWallpaper(
-                                    photo.uri.toString(),
-                                    WallpaperTarget.HOME,
-                                    context
-                                )
-                                state.message = "Wallpaper updated"
-                            },
-                            onOpenWith = { openWith(context, photo.uri) },
-                            onResetZoom = { transform.reset() },
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = if (narrow) 52.dp else 6.dp)
-                                .widthIn(max = maxWidth - 16.dp)
-                        )
-
-                        if (index > 0) {
-                            ViewerNavButton(
-                                icon = FluentIcon.ChevronLeft,
-                                contentDescription = stringResource(R.string.previous),
-                                isDark = isDark,
-                                modifier = Modifier.align(Alignment.CenterStart),
-                                onClick = { go(-1) }
-                            )
-                        }
-
-                        if (index < photos.lastIndex) {
-                            ViewerNavButton(
-                                icon = FluentIcon.ChevronRight,
-                                contentDescription = stringResource(R.string.next),
-                                isDark = isDark,
-                                modifier = Modifier.align(Alignment.CenterEnd),
-                                onClick = { go(1) }
-                            )
-                        }
-
-                        Column(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth(),
-                            horizontalAlignment = Alignment.End
-                        ) {
-                            if (transform.scale != 1f) {
-                                ZoomControl(
-                                    scale = transform.scale,
-                                    isDark = isDark,
-                                    onZoomOut = { transform.zoomBy(0.8f) },
-                                    onZoomIn = { transform.zoomBy(1.25f) },
-                                    onReset = { transform.reset() },
-                                    modifier = Modifier.padding(end = 12.dp, bottom = 6.dp)
-                                )
-                            }
-
-                            Filmstrip(
-                                photos = photos,
-                                index = index,
-                                isDark = isDark,
-                                onSelect = { state.viewerIndex = it }
-                            )
-                        }
-                    }
-                }
-
-                if (!inlineInfo) {
-                    AnimatedVisibility(
-                        visible = state.showInfo,
-                        enter = slideInHorizontally(tween(200)) { it } + fadeIn(),
-                        exit = slideOutHorizontally(tween(160)) { it } + fadeOut(),
-                        modifier = Modifier.align(Alignment.CenterEnd)
-                    ) {
-                        PhotoInfoPane(
-                            photo = photo,
-                            zoom = transform.scale,
-                            isDark = isDark,
-                            onClose = { state.showInfo = false },
-                            modifier = Modifier
-                                .width(minOf(320.dp, maxWidth * 0.9f))
-                                .fillMaxHeight()
-                                .shadow(16.dp)
-                        )
-                    }
-                }
-            }
-
-            if (inlineInfo) {
-                AnimatedVisibility(
-                    visible = state.showInfo,
-                    enter = expandHorizontally(tween(200)) + fadeIn(),
-                    exit = shrinkHorizontally(tween(160)) + fadeOut()
-                ) {
-                    PhotoInfoPane(
-                        photo = photo,
-                        zoom = transform.scale,
+                        index = index,
+                        total = photos.size,
+                        narrow = narrow,
                         isDark = isDark,
-                        onClose = { state.showInfo = false },
-                        modifier = Modifier
-                            .width(320.dp)
-                            .fillMaxHeight()
+                        onBack = onBack,
+                        onFullScreen = { state.controlsVisible = false },
+                        modifier = Modifier.align(Alignment.TopStart)
                     )
+
+                    ViewerCommandPill(
+                        isDark = isDark,
+                        isFavorite = photo.key in state.favorites,
+                        editOpen = editOpen,
+                        moreOpen = moreOpen,
+                        onEditOpenChange = { editOpen = it },
+                        onMoreOpenChange = { moreOpen = it },
+                        onFavorite = { state.toggleFavorite(photo.key) },
+                        onRotate = { transform.quarterTurns += 1 },
+                        onRotateLeft = { transform.quarterTurns -= 1 },
+                        onDelete = { state.pendingDelete = setOf(photo.key) },
+                        onInfo = { state.showInfo = !state.showInfo },
+                        onShare = { sharePhoto(context, photo.uri) },
+                        onWallpaper = {
+                            viewModel?.setCustomWallpaper(
+                                photo.uri.toString(),
+                                WallpaperTarget.HOME,
+                                context
+                            )
+                            state.message = "Wallpaper updated"
+                        },
+                        onOpenWith = { openWith(context, photo.uri) },
+                        onResetZoom = { transform.reset() },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = if (narrow) 52.dp else 6.dp)
+                            .widthIn(max = (stageWidth - 16.dp).coerceAtLeast(0.dp))
+                    )
+
+                    if (index > 0) {
+                        ViewerNavButton(
+                            icon = FluentIcon.ChevronLeft,
+                            contentDescription = stringResource(R.string.previous),
+                            isDark = isDark,
+                            modifier = Modifier.align(Alignment.CenterStart),
+                            onClick = { go(-1) }
+                        )
+                    }
+
+                    if (index < photos.lastIndex) {
+                        ViewerNavButton(
+                            icon = FluentIcon.ChevronRight,
+                            contentDescription = stringResource(R.string.next),
+                            isDark = isDark,
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                            onClick = { go(1) }
+                        )
+                    }
+
+                    Column(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth(),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        if (transform.scale != 1f) {
+                            ZoomControl(
+                                scale = transform.scale,
+                                isDark = isDark,
+                                onZoomOut = { transform.zoomBy(0.8f) },
+                                onZoomIn = { transform.zoomBy(1.25f) },
+                                onReset = { transform.reset() },
+                                modifier = Modifier.padding(end = 12.dp, bottom = 6.dp)
+                            )
+                        }
+
+                        Filmstrip(
+                            photos = photos,
+                            index = index,
+                            isDark = isDark,
+                            onSelect = { state.viewerIndex = it }
+                        )
+                    }
                 }
             }
+        }
+
+        // Info pane: docked on wide windows, slides over the photo on narrow ones.
+        AnimatedVisibility(
+            visible = state.showInfo,
+            enter = slideInHorizontally(tween(200)) { it } + fadeIn(),
+            exit = slideOutHorizontally(tween(160)) { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.CenterEnd)
+        ) {
+            PhotoInfoPane(
+                photo = photo,
+                zoom = transform.scale,
+                isDark = isDark,
+                onClose = { state.showInfo = false },
+                modifier = Modifier
+                    .width(if (inlineInfo) 320.dp else minOf(320.dp, screenWidth * 0.9f))
+                    .fillMaxHeight()
+                    .then(if (inlineInfo) Modifier else Modifier.shadow(16.dp))
+            )
         }
     }
 }
