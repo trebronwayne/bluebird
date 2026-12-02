@@ -223,12 +223,6 @@ fun SearchOverlay(
         modifier = modifier
             .shellPanelSize()
             .imePadding()
-            .softShadow(
-                cornerRadius = DS.cornerRadius,
-                blurRadius = 40.dp,
-                alpha = 0.34f,
-                offsetY = 12.dp
-            )
             .shellPanel(hazeState, accent, isDark, panelShape)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {

@@ -75,11 +75,6 @@ fun AcrylicSurface(
         modifier = modifier
             .then(
                 if (hazeState != null)
-                    Modifier.softShadow(cornerRadius = cornerRadius, blurRadius = 28.dp, alpha = 0.24f, offsetY = 10.dp)
-                else Modifier
-            )
-            .then(
-                if (hazeState != null)
                     // Blur on: Haze Acrylic. Off: the Add app dialog's flat solid surface.
                     Modifier.shellPanelFill(hazeState, accent, isDark, shape, solidBody)
                 else {
