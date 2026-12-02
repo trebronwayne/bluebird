@@ -157,19 +157,20 @@ fun Modifier.shellPanelSize(): Modifier {
     //  • Very short landscape phones keep the slim tall column.
     val targetW: Float
     val targetH: Float
-    // "Larger Start and Search" scales the whole panel up (wider and taller), on every screen size.
-    val bigW = if (large) 1.22f else 1f
+    // The default size is the former "large" size; turning on "Larger Start and Search" adds ~12%
+    // on top of it, on every screen size.
+    val boost = if (large) 1.12f else 1f
     if (landscape && h < 500) {
-        targetW = minOf(w * (if (large) 0.62f else 0.50f), (if (large) 560f else 440f))
+        targetW = minOf(w * 0.62f * boost, 560f * boost, w * 0.96f)
         // a few dp of air above, so the panel's edge is visible
         targetH = minOf(h * 0.90f, 700f)
     } else {
-        val capW = if (large) 720f else 560f
-        val capH = if (large) 840f else 700f
-        // Width: 94% of a narrow window, easing down to about half of a wide one, then capped.
+        val capW = 720f * boost
+        val capH = 840f * boost
+        // Width: ~100% of a narrow window easing down to about half of a wide one, then capped.
         val t = ((w - 450f) / 390f).coerceIn(0f, 1f)
-        val frac = (0.94f - 0.44f * t) * (if (large) 1.1f else 1f)
-        targetW = minOf((w * frac).coerceAtLeast(minOf(420f * bigW, w * 0.96f)), capW, w * 0.96f)
+        val frac = (0.94f - 0.44f * t) * 1.1f * boost
+        targetW = minOf((w * frac).coerceAtLeast(minOf(512f * boost, w * 0.96f)), capW, w * 0.96f)
         // Height: comfortable fixed height; on a short window nearly all of it, but keep a gap on top.
         targetH = minOf(capH, maxOf(h - 84f, h * 0.86f))
     }
@@ -223,12 +224,12 @@ fun menuSurfaceColor(isDark: Boolean): Color = when {
 /** Real, moderate Haze blur for a menu (16 dp radius, light dialog-coloured tint). */
 @Composable
 fun Modifier.menuHaze(isDark: Boolean, shape: Shape): Modifier =
-    softHaze(isDark, shape, blur = 4.dp, tintAlpha = if (isDark) 0.80f else 0.84f, underlay = 0.50f)
+    softHaze(isDark, shape, blur = 2.dp, tintAlpha = if (isDark) 0.90f else 0.92f, underlay = 0.78f)
 
 /** Cards (Settings, Widgets): the same dialog colour with only a very small real blur behind it. */
 @Composable
 fun Modifier.cardHaze(isDark: Boolean, shape: Shape): Modifier =
-    softHaze(isDark, shape, blur = 2.5.dp, tintAlpha = if (isDark) 0.91f else 0.92f, underlay = 0.68f)
+    softHaze(isDark, shape, blur = 1.5.dp, tintAlpha = if (isDark) 0.93f else 0.94f, underlay = 0.80f)
 
 /**
  * No-op when blur is off or no HazeState is published. A faint underlay keeps the surface readable

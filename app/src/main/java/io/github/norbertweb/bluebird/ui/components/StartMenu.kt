@@ -439,33 +439,53 @@ fun StartMenu(
                             }
                         }
                     } else {
-                        Windows11SectionHeader(
-                            title = stringResource(R.string.pinned),
-                            actionLabel = stringResource(R.string.all_apps_3),
-                            isDark = isDark,
-                            onAction = { activeTab = StartMenuTab.ALL_APPS }
-                        )
-                        Spacer(Modifier.height(8.dp))
+                        // Pinned always gets first claim on the height; Recommended takes what is left:
+                        // a list with as many rows as fit, a single strip of icons when it is tight,
+                        // or nothing when even that does not fit.
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                            val bodyH = maxHeight
+                            val pinnedMin = 150.dp          // header + one full row of pinned tiles
+                            val recoChrome = 50.dp          // its header + gaps
+                            val rowsFit = ((bodyH - pinnedMin - recoChrome) / 50.dp).toInt()
+                            val stripFits = bodyH - pinnedMin >= recoChrome + 74.dp
+                            val recoMode = when {
+                                rowsFit >= 2 -> 1           // list
+                                stripFits -> 2              // icon strip
+                                else -> 0                   // hidden
+                            }
+                            Column(Modifier.fillMaxSize()) {
+                                Windows11SectionHeader(
+                                    title = stringResource(R.string.pinned),
+                                    actionLabel = stringResource(R.string.all_apps_3),
+                                    isDark = isDark,
+                                    onAction = { activeTab = StartMenuTab.ALL_APPS }
+                                )
+                                Spacer(Modifier.height(8.dp))
 
-                        Box(Modifier.weight(1f)) {
-                            Windows11PinnedContent(
-                                uiState = uiState,
-                                viewModel = viewModel,
-                                context = context,
-                                isDark = isDark,
-                                textSecondary = textSecondary
-                            )
+                                Box(Modifier.weight(1f)) {
+                                    Windows11PinnedContent(
+                                        uiState = uiState,
+                                        viewModel = viewModel,
+                                        context = context,
+                                        isDark = isDark,
+                                        textSecondary = textSecondary
+                                    )
+                                }
+
+                                if (recoMode != 0) {
+                                    Spacer(Modifier.height(12.dp))
+                                    Windows11RecommendedRow(
+                                        uiState = uiState,
+                                        viewModel = viewModel,
+                                        context = context,
+                                        isDark = isDark,
+                                        textSecondary = textSecondary,
+                                        maxRows = if (recoMode == 1) rowsFit.coerceAtMost(6) else 1,
+                                        strip = recoMode == 2
+                                    )
+                                }
+                            }
                         }
-
-                        if (!compactHeight) Spacer(Modifier.height(12.dp))
-
-                        if (!compactHeight) Windows11RecommendedRow(
-                            uiState = uiState,
-                            viewModel = viewModel,
-                            context = context,
-                            isDark = isDark,
-                            textSecondary = textSecondary
-                        )
                     }
                 }
             }
@@ -675,7 +695,11 @@ private fun Windows11RecommendedRow(
     context: Context,
     isDark: Boolean,
     textSecondary: Color,
-    forcedColumns: Int? = null
+    forcedColumns: Int? = null,
+    /** How many rows of the list fit (the caller measured the free height). */
+    maxRows: Int = 3,
+    /** Tight space: one row of icon tiles (4–6 depending on width) instead of the list. */
+    strip: Boolean = false
 ) {
     var showAll by rememberSaveable { mutableStateOf(false) }
     var historyVersion by remember { mutableStateOf(0) }
@@ -711,18 +735,22 @@ private fun Windows11RecommendedRow(
     }
 
     val textPrimary = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-    val visible = if (showAll) resolved else resolved.take(6)
+    val baseCap = if (showAll) 12 else 6
 
     // Columns follow the real width (about one per 230 dp, 1..3) instead of a fixed pair of
     // stretched halves, so wide panels don't leave huge empty boundaries around each item.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val columns = forcedColumns ?: (maxWidth.value / 230f).toInt().coerceIn(1, 3)
+    val stripCount = (maxWidth.value / 76f).toInt().coerceIn(2, 6)
+    val visible = if (strip) resolved.take(stripCount)
+        else resolved.take(minOf(baseCap, columns * maxRows.coerceAtLeast(1)))
+    val canToggle = !strip && resolved.size > 6 && columns * maxRows >= 6
     Column {
         Windows11SectionHeader(
             title = stringResource(R.string.recommended),
-            actionLabel = if (resolved.size > 6) (if (showAll) stringResource(R.string.less) else stringResource(R.string.more_2)) else "",
+            actionLabel = if (canToggle) (if (showAll) stringResource(R.string.less) else stringResource(R.string.more_2)) else "",
             isDark = isDark,
-            onAction = { if (resolved.size > 6) showAll = !showAll }
+            onAction = { if (canToggle) showAll = !showAll }
         )
         Spacer(Modifier.height(6.dp))
 
@@ -735,6 +763,17 @@ private fun Windows11RecommendedRow(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp, horizontal = 4.dp),
                 textAlign = TextAlign.Center
             )
+        } else if (strip) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                visible.forEach { item ->
+                    Windows11RecommendedTile(
+                        item = item, isDark = isDark, onClick = item.open,
+                        onRemove = { RecentAppsStore.remove(context, item.key); historyVersion++ },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                repeat(stripCount - visible.size) { Spacer(Modifier.weight(1f)) }
+            }
         } else {
             visible.chunked(columns).forEach { rowItems ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -755,6 +794,42 @@ private fun Windows11RecommendedRow(
             }
         }
     }
+    }
+}
+
+/** Icon + name tile for the one-row Recommended strip shown when height is tight. */
+@Composable
+private fun Windows11RecommendedTile(
+    item: RecentDisplay,
+    isDark: Boolean,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val textPrimary = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
+    var menu by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(DS.tileCorner))
+                .pointerInput(Unit) { detectTapGestures(onTap = { onClick() }, onLongPress = { menu = true }) }
+                .padding(horizontal = 2.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (item.iconRes != null) {
+                PngIcon(res = item.iconRes, contentDescription = item.title, modifier = Modifier.size(30.dp))
+            } else {
+                AsyncImage(model = item.iconDrawable, contentDescription = item.title,
+                    modifier = Modifier.size(30.dp), contentScale = ContentScale.Fit)
+            }
+            Text(item.title, color = textPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        BluebirdDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            BluebirdMenuItem(text = { Text(stringResource(R.string.open)) }, onClick = { menu = false; onClick() })
+            BluebirdMenuItem(text = { Text(stringResource(R.string.clear)) }, onClick = { menu = false; onRemove() })
+        }
     }
 }
 
