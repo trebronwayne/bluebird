@@ -4675,6 +4675,7 @@ private fun W11PlaybackBar(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val full = maxWidth >= 760.dp
             val mid = maxWidth >= 520.dp
+            val inlineVolume = maxWidth >= 1000.dp
             val artSize = when { compactH -> 40.dp; full -> 56.dp; else -> 48.dp }
             val seekBy: (Long) -> Unit = { delta ->
                 val np = (state.positionMs + delta).coerceIn(0L, state.durationMs.coerceAtLeast(0L))
@@ -4731,7 +4732,7 @@ private fun W11PlaybackBar(
                     if (full && nowPlaying && track.isVideo)
                         W11IconBtn(FI.Subtitles, pal.text, enabled = onPickSubtitle != null) { pickSubtitleFor(track, onPickSubtitle, state) }
                     if (full) {
-                        W11VolumeButton(state, pal, inlineSlider = maxWidth >= 1000.dp)
+                        W11VolumeButton(state, pal, inlineSlider = inlineVolume)
                         W11IconBtn(expandIcon, pal.text) { onExpand() }
                     }
                     W11MoreButton(
