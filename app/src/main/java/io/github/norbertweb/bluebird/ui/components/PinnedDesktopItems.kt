@@ -169,7 +169,7 @@ fun PinnedDesktopTile(
     }
 
     if (showProps) {
-        LaunchedEffect(file) {
+        androidx.compose.runtime.LaunchedEffect(file) {
             viewModel.openWindow(
                 io.github.norbertweb.bluebird.LauncherScreen.PROPERTIES,
                 mapOf("path" to file.absolutePath)
