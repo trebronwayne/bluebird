@@ -101,6 +101,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -469,11 +477,6 @@ data class MediaTrack(
     val artworkUri    : Uri?       = null,
     // Mutable counters — not part of equals/hashCode intentionally
     var playCount     : Int        = 0,
-    var isFavorite    : Boolean    = false,
-    // Edited metadata (null = use retrieved)
-    var editTitle     : String?    = null,
-    var editArtist    : String?    = null,
-    var editAlbum     : String?    = null,
     // N-04: real SRT subtitle wiring
     var subtitleUri   : Uri?       = null,
     // When the file was last modified (seconds), used to list the newest first
@@ -481,6 +484,14 @@ data class MediaTrack(
     // Audio that is not an mp3: listed on the Others tab instead of Music
     val isOtherAudio  : Boolean    = false
 ) {
+    // Compose-observable: toggling a favorite, saving tags or saving a resume point
+    // refreshes every list that shows this track immediately.
+    var isFavorite by mutableStateOf(false)
+    var editTitle  by mutableStateOf<String?>(null)   // Edited metadata (null = use retrieved)
+    var editArtist by mutableStateOf<String?>(null)
+    var editAlbum  by mutableStateOf<String?>(null)
+    var resumeMs   by mutableStateOf(0L)              // video resume point
+
     val displayTitle  get() = editTitle  ?: title
     val displayArtist get() = editArtist ?: artist
     val displayAlbum  get() = editAlbum  ?: album
@@ -576,6 +587,7 @@ private fun loadTrackMeta(ctx: Context, track: MediaTrack) {
     track.editTitle  = p.getString("${key}_etitle",  "")?.takeIf { it.isNotEmpty() }
     track.editArtist = p.getString("${key}_eartist", "")?.takeIf { it.isNotEmpty() }
     track.editAlbum  = p.getString("${key}_ealbum",  "")?.takeIf { it.isNotEmpty() }
+    track.resumeMs   = p.getLong("resume_${track.metaKey}", 0L)
 }
 
 private fun pushRecent(ctx: Context, key: String) {
@@ -731,6 +743,13 @@ private class PlayerState {
     var showEqualizer  by mutableStateOf(false)
     var eqEnabled      by mutableStateOf(true)
     var eqGains        by mutableStateOf(IntArray(5))
+    // Library browsing: Songs / Albums / Artists, sorting, detail pages
+    var musicGroup     by mutableStateOf(W11Group.SONGS)
+    var openAlbum      by mutableStateOf<String?>(null)
+    var openArtist     by mutableStateOf<String?>(null)
+    var sortMode       by mutableStateOf(W11Sort.DATE_ADDED)
+    // Bumped on every touch of the video controls so the auto-hide timer restarts
+    var controlsPing   by mutableStateOf(0)
 
     // Recents
     var recentPaths by mutableStateOf(listOf<String>())
@@ -779,16 +798,22 @@ private class PlayerState {
     // Every one of these replaces hand-rolled index math from the old
     // version with the controller's own (correct, tested) queue handling.
 
-    fun playQueue(tracks: List<MediaTrack>, startIndex: Int) {
+    fun playQueue(tracks: List<MediaTrack>, startIndex: Int, startPositionMs: Long = 0L) {
         val ctrl = controller ?: return
         if (tracks.isEmpty()) return
-        ctrl.setMediaItems(tracks.map { it.toMediaItem() }, startIndex.coerceIn(0, tracks.size - 1), 0L)
+        ctrl.setMediaItems(tracks.map { it.toMediaItem() }, startIndex.coerceIn(0, tracks.size - 1), startPositionMs.coerceAtLeast(0L))
         ctrl.prepare()
         ctrl.play()
     }
 
     fun playTrackAt(index: Int) {
-        controller?.let { if (index in playlist.indices) { it.seekTo(index, 0L); it.play() } }
+        controller?.let {
+            if (index in playlist.indices) {
+                val t = playlist[index]
+                val pos = if (t.isVideo && index != it.currentMediaItemIndex) t.resumeMs else 0L
+                it.seekTo(index, pos); it.play()
+            }
+        }
     }
 
     fun togglePlayPause() {
@@ -1041,6 +1066,7 @@ fun MediaPlayerScreen(
             // the whole point of it being a MediaSessionService. Closing the
             // window should end playback outright, not just stop watching it.
             state.controller?.let { ctrl ->
+                state.currentTrack?.takeIf { it.isVideo }?.let { persistResume(ctx, it, ctrl.currentPosition) }
                 runCatching { ctrl.stop() }
                 runCatching { ctrl.release() }
             }
@@ -1054,7 +1080,16 @@ fun MediaPlayerScreen(
         val ctrl = state.controller
         if (ctrl == null) return@DisposableEffect onDispose {}
         val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { state.isPlaying = isPlaying }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                state.isPlaying = isPlaying
+                if (!isPlaying) state.currentTrack?.takeIf { it.isVideo }?.let { persistResume(ctx, it, ctrl.currentPosition) }
+            }
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (oldPosition.mediaItemIndex != newPosition.mediaItemIndex) {
+                    state.playlist.getOrNull(oldPosition.mediaItemIndex)?.takeIf { it.isVideo }
+                        ?.let { persistResume(ctx, it, oldPosition.positionMs) }
+                }
+            }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 state.isBuffering = playbackState == Player.STATE_BUFFERING
                 if (playbackState == Player.STATE_READY) {
@@ -1163,12 +1198,18 @@ fun MediaPlayerScreen(
         val ctrl = state.controller ?: return@LaunchedEffect
         if (windowRuntime.isMinimized) return@LaunchedEffect
         var lastPublished = -1L
+        var lastResumeSave = -20_000L
         while (isActive) {
             if (state.isPlaying) {
                 val position = ctrl.currentPosition.coerceAtLeast(0)
                 if (lastPublished < 0L || kotlin.math.abs(position - lastPublished) >= 450L) {
                     state.positionMs = position
                     lastPublished = position
+                }
+                // Resume point for videos: one tiny prefs write every ~10s (not per tick — B-02).
+                if (kotlin.math.abs(position - lastResumeSave) >= 10_000L) {
+                    lastResumeSave = position
+                    state.currentTrack?.takeIf { it.isVideo }?.let { persistResume(ctx, it, position) }
                 }
             }
             delay(500)
@@ -1185,7 +1226,7 @@ fun MediaPlayerScreen(
     LaunchedEffect(state.repeatMode) { state.controller?.repeatMode = state.repeatMode.toPlayerRepeat() }
 
     // Auto-hide controls in fullscreen
-    LaunchedEffect(state.showControls, state.isFullscreen) {
+    LaunchedEffect(state.showControls, state.isFullscreen, state.controlsPing) {
         if (state.isFullscreen && state.showControls) {
             delay(4000)
             if (isActive) state.showControls = false
@@ -3591,8 +3632,9 @@ private fun w11VolIcon(state: PlayerState): ImageVector = when {
 
 /** Start playback; videos jump straight to the Now Playing page, like Windows. */
 private fun PlayerState.startPlayback(tracks: List<MediaTrack>, index: Int) {
-    playQueue(tracks, index)
-    if (tracks.getOrNull(index)?.isVideo == true) nowPlayingOpen = true
+    val t = tracks.getOrNull(index)
+    playQueue(tracks, index, if (t != null && t.isVideo) t.resumeMs else 0L)
+    if (t?.isVideo == true) nowPlayingOpen = true
 }
 
 private fun PlayerState.afterPlay(t: MediaTrack) { if (t.isVideo) nowPlayingOpen = true }
@@ -3634,7 +3676,7 @@ private fun Modifier.w11Tap(
 private fun W11IconBtn(
     icon: ImageVector, tint: Color,
     size: Dp = 40.dp, iconSize: Dp = 18.dp,
-    enabled: Boolean = true, rotation: Float = 0f,
+    enabled: Boolean = true, rotation: Float = 0f, desc: String? = null,
     onClick: () -> Unit
 ) {
     Box(
@@ -3642,7 +3684,7 @@ private fun W11IconBtn(
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            icon, null, tint = if (enabled) tint else tint.copy(alpha = 0.36f),
+            icon, desc, tint = if (enabled) tint else tint.copy(alpha = 0.36f),
             modifier = Modifier.size(iconSize).graphicsLayer { rotationZ = rotation }
         )
     }
@@ -3730,7 +3772,7 @@ private fun W11PlayButton(state: PlayerState, pal: W11Pal, size: Dp) {
         contentAlignment = Alignment.Center
     ) {
         if (state.isBuffering) CircularProgressIndicator(color = pal.text, strokeWidth = 2.dp, modifier = Modifier.size(size * 0.4f))
-        else Icon(if (state.isPlaying) FI.Pause else FI.Play, null, tint = pal.text, modifier = Modifier.size(size * 0.42f))
+        else Icon(if (state.isPlaying) FI.Pause else FI.Play, ui(if (state.isPlaying) "Pause" else "Play"), tint = pal.text, modifier = Modifier.size(size * 0.42f))
     }
 }
 
@@ -3810,8 +3852,22 @@ private fun W11Root(
     val track = state.currentTrack
     // Clearing the queue must never leave us stuck on an empty Now Playing page.
     LaunchedEffect(track == null) { if (track == null) state.nowPlayingOpen = false }
+    W11BackHandler(state)
+    val focusRequester = remember { FocusRequester() }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(pal.page)) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(pal.page)
+            .focusRequester(focusRequester)
+            .onKeyEvent { ev -> w11HandleKey(state, ev) }
+            .focusable()
+            // Keyboard shortcuts only listen after the user interacts with this window.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    runCatching { focusRequester.requestFocus() }
+                }
+            }
+    ) {
         val size = when {
             maxWidth < 600.dp -> W11Size.COMPACT
             maxWidth < 900.dp -> W11Size.MEDIUM
@@ -3924,7 +3980,7 @@ private fun W11NavPane(
     onMenu: () -> Unit, onNavigated: () -> Unit, modifier: Modifier = Modifier
 ) {
     Column(modifier.background(pal.nav).padding(horizontal = 4.dp, vertical = 4.dp)) {
-        W11IconBtn(FI.Menu, pal.text, size = 44.dp) { onMenu() }
+        W11IconBtn(FI.Menu, pal.text, size = 44.dp, desc = ui("Menu")) { onMenu() }
         if (expanded) {
             W11SearchBox(state, pal, Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp))
         } else {
@@ -3940,7 +3996,8 @@ private fun W11NavPane(
                 val sel = d.owns(state.activeTab)
                 W11NavItem(if (sel) d.filled else d.regular, ui(d.label), sel, expanded, pal) {
                     state.activeTab = d.tab
-                    if (d.tab != MediaTab.PLAYLISTS) state.openPlaylistId = null
+                    state.openPlaylistId = null
+                    if (d == W11Dest.MUSIC) { state.openAlbum = null; state.openArtist = null }
                     onNavigated()
                 }
             }
@@ -3967,7 +4024,7 @@ private fun W11NavItem(icon: ImageVector, label: String, selected: Boolean, expa
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = if (expanded) Arrangement.spacedBy(14.dp) else Arrangement.Center
         ) {
-            Icon(icon, null, tint = if (selected) pal.text else pal.textSec, modifier = Modifier.size(20.dp))
+            Icon(icon, if (expanded) null else label, tint = if (selected) pal.text else pal.textSec, modifier = Modifier.size(20.dp))
             if (expanded) Text(label, color = pal.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -4019,12 +4076,17 @@ private fun W11Page(
         val hPad = if (w < 520.dp) 16.dp else 24.dp
         val cols = when { w < 520.dp -> 1; w < 780.dp -> 2; else -> 3 }
         Column(Modifier.fillMaxSize()) {
-            W11PageHeader(state, pal, wide = w >= 700.dp, hPad = hPad, showMenuButton = showMenuButton, onMenu = onMenu)
+            W11PageHeader(state, pal, wide = w >= 840.dp, hPad = hPad, showMenuButton = showMenuButton, onMenu = onMenu)
             val body = Modifier.weight(1f).fillMaxWidth()
             when (state.activeTab) {
                 MediaTab.RECENTS -> W11Home(state, pal, ctx, cols, hPad, body)
                 MediaTab.VIDEOS -> W11VideoLibrary(state, pal, ctx, cols, hPad, body)
                 MediaTab.PLAYLISTS -> W11Playlists(state, pal, ctx, cols, hPad, onPickSubtitle, body)
+                MediaTab.MUSIC -> when (state.musicGroup) {
+                    W11Group.SONGS -> W11TrackList(state, pal, ctx, cols, hPad, onPickSubtitle, body)
+                    W11Group.ALBUMS -> W11GroupBrowser(state, pal, ctx, cols, hPad, onPickSubtitle, body, artists = false)
+                    W11Group.ARTISTS -> W11GroupBrowser(state, pal, ctx, cols, hPad, onPickSubtitle, body, artists = true)
+                }
                 else -> W11TrackList(state, pal, ctx, cols, hPad, onPickSubtitle, body)
             }
         }
@@ -4035,27 +4097,54 @@ private fun W11Page(
 private fun W11PageHeader(state: PlayerState, pal: W11Pal, wide: Boolean, hPad: Dp, showMenuButton: Boolean, onMenu: () -> Unit) {
     val tab = state.activeTab
     val compactH = LocalCompactH.current
-    val inPlaylist = tab == MediaTab.PLAYLISTS && state.openPlaylist != null
-    val title = when (tab) {
+    val isMusic = tab == MediaTab.MUSIC || tab == MediaTab.OTHERS || tab == MediaTab.FOLDERS || tab == MediaTab.FAVORITES
+    // Detail pages: an open playlist / album / artist replaces the title and shows a back arrow.
+    val detail: String? = when {
+        tab == MediaTab.PLAYLISTS -> state.openPlaylist?.name
+        tab == MediaTab.MUSIC && state.musicGroup == W11Group.ALBUMS -> state.openAlbum
+        tab == MediaTab.MUSIC && state.musicGroup == W11Group.ARTISTS -> state.openArtist
+        else -> null
+    }
+    val title = detail ?: when (tab) {
         MediaTab.RECENTS -> ui("Home")
         MediaTab.VIDEOS -> ui("Video library")
         MediaTab.PLAYLIST -> ui("Play queue")
-        MediaTab.PLAYLISTS -> state.openPlaylist?.name ?: ui("Playlists")
+        MediaTab.PLAYLISTS -> ui("Playlists")
         else -> ui("Music library")
     }
-    val isMusic = tab == MediaTab.MUSIC || tab == MediaTab.OTHERS || tab == MediaTab.FOLDERS || tab == MediaTab.FAVORITES
-    val pivots = if (isMusic) listOf(
-        MediaTab.MUSIC to ui("Songs"),
-        MediaTab.OTHERS to stringResource(R.string.media_tab_others),
-        MediaTab.FOLDERS to stringResource(R.string.folders),
-        MediaTab.FAVORITES to stringResource(R.string.faves)
+    val labels = if (isMusic && detail == null) listOf(
+        ui("Songs"), ui("Albums"), ui("Artists"),
+        stringResource(R.string.media_tab_others), stringResource(R.string.folders), stringResource(R.string.faves)
     ) else emptyList()
-    val inlinePivot = wide && pivots.isNotEmpty()
+    val selectedIdx = when (tab) {
+        MediaTab.MUSIC -> state.musicGroup.ordinal
+        MediaTab.OTHERS -> 3
+        MediaTab.FOLDERS -> 4
+        else -> 5
+    }
+    val onPivot: (Int) -> Unit = { i ->
+        when (i) {
+            0, 1, 2 -> {
+                state.activeTab = MediaTab.MUSIC
+                state.musicGroup = W11Group.entries[i]
+                state.openAlbum = null; state.openArtist = null
+            }
+            3 -> state.activeTab = MediaTab.OTHERS
+            4 -> state.activeTab = MediaTab.FOLDERS
+            else -> state.activeTab = MediaTab.FAVORITES
+        }
+    }
+    val onBack: () -> Unit = {
+        if (tab == MediaTab.PLAYLISTS) state.openPlaylistId = null
+        else if (state.musicGroup == W11Group.ALBUMS) state.openAlbum = null
+        else state.openArtist = null
+    }
+    val inlinePivot = wide && labels.isNotEmpty()
 
     Column(Modifier.fillMaxWidth().padding(start = hPad, end = hPad, top = if (compactH) 6.dp else 18.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (showMenuButton) { W11IconBtn(FI.Menu, pal.text) { onMenu() }; Spacer(Modifier.width(4.dp)) }
-            if (inPlaylist) { W11IconBtn(FI.Back, pal.text) { state.openPlaylistId = null }; Spacer(Modifier.width(4.dp)) }
+            if (showMenuButton) { W11IconBtn(FI.Menu, pal.text, desc = ui("Menu")) { onMenu() }; Spacer(Modifier.width(4.dp)) }
+            if (detail != null) { W11IconBtn(FI.Back, pal.text, desc = ui("Back")) { onBack() }; Spacer(Modifier.width(4.dp)) }
             Text(
                 title, color = pal.text,
                 fontSize = if (compactH) 22.sp else if (wide) 28.sp else 24.sp,
@@ -4064,22 +4153,22 @@ private fun W11PageHeader(state: PlayerState, pal: W11Pal, wide: Boolean, hPad: 
             )
             if (inlinePivot) {
                 Spacer(Modifier.width(28.dp))
-                W11Pivot(pivots, tab, pal, Modifier.weight(1f, fill = false)) { state.activeTab = it }
+                W11Pivot(labels, selectedIdx, pal, Modifier.weight(1f, fill = false), onPivot)
                 Spacer(Modifier.weight(1f))
             }
-            if (showMenuButton) W11IconBtn(FI.Search, pal.textSec) { onMenu() }
+            if (showMenuButton) W11IconBtn(FI.Search, pal.textSec, desc = ui("Search")) { onMenu() }
         }
-        if (!inlinePivot && pivots.isNotEmpty()) W11Pivot(pivots, tab, pal, Modifier.padding(top = 2.dp)) { state.activeTab = it }
+        if (!inlinePivot && labels.isNotEmpty()) W11Pivot(labels, selectedIdx, pal, Modifier.padding(top = 2.dp), onPivot)
     }
 }
 
 @Composable
-private fun W11Pivot(items: List<Pair<MediaTab, String>>, selected: MediaTab, pal: W11Pal, modifier: Modifier = Modifier, onSelect: (MediaTab) -> Unit) {
+private fun W11Pivot(labels: List<String>, selected: Int, pal: W11Pal, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        items.forEach { (tab, label) ->
-            val sel = tab == selected
+        labels.forEachIndexed { i, label ->
+            val sel = i == selected
             Column(
-                Modifier.clip(RoundedCornerShape(4.dp)).clickable { onSelect(tab) }.padding(vertical = 6.dp),
+                Modifier.clip(RoundedCornerShape(4.dp)).clickable { onSelect(i) }.padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(label, color = if (sel) pal.text else pal.textSec, fontSize = 16.sp, maxLines = 1)
@@ -4091,7 +4180,7 @@ private fun W11Pivot(items: List<Pair<MediaTab, String>>, selected: MediaTab, pa
 }
 
 @Composable
-private fun W11ActionRow(state: PlayerState, pal: W11Pal, tracks: List<MediaTrack>, cols: Int, hPad: Dp) {
+private fun W11ActionRow(state: PlayerState, pal: W11Pal, tracks: List<MediaTrack>, cols: Int, hPad: Dp, showSort: Boolean = true) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = hPad, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -4105,7 +4194,8 @@ private fun W11ActionRow(state: PlayerState, pal: W11Pal, tracks: List<MediaTrac
             tracks.forEach { state.addToPlaylist(it) }
         }
         Spacer(Modifier.weight(1f))
-        Text(pluralText(R.plurals.plural_items, tracks.size), color = pal.textTer, fontSize = 12.sp, maxLines = 1)
+        if (cols > 1) Text(pluralText(R.plurals.plural_items, tracks.size), color = pal.textTer, fontSize = 12.sp, maxLines = 1)
+        if (showSort) W11SortButton(state, pal, compact = cols == 1)
     }
 }
 
@@ -4121,6 +4211,10 @@ private fun W11Home(state: PlayerState, pal: W11Pal, ctx: Context, cols: Int, hP
         ) { W11Button(ui("Open Music library"), FI.MusicNote, pal, accent = true) { state.activeTab = MediaTab.MUSIC } }
         return
     }
+    // Unfinished videos, newest first (from the recents list)
+    val cont = recents.filter {
+        it.isVideo && it.resumeMs >= 5_000L && (it.durationMs <= 0L || it.resumeMs < it.durationMs - 10_000L)
+    }.take(10)
     LazyVerticalGrid(
         columns = GridCells.Adaptive(if (cols == 1) 128.dp else 156.dp),
         modifier = modifier,
@@ -4128,7 +4222,23 @@ private fun W11Home(state: PlayerState, pal: W11Pal, ctx: Context, cols: Int, hP
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        if (cont.isNotEmpty()) {
+            item(key = "cw_header", span = { GridItemSpan(maxLineSpan) }) {
+                Text(ui("Continue watching"), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp))
+            }
+            item(key = "cw_row", span = { GridItemSpan(maxLineSpan) }) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    itemsIndexed(cont, key = { _, t -> "cw_" + t.metaKey }) { i, t ->
+                        W11MediaCard(
+                            t, state.currentTrack?.metaKey == t.metaKey, state.isPlaying, ctx, pal, 16f / 9f,
+                            progress = t.resumeFraction(),
+                            modifier = Modifier.width(if (cols == 1) 200.dp else 240.dp)
+                        ) { state.startPlayback(cont, i) }
+                    }
+                }
+            }
+        }
+        item(key = "recent_header", span = { GridItemSpan(maxLineSpan) }) {
             Text(ui("Recent media"), color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp))
         }
         itemsIndexed(recents, key = { _, t -> "home_" + t.metaKey }) { i, t ->
@@ -4140,7 +4250,7 @@ private fun W11Home(state: PlayerState, pal: W11Pal, ctx: Context, cols: Int, hP
 @Composable
 private fun W11MediaCard(
     track: MediaTrack, active: Boolean, playing: Boolean, ctx: Context, pal: W11Pal,
-    aspect: Float, modifier: Modifier = Modifier, onClick: () -> Unit
+    aspect: Float, progress: Float = 0f, modifier: Modifier = Modifier, onClick: () -> Unit
 ) {
     Column(
         modifier.clip(RoundedCornerShape(6.dp))
@@ -4161,6 +4271,11 @@ private fun W11MediaCard(
                         .background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 5.dp, vertical = 1.dp)
                 ) { Text(formatDuration(track.durationMs), color = Color.White, fontSize = 11.sp) }
             }
+            if (progress > 0f) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = 0.55f))) {
+                    Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(FTV.Accent))
+                }
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(track.displayTitle, color = if (active) FTV.Accent else pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -4172,7 +4287,7 @@ private fun W11MediaCard(
 
 @Composable
 private fun W11VideoLibrary(state: PlayerState, pal: W11Pal, ctx: Context, cols: Int, hPad: Dp, modifier: Modifier) {
-    val videos = state.filteredTracks
+    val videos = state.applySort(state.filteredTracks)
     Column(modifier) {
         W11ActionRow(state, pal, videos, cols, hPad)
         if (videos.isEmpty()) {
@@ -4186,7 +4301,7 @@ private fun W11VideoLibrary(state: PlayerState, pal: W11Pal, ctx: Context, cols:
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 itemsIndexed(videos, key = { _, t -> "vid_" + t.metaKey }) { i, t ->
-                    W11MediaCard(t, state.currentTrack?.metaKey == t.metaKey, state.isPlaying, ctx, pal, 16f / 9f) { state.startPlayback(videos, i) }
+                    W11MediaCard(t, state.currentTrack?.metaKey == t.metaKey, state.isPlaying, ctx, pal, 16f / 9f, progress = t.resumeFraction()) { state.startPlayback(videos, i) }
                 }
             }
         }
@@ -4198,10 +4313,11 @@ private fun W11VideoLibrary(state: PlayerState, pal: W11Pal, ctx: Context, cols:
 @Composable
 private fun W11TrackList(
     state: PlayerState, pal: W11Pal, ctx: Context, cols: Int, hPad: Dp,
-    onPickSubtitle: ((onPicked: (Uri) -> Unit) -> Unit)?, modifier: Modifier
+    onPickSubtitle: ((onPicked: (Uri) -> Unit) -> Unit)?, modifier: Modifier,
+    overrideTracks: List<MediaTrack>? = null
 ) {
     val tab = state.activeTab
-    val tracks = state.filteredTracks
+    val tracks = overrideTracks ?: state.applySort(state.filteredTracks)
     val query = state.searchQuery
     val empty = when (tab) {
         MediaTab.PLAYLIST -> state.playlist.isEmpty()
@@ -4225,7 +4341,7 @@ private fun W11TrackList(
                 Text(pluralText(R.plurals.plural_tracks, state.playlist.size), color = pal.textTer, fontSize = 12.sp, maxLines = 1)
             }
         } else {
-            W11ActionRow(state, pal, tracks, cols, hPad)
+            W11ActionRow(state, pal, tracks, cols, hPad, showSort = overrideTracks == null)
         }
 
         if (empty) {
@@ -4261,7 +4377,7 @@ private fun W11TrackList(
                         )
                     }
                     MediaTab.FOLDERS -> state.folderGroups.forEach { (path, group) ->
-                        val shown = if (query.isBlank()) group else group.filter { it.displayTitle.contains(query, true) }
+                        val shown = state.applySort(if (query.isBlank()) group else group.filter { it.displayTitle.contains(query, true) })
                         if (shown.isNotEmpty()) {
                             item(key = "folder_$path") {
                                 W11SectionHeader(File(path).name.ifBlank { path }, shown.size, pal) { state.startPlayback(shown, 0) }
@@ -4369,6 +4485,8 @@ private fun W11TrackMenu(
             add(Triple(FI.Play, "Play now", onPlay))
             add(Triple(FI.PlaylistAdd, "Add to queue", { state.addToPlaylist(track) }))
             add(Triple(FI.QueuePlayNext, "Play next", { state.playNext(track) }))
+            if (track.isVideo && track.resumeMs >= 5_000L)
+                add(Triple(FI.Replay10, "Play from beginning", { state.playQueue(listOf(track), 0, 0L); state.nowPlayingOpen = true }))
             if (onRemove != null) add(Triple(FI.Remove, removeLabel, onRemove))
             add(Triple(FI.LibraryAdd, "Add to playlist…", { state.showAddToPlaylist = track }))
             add(Triple(
@@ -4487,19 +4605,54 @@ private fun W11NowPlaying(
 ) {
     val track = state.currentTrack ?: return
     val compactH = LocalCompactH.current
+
+    if (track.isVideo) {
+        // Video: fills the window; top row + playback bar overlay it and fade out after 4s of
+        // inactivity while playing (tap the picture to bring them back). Always shown when paused.
+        val dark = W11Dark
+        LaunchedEffect(track.metaKey) { state.showControls = true }
+        LaunchedEffect(state.isPlaying, state.showControls, state.controlsPing) {
+            if (!state.isPlaying) state.showControls = true
+            else if (state.showControls) { delay(4000); state.showControls = false }
+        }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            VideoPlayerArea(state, track, dark.text, dark.textTer, ctx)
+            AnimatedVisibility(
+                visible = state.showControls,
+                modifier = Modifier.align(Alignment.TopCenter),
+                enter = fadeIn(tween(150)), exit = fadeOut(tween(250))
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().w11Ping(state)
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent)))
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    W11IconBtn(FI.Back, Color.White, desc = ui("Back")) { state.nowPlayingOpen = false }
+                    Text(track.displayTitle, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp).weight(1f))
+                }
+            }
+            AnimatedVisibility(
+                visible = state.showControls,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = fadeIn(tween(150)), exit = fadeOut(tween(250))
+            ) {
+                W11PlaybackBar(state, dark, ctx, onPickSubtitle, nowPlaying = true, overlay = true, modifier = Modifier.w11Ping(state))
+            }
+        }
+        return
+    }
+
     Column(Modifier.fillMaxSize().background(pal.page)) {
         Row(
             Modifier.fillMaxWidth().height(if (compactH) 40.dp else 48.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            W11IconBtn(FI.Back, pal.text) { state.nowPlayingOpen = false }
+            W11IconBtn(FI.Back, pal.text, desc = ui("Back")) { state.nowPlayingOpen = false }
             Icon(FI.PlayCircle, null, tint = FTV.Accent, modifier = Modifier.padding(start = 4.dp).size(16.dp))
             Text(stringResource(R.string.films_tv), color = pal.text, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (track.isVideo) VideoPlayerArea(state, track, pal.text, pal.textTer, ctx)
-            else W11AudioStage(state, track, pal, ctx)
-        }
+        Box(Modifier.weight(1f).fillMaxWidth()) { W11AudioStage(state, track, pal, ctx) }
         W11PlaybackBar(state, pal, ctx, onPickSubtitle, nowPlaying = true)
     }
 }
@@ -4507,9 +4660,33 @@ private fun W11NowPlaying(
 @Composable
 private fun W11AudioStage(state: PlayerState, track: MediaTrack, pal: W11Pal, ctx: Context) {
     val accent = FTV.Accent
+    // Backdrop takes its colour from the album art (falls back to the theme accent).
+    var tint by remember(track.metaKey) { mutableStateOf(accent) }
+    val minimized = LocalWindowRuntime.current.isMinimized
+    LaunchedEffect(track.artworkUri, minimized) {
+        if (minimized) return@LaunchedEffect
+        val uri = track.artworkUri
+        if (uri == null) { tint = accent; return@LaunchedEffect }
+        try {
+            val request = ImageRequest.Builder(ctx).data(uri).allowHardware(false).build()
+            val result = ctx.imageLoader.execute(request)
+            if (result is SuccessResult) {
+                val bitmap = (result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                if (bitmap != null) {
+                    val rgb = withContext(Dispatchers.Default) {
+                        val palette = Palette.from(bitmap).generate()
+                        (palette.vibrantSwatch ?: palette.mutedSwatch ?: palette.dominantSwatch)?.rgb
+                    }
+                    if (rgb != null) { tint = Color(rgb); return@LaunchedEffect }
+                }
+            }
+        } catch (_: Exception) { /* keep the theme accent */ }
+        tint = accent
+    }
+    val tintAnim by animateColorAsState(tint, tween(600), label = "w11Tint")
     BoxWithConstraints(
         Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(accent.copy(alpha = if (pal.dark) 0.10f else 0.06f), Color.Transparent))
+            Brush.verticalGradient(listOf(tintAnim.copy(alpha = if (pal.dark) 0.34f else 0.18f), Color.Transparent))
         )
     ) {
         val wide = maxWidth >= 620.dp && maxHeight >= 260.dp
@@ -4618,7 +4795,7 @@ private fun W11FullscreenVideo(
                 }
                 W11PlaybackBar(
                     state, W11Dark, ctx, onPickSubtitle, nowPlaying = true, overlay = true,
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    modifier = Modifier.align(Alignment.BottomCenter).w11Ping(state)
                 )
             }
         }
@@ -4681,10 +4858,10 @@ private fun W11PlaybackBar(
                 val np = (state.positionMs + delta).coerceIn(0L, state.durationMs.coerceAtLeast(0L))
                 state.seekTo(np); state.positionMs = np
             }
-            val expandIcon = if ((nowPlaying && !track.isVideo) || overlay) FI.FullscreenExit else FI.Fullscreen
+            val expandIcon = if ((nowPlaying && !track.isVideo) || state.isFullscreen) FI.FullscreenExit else FI.Fullscreen
             val onExpand: () -> Unit = {
                 when {
-                    overlay -> state.isFullscreen = false
+                    state.isFullscreen -> state.isFullscreen = false
                     !nowPlaying -> state.nowPlayingOpen = true
                     track.isVideo -> state.isFullscreen = true
                     else -> state.nowPlayingOpen = false
@@ -4711,15 +4888,16 @@ private fun W11PlaybackBar(
 
                 // CENTER — transport
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (mid) W11IconBtn(FI.Shuffle, if (state.isShuffle) accent else pal.textSec) { state.isShuffle = !state.isShuffle }
-                    W11IconBtn(FI.SkipPrevious, pal.text) { state.skipPrev() }
+                    if (mid) W11IconBtn(FI.Shuffle, if (state.isShuffle) accent else pal.textSec, desc = ui("Shuffle")) { state.isShuffle = !state.isShuffle }
+                    W11IconBtn(FI.SkipPrevious, pal.text, desc = ui("Previous")) { state.skipPrev() }
                     if (mid && nowPlaying) W11SeekSkipBtn(false, 10, pal) { seekBy(-10_000L) }
                     W11PlayButton(state, pal, if (compactH) 40.dp else 44.dp)
                     if (mid && nowPlaying) W11SeekSkipBtn(true, 30, pal) { seekBy(30_000L) }
-                    W11IconBtn(FI.SkipNext, pal.text) { state.skipNext() }
+                    W11IconBtn(FI.SkipNext, pal.text, desc = ui("Next")) { state.skipNext() }
                     if (mid) W11IconBtn(
                         if (state.repeatMode == RepeatMode.REPEAT_ONE) FI.RepeatOne else FI.Repeat,
-                        if (state.repeatMode != RepeatMode.OFF) accent else pal.textSec
+                        if (state.repeatMode != RepeatMode.OFF) accent else pal.textSec,
+                        desc = ui("Repeat")
                     ) { state.repeatMode = RepeatMode.entries[(state.repeatMode.ordinal + 1) % RepeatMode.entries.size] }
                 }
 
@@ -4733,7 +4911,7 @@ private fun W11PlaybackBar(
                         W11IconBtn(FI.Subtitles, pal.text, enabled = onPickSubtitle != null) { pickSubtitleFor(track, onPickSubtitle, state) }
                     if (full) {
                         W11VolumeButton(state, pal, inlineSlider = inlineVolume)
-                        W11IconBtn(expandIcon, pal.text) { onExpand() }
+                        W11IconBtn(expandIcon, pal.text, desc = ui("Full screen")) { onExpand() }
                     }
                     W11MoreButton(
                         state, track, pal, ctx, onPickSubtitle,
@@ -4748,11 +4926,14 @@ private fun W11PlaybackBar(
 
 @Composable
 private fun W11VolumeButton(state: PlayerState, pal: W11Pal, inlineSlider: Boolean) {
-    var open by remember { mutableStateOf(false) }
+    var volOpen by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box {
-            W11IconBtn(w11VolIcon(state), pal.text) { if (inlineSlider) state.isMuted = !state.isMuted else open = true }
-            BluebirdDropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = fluentMenuModifier(pal.dark)) {
+            W11IconBtn(w11VolIcon(state), pal.text, desc = ui("Volume")) {
+                if (inlineSlider) { state.isMuted = !state.isMuted }
+                if (!inlineSlider) { volOpen = true }
+            }
+            BluebirdDropdownMenu(expanded = volOpen, onDismissRequest = { volOpen = false }, modifier = fluentMenuModifier(pal.dark)) {
                 W11VolumeRow(state, pal)
             }
         }
@@ -4787,11 +4968,11 @@ private fun W11MoreButton(
     showShuffleRepeat: Boolean, showVolume: Boolean,
     onExpand: (() -> Unit)?, expandIcon: ImageVector
 ) {
-    var open by remember { mutableStateOf(false) }
+    var moreOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Box {
-        W11IconBtn(FI.MoreVert, pal.text, rotation = 90f) { open = true }
-        BluebirdDropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = fluentMenuModifier(pal.dark)) {
+        W11IconBtn(FI.MoreVert, pal.text, rotation = 90f, desc = ui("More options")) { moreOpen = true }
+        BluebirdDropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }, modifier = fluentMenuModifier(pal.dark)) {
             if (showShuffleRepeat) {
                 W11MenuRow(FI.Shuffle, ui("Shuffle"), pal, checked = state.isShuffle) { state.isShuffle = !state.isShuffle }
                 W11MenuRow(
@@ -4802,23 +4983,23 @@ private fun W11MoreButton(
             }
             if (showVolume) W11VolumeRow(state, pal)
             if (onExpand != null) {
-                W11MenuRow(expandIcon, ui(if (expandIcon == FI.Fullscreen) "Full screen" else "Back"), pal) { open = false; onExpand() }
+                W11MenuRow(expandIcon, ui(if (expandIcon == FI.Fullscreen) "Full screen" else "Back"), pal) { moreOpen = false; onExpand() }
             }
             if (showShuffleRepeat || showVolume || onExpand != null) Divider(color = pal.stroke)
-            W11MenuRow(FI.Timer, ui("Playback speed & sleep timer"), pal) { open = false; state.showMoreControls = true }
-            W11MenuRow(FI.Tune, ui("Equalizer"), pal) { open = false; state.showEqualizer = true }
+            W11MenuRow(FI.Timer, ui("Playback speed & sleep timer"), pal) { moreOpen = false; state.showMoreControls = true }
+            W11MenuRow(FI.Tune, ui("Equalizer"), pal) { moreOpen = false; state.showEqualizer = true }
             if (track.isVideo && onPickSubtitle != null)
-                W11MenuRow(FI.Subtitles, ui("Load subtitles…"), pal) { open = false; pickSubtitleFor(track, onPickSubtitle, state) }
+                W11MenuRow(FI.Subtitles, ui("Load subtitles…"), pal) { moreOpen = false; pickSubtitleFor(track, onPickSubtitle, state) }
             Divider(color = pal.stroke)
             W11MenuRow(if (track.isFavorite) FI.Star else FI.StarBorder, ui(if (track.isFavorite) "Unfavorite" else "Favorite"), pal, checked = track.isFavorite) {
                 track.isFavorite = !track.isFavorite
                 scope.launch(Dispatchers.IO) { saveTrackMeta(ctx, track) }
-                open = false
+                moreOpen = false
             }
-            W11MenuRow(FI.Edit, ui("Edit info"), pal) { open = false; state.showTagEditor = track }
-            W11MenuRow(FI.Share, ui("Share"), pal) { open = false; shareTrack(ctx, track) }
+            W11MenuRow(FI.Edit, ui("Edit info"), pal) { moreOpen = false; state.showTagEditor = track }
+            W11MenuRow(FI.Share, ui("Share"), pal) { moreOpen = false; shareTrack(ctx, track) }
             Divider(color = pal.stroke)
-            W11MenuRow(FI.Settings, stringResource(R.string.media_settings), pal) { open = false; state.showSettings = true }
+            W11MenuRow(FI.Settings, stringResource(R.string.media_settings), pal) { moreOpen = false; state.showSettings = true }
         }
     }
 }
@@ -4968,5 +5149,231 @@ private fun W11VSlider(valueMb: Int, enabled: Boolean, pal: W11Pal, modifier: Mo
                 .size(16.dp).background(pal.thumbRing, CircleShape),
             contentAlignment = Alignment.Center
         ) { Box(Modifier.size(if (dragging) 14.dp else 12.dp).background(if (enabled) accent else pal.textTer, CircleShape)) }
+    }
+}
+
+// ═════════════════════════════════════════════════════════════════
+// Browse: Albums / Artists, sorting, resume, back button, shortcuts
+// ═════════════════════════════════════════════════════════════════
+
+private enum class W11Group { SONGS, ALBUMS, ARTISTS }
+
+private enum class W11Sort(val label: String) {
+    DATE_ADDED("Date added"), TITLE("A - Z"), ARTIST("Artist"), LENGTH("Length")
+}
+
+private fun PlayerState.applySort(list: List<MediaTrack>): List<MediaTrack> = when (sortMode) {
+    W11Sort.DATE_ADDED -> list.sortedWith(compareByDescending<MediaTrack> { it.dateModified }.thenBy { it.displayTitle.lowercase() })
+    W11Sort.TITLE -> list.sortedBy { it.displayTitle.lowercase() }
+    W11Sort.ARTIST -> list.sortedWith(compareBy<MediaTrack> { it.displayArtist.lowercase() }.thenBy { it.displayTitle.lowercase() })
+    W11Sort.LENGTH -> list.sortedByDescending { it.durationMs }
+}
+
+private fun MediaTrack.resumeFraction(): Float =
+    if (isVideo && durationMs > 0L && resumeMs > 0L) (resumeMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+
+/**
+ * Video resume point. Under 5s is ignored (also protects against a not-yet-seeked 0 reading);
+ * within 10s of the end counts as finished and clears the point.
+ */
+private fun persistResume(ctx: Context, track: MediaTrack, posMs: Long) {
+    val dur = track.durationMs
+    val key = "resume_${track.metaKey}"
+    val finished = dur > 0L && posMs >= dur - 10_000L
+    if (finished) {
+        track.resumeMs = 0L
+        prefs(ctx).edit().remove(key).apply()
+    } else if (posMs >= 5_000L) {
+        track.resumeMs = posMs
+        prefs(ctx).edit().putLong(key, posMs).apply()
+    }
+}
+
+/** Touching the video controls restarts the 4-second auto-hide timer. */
+private fun Modifier.w11Ping(state: PlayerState): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent(PointerEventPass.Initial)
+            state.controlsPing++
+        }
+    }
+}
+
+@Composable
+private fun W11SortButton(state: PlayerState, pal: W11Pal, compact: Boolean) {
+    var sortOpen by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.clip(RoundedCornerShape(4.dp)).clickable { sortOpen = true }.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (!compact) Text(ui("Sort by:"), color = pal.text, fontSize = 14.sp, maxLines = 1)
+            Text(ui(state.sortMode.label), color = FTV.Accent, fontSize = 14.sp, maxLines = 1)
+            Icon(FI.KeyboardArrowDown, null, tint = pal.textSec, modifier = Modifier.size(14.dp))
+        }
+        BluebirdDropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }, modifier = fluentMenuModifier(pal.dark)) {
+            W11Sort.entries.forEach { s ->
+                DropdownMenuItem(
+                    text = { Text(ui(s.label), color = pal.text, fontSize = 14.sp) },
+                    onClick = { state.sortMode = s; sortOpen = false },
+                    trailingIcon = if (s == state.sortMode) { { Icon(FI.Check, null, tint = FTV.Accent, modifier = Modifier.size(16.dp)) } } else null
+                )
+            }
+        }
+    }
+}
+
+/** Albums / Artists: a card grid; opening one shows its tracks in the normal song list. */
+@Composable
+private fun W11GroupBrowser(
+    state: PlayerState, pal: W11Pal, ctx: Context, cols: Int, hPad: Dp,
+    onPickSubtitle: ((onPicked: (Uri) -> Unit) -> Unit)?, modifier: Modifier, artists: Boolean
+) {
+    val open = if (artists) state.openArtist else state.openAlbum
+    val groups = state.audioTracks
+        .groupBy { if (artists) it.displayArtist.ifBlank { "Unknown Artist" } else it.displayAlbum.ifBlank { "Unknown Album" } }
+        .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+
+    if (open != null) {
+        val list = groups[open].orEmpty()
+        val ordered = if (artists) state.applySort(list) else list.sortedBy { it.displayTitle.lowercase() }
+        W11TrackList(state, pal, ctx, cols, hPad, onPickSubtitle, modifier, overrideTracks = ordered)
+        return
+    }
+
+    val query = state.searchQuery
+    val shown = groups.entries.filter { (name, list) ->
+        query.isBlank() || name.contains(query, true) || list.any { it.displayArtist.contains(query, true) || it.displayTitle.contains(query, true) }
+    }
+    if (shown.isEmpty()) {
+        W11Empty(
+            pal, ui(if (artists) "No artists yet" else "No albums yet"), ui("Music on this device will show up here."),
+            modifier, loading = state.isLoading
+        )
+        return
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(if (cols == 1) 128.dp else 156.dp),
+        modifier = modifier,
+        contentPadding = PaddingValues(start = hPad - 8.dp, end = hPad - 8.dp, top = 8.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        items(shown, key = { (if (artists) "artist_" else "album_") + it.key }) { entry ->
+            W11GroupCard(entry.key, entry.value, artists, ctx, pal) {
+                if (artists) state.openArtist = entry.key else state.openAlbum = entry.key
+            }
+        }
+    }
+}
+
+@Composable
+private fun W11GroupCard(name: String, tracks: List<MediaTrack>, artist: Boolean, ctx: Context, pal: W11Pal, onClick: () -> Unit) {
+    val cover = tracks.firstOrNull { it.artworkUri != null } ?: tracks.first()
+    val sub = if (artist) pluralText(R.plurals.plural_tracks, tracks.size) else {
+        val artistNames = tracks.map { it.displayArtist }.distinct()
+        if (artistNames.size > 1) "Various artists" else ui(artistNames.firstOrNull() ?: "Unknown Artist")
+    }
+    Column(
+        Modifier.clip(RoundedCornerShape(6.dp)).w11Tap(onClick = onClick, pressedFill = pal.cardStrong).padding(8.dp),
+        horizontalAlignment = if (artist) Alignment.CenterHorizontally else Alignment.Start
+    ) {
+        if (artist) {
+            Box(
+                Modifier.fillMaxWidth(0.85f).aspectRatio(1f).clip(CircleShape).background(FTV.Accent.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (cover.artworkUri != null)
+                    AsyncImage(model = cover.artworkUri, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else
+                    Text(name.trim().take(1).uppercase(), color = FTV.Accent, fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
+            }
+        } else {
+            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp))) {
+                W11ArtFill(cover, ctx, pal, Modifier.fillMaxSize())
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            name, color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            textAlign = if (artist) TextAlign.Center else TextAlign.Start, modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            sub, color = pal.textTer, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            textAlign = if (artist) TextAlign.Center else TextAlign.Start, modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+// ── Android back button / gesture ────────────────────────────────
+
+private tailrec fun Context.findComponentActivity(): androidx.activity.ComponentActivity? = when (this) {
+    is androidx.activity.ComponentActivity -> this
+    is android.content.ContextWrapper -> baseContext.findComponentActivity()
+    else -> null
+}
+
+/** Back closes, in order: sheets → fullscreen → nav flyout → Now Playing → open playlist/album/artist. */
+@Composable
+private fun W11BackHandler(state: PlayerState) {
+    val ctx = LocalContext.current
+    val inPlaylist = state.activeTab == MediaTab.PLAYLISTS && state.openPlaylistId != null
+    val inAlbum = state.activeTab == MediaTab.MUSIC && state.musicGroup == W11Group.ALBUMS && state.openAlbum != null
+    val inArtist = state.activeTab == MediaTab.MUSIC && state.musicGroup == W11Group.ARTISTS && state.openArtist != null
+    val enabled = state.showEqualizer || state.showMoreControls || state.isFullscreen || state.navOverlayOpen ||
+        (state.nowPlayingOpen && state.currentTrack != null) || inPlaylist || inAlbum || inArtist
+
+    val callback = remember {
+        object : androidx.activity.OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                when {
+                    state.showEqualizer -> state.showEqualizer = false
+                    state.showMoreControls -> state.showMoreControls = false
+                    state.isFullscreen -> state.isFullscreen = false
+                    state.navOverlayOpen -> state.navOverlayOpen = false
+                    state.nowPlayingOpen -> state.nowPlayingOpen = false
+                    state.activeTab == MediaTab.PLAYLISTS && state.openPlaylistId != null -> state.openPlaylistId = null
+                    state.activeTab == MediaTab.MUSIC && state.musicGroup == W11Group.ALBUMS && state.openAlbum != null -> state.openAlbum = null
+                    state.activeTab == MediaTab.MUSIC && state.musicGroup == W11Group.ARTISTS && state.openArtist != null -> state.openArtist = null
+                }
+            }
+        }
+    }
+    SideEffect { callback.isEnabled = enabled }
+    DisposableEffect(ctx) {
+        ctx.findComponentActivity()?.onBackPressedDispatcher?.addCallback(callback)
+        onDispose { callback.remove() }
+    }
+}
+
+// ── Keyboard shortcuts (tablets / desktop mode / Bluetooth keyboards) ─────
+//   Space or K play/pause · ←/→ seek 10s · ↑/↓ volume · M mute · N/P next/previous
+//   S shuffle · R repeat · F fullscreen (video) · Esc leave fullscreen / Now Playing
+
+private fun w11HandleKey(state: PlayerState, ev: androidx.compose.ui.input.key.KeyEvent): Boolean {
+    if (ev.type != KeyEventType.KeyDown || state.currentTrack == null) return false
+    fun seekBy(delta: Long) {
+        val np = (state.positionMs + delta).coerceIn(0L, state.durationMs.coerceAtLeast(0L))
+        state.seekTo(np); state.positionMs = np
+    }
+    return when (ev.key) {
+        Key.Spacebar, Key.K -> { state.togglePlayPause(); true }
+        Key.DirectionLeft -> { seekBy(-10_000L); true }
+        Key.DirectionRight -> { seekBy(10_000L); true }
+        Key.DirectionUp -> { state.volume = (state.volume + 0.05f).coerceIn(0f, 1f); state.isMuted = false; true }
+        Key.DirectionDown -> { state.volume = (state.volume - 0.05f).coerceIn(0f, 1f); true }
+        Key.M -> { state.isMuted = !state.isMuted; true }
+        Key.N -> { state.skipNext(); true }
+        Key.P -> { state.skipPrev(); true }
+        Key.S -> { state.isShuffle = !state.isShuffle; true }
+        Key.R -> { state.repeatMode = RepeatMode.entries[(state.repeatMode.ordinal + 1) % RepeatMode.entries.size]; true }
+        Key.F -> if (state.currentTrack?.isVideo == true) { state.isFullscreen = !state.isFullscreen; true } else false
+        Key.Escape -> when {
+            state.isFullscreen -> { state.isFullscreen = false; true }
+            state.nowPlayingOpen -> { state.nowPlayingOpen = false; true }
+            else -> false
+        }
+        else -> false
     }
 }
