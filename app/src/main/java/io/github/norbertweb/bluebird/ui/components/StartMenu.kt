@@ -336,7 +336,7 @@ fun StartMenu(
     val compactHeight = screenConfig.screenHeightDp < 600
     // Short + wide (landscape phone): put Recommended beside Pinned instead of dropping it, so
     // neither section is squeezed and no icon gets clipped.
-    val sideBySide = compactHeight && screenConfig.screenWidthDp >= 600
+    val sideBySide = false // landscape Start is a slim tall column now; Recommended stays hidden when short
     Box(
         modifier = modifier
             .shellPanelSize()

@@ -4,7 +4,7 @@ import com.trebronwayne.aubree.compose.Aubree
 import com.trebronwayne.aubree.AubreeState
 import io.github.norbertweb.bluebird.ui.components.rememberBlurBehindSupported
 import io.github.norbertweb.bluebird.ui.components.BluebirdDropdownMenu
-import io.github.norbertweb.bluebird.ui.components.PopupWindowBlur
+import io.github.norbertweb.bluebird.ui.components.menuHaze
 import io.github.norbertweb.bluebird.ui.components.LocalTransparencyEnabled
 import io.github.norbertweb.bluebird.ui.components.micaLayerOr
 import io.github.norbertweb.bluebird.ui.components.micaOr
@@ -3335,12 +3335,11 @@ private fun ExplorerContextPopup(
     ) {
         // Fluent flyout: layered Mica-style surface with a soft border and shadow,
         // matching Windows 11's context-menu chrome rather than a flat card.
-        val bg = io.github.norbertweb.bluebird.ui.components.strongMenuFill(isDark)
+        val bg = io.github.norbertweb.bluebird.ui.components.menuSurfaceColor(isDark)
         // Popups are separate windows, so Haze can't sample the wallpaper from here. Ask the
         // compositor to blur whatever is behind this popup window instead (Android 12+).
-        PopupWindowBlur()
         Surface(
-            modifier = Modifier.width(212.dp),
+            modifier = Modifier.width(212.dp).menuHaze(isDark, RoundedCornerShape(8.dp)),
             shape = RoundedCornerShape(8.dp),
             color = bg,
             shadowElevation = 18.dp,
@@ -3425,3 +3424,4 @@ private fun ContextMenuItem(
         )
     }
 }
+

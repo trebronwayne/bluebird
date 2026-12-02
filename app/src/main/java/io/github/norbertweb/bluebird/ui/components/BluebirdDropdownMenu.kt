@@ -81,7 +81,7 @@ fun BluebirdDropdownMenu(
     val density = LocalDensity.current
     val isDark = LocalIsDarkTheme.current
     // Strong surface: nearly solid fill, visible hairline, deep shadow (same family as the Add app dialog).
-    val fill = strongMenuFill(isDark)
+    val fill = menuSurfaceColor(isDark)
     // Where the touch that opened this menu was (null if nothing recent: then fall back to the
     // old "below the parent" placement). Captured once per opening.
     val touchPoint = remember(expanded, anchorToParent) { if (anchorToParent) null else MenuTouchTracker.recent() }
@@ -103,8 +103,8 @@ fun BluebirdDropdownMenu(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true)
     ) {
-        PopupWindowBlur()
         Surface(
+            modifier = Modifier.menuHaze(isDark, RoundedCornerShape(8.dp)),
             shape = RoundedCornerShape(8.dp),
             color = fill,
             border = BorderStroke(1.dp, strongMenuBorder(isDark)),

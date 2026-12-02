@@ -750,7 +750,7 @@ private fun SnapLayoutPicker(
     onLayoutSelected: (SnapLayout) -> Unit
 ) {
     val density = LocalDensity.current
-    val bg     = strongMenuFill(isDark)
+    val bg     = menuSurfaceColor(isDark)
     val accent = bluebirdColors.AccentBlue
     val cell   = if (isDark) bluebirdColors.SurfaceContainer else bluebirdColors.SurfaceContainerLight
     val hover  = accent.copy(alpha = 0.7f)
@@ -767,6 +767,7 @@ private fun SnapLayoutPicker(
             .offset { IntOffset((anchorX * density.density).roundToInt(), (anchorY * density.density).roundToInt()) }
             .shadow(StrongMenuElevation, RoundedCornerShape(DS.cornerRadius))
             .clip(RoundedCornerShape(DS.cornerRadius))
+            .menuHaze(isDark, RoundedCornerShape(DS.cornerRadius))
             .background(bg)
             .border(1.dp, strongMenuBorder(isDark), RoundedCornerShape(DS.cornerRadius))
             .padding(10.dp)
@@ -859,7 +860,7 @@ private fun WindowContextMenu(
 ) {
     val density = LocalDensity.current
     // Same strong surface as every other context menu (nearly solid fill, visible hairline, deep shadow).
-    val bg      = strongMenuFill(isDark)
+    val bg      = menuSurfaceColor(isDark)
     val itemCol = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
     val divider = strongMenuDivider(isDark)
 
@@ -871,6 +872,7 @@ private fun WindowContextMenu(
             .width(220.dp)
             .shadow(StrongMenuElevation, RoundedCornerShape(DS.cornerRadius))
             .clip(RoundedCornerShape(DS.cornerRadius))
+            .menuHaze(isDark, RoundedCornerShape(DS.cornerRadius))
             .background(bg)
             .border(1.dp, strongMenuBorder(isDark), RoundedCornerShape(DS.cornerRadius))
             .padding(6.dp)
@@ -1264,7 +1266,7 @@ fun WindowTitleBar(
         // ── Windows 11 style control buttons ─────────────────────────────────
         // Minimize —
         bluebirdTitleButton(
-            label   = "—",
+            glyph   = CaptionGlyph.MINIMIZE, tint = textCol,
             hoverBg = if (isDark) DS.pressedDark else DS.pressedLight,
             onClick = onMinimize
         )
@@ -1274,7 +1276,7 @@ fun WindowTitleBar(
         // real Windows 11 behavior where non-resizable dialogs simply omit this button.
         if (canMaximize || showDisabledMaximize) {
             bluebirdTitleButton(
-                label        = if (isMaximized) "❐" else "□",
+                glyph        = if (isMaximized) CaptionGlyph.RESTORE else CaptionGlyph.MAXIMIZE, tint = textCol,
                 hoverBg      = if (showDisabledMaximize) Color.Transparent else if (isDark) DS.pressedDark else DS.pressedLight,
                 hoverTextCol = if (showDisabledMaximize) textCol.copy(alpha = 0.22f) else Color.Unspecified,
                 onClick      = if (showDisabledMaximize) ({}) else onMaximize,
@@ -1284,7 +1286,7 @@ fun WindowTitleBar(
 
         // Close ✕ — red hover
         bluebirdTitleButton(
-            label        = "✕",
+            glyph        = CaptionGlyph.CLOSE, tint = textCol,
             hoverBg      = DS.badgeRed,
             hoverTextCol = Color.White,
             onClick      = onClose
@@ -1297,7 +1299,8 @@ fun WindowTitleBar(
 // ─────────────────────────────────────────────────────────────────────────────
 @Composable
 private fun bluebirdTitleButton(
-    label: String,
+    glyph: CaptionGlyph,
+    tint: Color,
     hoverBg: Color,
     hoverTextCol: Color = Color.Unspecified,
     onClick: () -> Unit,
@@ -1342,12 +1345,50 @@ private fun bluebirdTitleButton(
                 )
             }
     ) {
-        Text(
-            text     = label,
-            fontSize = 13.sp,
-            color    = if ((hovered || pressing) && hoverTextCol != Color.Unspecified)
-                hoverTextCol else Color.Unspecified
+        CaptionGlyphIcon(
+            glyph = glyph,
+            color = if ((hovered || pressing) && hoverTextCol != Color.Unspecified) hoverTextCol else tint
         )
+    }
+}
+
+private enum class CaptionGlyph { MINIMIZE, MAXIMIZE, RESTORE, CLOSE }
+
+/**
+ * Windows 11 caption glyphs drawn as crisp 1-px-style strokes, snapped to whole device pixels.
+ * Text glyphs (—, □, ❐, ✕) came from different fonts, were anti-aliased across pixel boundaries and
+ * looked soft, especially the restore icon. A 10 dp canvas with half-pixel-centred strokes stays
+ * sharp at every density.
+ */
+@Composable
+private fun CaptionGlyphIcon(glyph: CaptionGlyph, color: Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(10.dp)) {
+        val px = size.width                       // 10 dp in device pixels
+        val sw = kotlin.math.max(1f, kotlin.math.round(density))   // ~1 dp, whole pixels
+        val half = sw / 2f
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = sw)
+        fun snap(v: Float) = kotlin.math.floor(v) + half
+        val lo = snap(0f)
+        val hi = snap(px - sw)
+        when (glyph) {
+            CaptionGlyph.MINIMIZE -> {
+                val y = snap(px / 2f)
+                drawLine(color, Offset(lo - half, y), Offset(hi + half, y), strokeWidth = sw)
+            }
+            CaptionGlyph.MAXIMIZE -> drawRect(color, topLeft = Offset(lo, lo), size = androidx.compose.ui.geometry.Size(hi - lo, hi - lo), style = stroke)
+            CaptionGlyph.RESTORE -> {
+                val off = kotlin.math.round(px * 0.2f)
+                val front = androidx.compose.ui.geometry.Size(hi - lo - off, hi - lo - off)
+                // back window: only its top and right edges stay visible
+                drawLine(color, Offset(lo + off - half, lo), Offset(hi + half, lo), strokeWidth = sw)
+                drawLine(color, Offset(hi, lo - half), Offset(hi, hi - off + half), strokeWidth = sw)
+                drawRect(color, topLeft = Offset(lo, lo + off), size = front, style = stroke)
+            }
+            CaptionGlyph.CLOSE -> {
+                drawLine(color, Offset(lo, lo), Offset(hi, hi), strokeWidth = sw, cap = androidx.compose.ui.graphics.StrokeCap.Square)
+                drawLine(color, Offset(hi, lo), Offset(lo, hi), strokeWidth = sw, cap = androidx.compose.ui.graphics.StrokeCap.Square)
+            }
+        }
     }
 }
 

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SHELL SURFACES — Start, Search, Widgets, Calendar, Action Center
@@ -138,17 +139,39 @@ fun Modifier.shellPanelSize(): Modifier {
     @Suppress("UNUSED_VARIABLE") val v = ShellSizePrefs.version
     val large = ShellSizePrefs.isLarge(ctx)
     val cfg = LocalConfiguration.current
-    val short = cfg.screenHeightDp < 600
-    val wide = cfg.screenWidthDp >= 900
-    val maxW = if (large) (if (wide) 720 else 640) else (if (wide) 600 else 560)
-    val heightFraction = when {
-        short -> 0.94f
-        large -> 0.82f
-        else -> 0.70f
+    val w = cfg.screenWidthDp
+    val h = cfg.screenHeightDp
+    val landscape = w > h
+    // Portrait phone (the reference layout, 0.94 x 0.70): kept exactly.
+    // Landscape: Windows 11 keeps Start narrow and lets it grow TALL, so use a slim column that
+    // uses almost the whole short height instead of a wide, flat strip.
+    // Tablets / desktops: a fixed-feel panel that scales with the screen but never sprawls.
+    val widthFraction: Float
+    val maxW: Int
+    val heightFraction: Float
+    val maxH: Int
+    when {
+        landscape && h < 600 -> {          // landscape phone
+            widthFraction = if (large) 0.62f else 0.50f
+            maxW = if (large) 560 else 440
+            heightFraction = 0.94f
+            maxH = 700
+        }
+        w >= 840 -> {                      // tablet / desktop-class
+            widthFraction = if (large) 0.60f else 0.46f
+            maxW = if (large) 720 else 620
+            heightFraction = if (large) 0.84f else 0.74f
+            maxH = if (large) 820 else 720
+        }
+        else -> {                          // portrait phone / small tablet portrait
+            widthFraction = 0.94f
+            maxW = if (large) 640 else 560
+            heightFraction = if (large) 0.82f else 0.70f
+            maxH = if (large) 760 else 640
+        }
     }
-    val maxH = if (large) 760 else 640
     return this
-        .fillMaxWidth(0.94f)
+        .fillMaxWidth(widthFraction)
         .fillMaxHeight(heightFraction)
         .widthIn(min = 300.dp, max = maxW.dp)
         .heightIn(min = 240.dp, max = maxH.dp)
@@ -159,11 +182,79 @@ fun Modifier.shellPanelFill(
     hazeState: HazeState,
     accent: Color,
     isDark: Boolean,
-    shape: Shape
+    shape: Shape,
+    solidBody: Color? = null
 ): Modifier = composed {
     if (LocalTransparencyEnabled.current) {
         this.hazeMaterial(hazeState, windowsAcrylic(accent, isDark), shape)
     } else {
-        this.clip(shape).background(shellSolidBody(isDark))
+        this.clip(shape).background(solidBody ?: shellSolidBody(isDark))
     }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MENU / CARD BLUR — popups are separate windows, but Haze 1.6 lets an effect in another window
+// consume the SAME HazeState's sources (the wallpaper + icons registered by DesktopScreen). So menus
+// get the same real Haze blur as the taskbar and flyouts instead of the compositor blur-behind flag,
+// which many phones (e.g. TECNO/HiOS) disable and which left menus "just transparent".
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** The desktop's HazeState, published by DesktopScreen so popups and cards can blur the wallpaper. */
+object MenuHaze {
+    var state by androidx.compose.runtime.mutableStateOf<HazeState?>(null)
+}
+
+/** True when menus/cards should draw a real Haze blur (Transparency on and a HazeState published). */
+@Composable
+fun menuBlurActive(): Boolean = LocalTransparencyEnabled.current && MenuHaze.state != null
+
+/**
+ * Fill to hand to a menu's Surface/background. Blur on → transparent (the Haze layer from
+ * [menuHaze] does the fill); blur off → the Add app dialog's flat solid colour.
+ */
+@Composable
+fun menuSurfaceColor(isDark: Boolean): Color = when {
+    menuBlurActive() -> Color.Transparent
+    LocalTransparencyEnabled.current -> if (isDark) Color(0xF01F1F1F) else Color(0xF0F8F8F8)
+    else -> shellSolidBody(isDark)
+}
+
+/** Real, moderate Haze blur for a menu (16 dp radius, light dialog-coloured tint). */
+@Composable
+fun Modifier.menuHaze(isDark: Boolean, shape: Shape): Modifier =
+    softHaze(isDark, shape, blur = 16.dp, tintAlpha = if (isDark) 0.58f else 0.62f, underlay = 0.40f)
+
+/** Cards (Settings, Widgets): the same dialog colour with only a very small real blur behind it. */
+@Composable
+fun Modifier.cardHaze(isDark: Boolean, shape: Shape): Modifier =
+    softHaze(isDark, shape, blur = 6.dp, tintAlpha = if (isDark) 0.74f else 0.78f, underlay = 0.45f)
+
+/**
+ * No-op when blur is off or no HazeState is published. A faint underlay keeps the surface readable
+ * even if a device can't draw the effect.
+ */
+@Composable
+private fun Modifier.softHaze(
+    isDark: Boolean,
+    shape: Shape,
+    blur: androidx.compose.ui.unit.Dp,
+    tintAlpha: Float,
+    underlay: Float
+): Modifier {
+    val hz = MenuHaze.state
+    if (!LocalTransparencyEnabled.current || hz == null) return this
+    val base = shellSolidBody(isDark)
+    val style = androidx.compose.runtime.remember(isDark, blur, tintAlpha) {
+        dev.chrisbanes.haze.HazeStyle(
+            blurRadius = blur,
+            noiseFactor = 0.02f,
+            backgroundColor = base,
+            tints = listOf(dev.chrisbanes.haze.HazeTint(color = base.copy(alpha = tintAlpha))),
+            fallbackTint = dev.chrisbanes.haze.HazeTint(base)
+        )
+    }
+    return this
+        .clip(shape)
+        .background(base.copy(alpha = underlay))
+        .hazeEffect(state = hz, style = style)
 }

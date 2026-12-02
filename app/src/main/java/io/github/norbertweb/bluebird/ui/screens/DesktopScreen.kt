@@ -88,6 +88,10 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
     // Separate state whose ONLY source is the wallpaper/desktop: app windows use it for Mica so a
     // window never blurs other windows (real Windows 11 behaviour) and never samples itself.
     val windowHazeState = rememberBluebirdHazeState()
+    // Menus are separate popup windows; publish the state so they can blur the wallpaper too.
+    androidx.compose.runtime.SideEffect {
+        io.github.norbertweb.bluebird.ui.components.MenuHaze.state = hazeState
+    }
     var wallpaperAccent by remember { mutableStateOf(DS.accentStart) }
 
     // Floating bluebird-style toast popups — fed by the ViewModel's one-shot

@@ -64,6 +64,8 @@ fun AcrylicSurface(
     accent: Color = DS.accentStart,
     cornerRadius: Dp = 8.dp,
     hazeState: HazeState? = null,
+    /** Flat colour used when Transparency is off (e.g. a darker backdrop so cards on it stand out). */
+    solidBody: Color? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
@@ -79,7 +81,7 @@ fun AcrylicSurface(
             .then(
                 if (hazeState != null)
                     // Blur on: Haze Acrylic. Off: the Add app dialog's flat solid surface.
-                    Modifier.shellPanelFill(hazeState, accent, isDark, shape)
+                    Modifier.shellPanelFill(hazeState, accent, isDark, shape, solidBody)
                 else {
                     // No HazeState: flat fallback, still tonally tied to the wallpaper
                     // accent (blended toward the neutral surface base) instead of a

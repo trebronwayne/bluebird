@@ -3762,7 +3762,7 @@ private fun LayoutCoordinates.trueScreenPosition(view: android.view.View): Offse
 // Context menus and flyouts now use the shared STRONG surface (nearly solid, visible hairline, deep
 // shadow, see WindowBackdrop.kt) so they look like the Add app dialog instead of a faint glass panel.
 @Composable
-private fun bluebirdMenuSurfaceColor(isDark: Boolean): Color = strongMenuFill(isDark)
+private fun bluebirdMenuSurfaceColor(isDark: Boolean): Color = menuSurfaceColor(isDark)
 
 /** Dialog surface (Add app shortcut, Create shortcut): unchanged, this is the reference look. */
 @Composable
@@ -3784,7 +3784,6 @@ private fun bluebirdMenuPopup(
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true, dismissOnClickOutside = true)
     ) {
-        PopupWindowBlur()
         content()
     }
 }
@@ -3830,7 +3829,6 @@ private fun bluebirdFlyoutRow(
             onDismissRequest = onCloseFlyout,
             properties = PopupProperties(focusable = false, dismissOnClickOutside = true)
         ) {
-            PopupWindowBlur()
             submenuContent()
         }
     }
@@ -3890,7 +3888,7 @@ fun bluebirdDesktopContextMenu(
 
     bluebirdMenuPopup(clickWindowPos = offset, onDismiss = onDismiss) {
         Surface(
-            modifier        = Modifier.width(menuW.dp),
+            modifier        = Modifier.width(menuW.dp).menuHaze(isDark, corner),
             shape           = corner,
             color           = bg,
             shadowElevation = StrongMenuElevation,
@@ -3904,7 +3902,7 @@ fun bluebirdDesktopContextMenu(
                     onCloseFlyout = { openSub = null }
                 ) {
                     Surface(
-                        modifier = Modifier.width(190.dp), shape = corner, color = bg,
+                        modifier = Modifier.width(190.dp).menuHaze(isDark, corner), shape = corner, color = bg,
                         shadowElevation = StrongMenuElevation, border = BorderStroke(1.dp, borderClr)
                     ) {
                         Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -3936,7 +3934,7 @@ fun bluebirdDesktopContextMenu(
                     onCloseFlyout = { openSub = null }
                 ) {
                     Surface(
-                        modifier = Modifier.width(190.dp), shape = corner, color = bg,
+                        modifier = Modifier.width(190.dp).menuHaze(isDark, corner), shape = corner, color = bg,
                         shadowElevation = StrongMenuElevation, border = BorderStroke(1.dp, borderClr)
                     ) {
                         Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -3968,7 +3966,7 @@ fun bluebirdDesktopContextMenu(
                     onCloseFlyout = { openSub = null }
                 ) {
                     Surface(
-                        modifier = Modifier.width(220.dp), shape = corner, color = bg,
+                        modifier = Modifier.width(220.dp).menuHaze(isDark, corner), shape = corner, color = bg,
                         shadowElevation = StrongMenuElevation, border = BorderStroke(1.dp, borderClr)
                     ) {
                         Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -4029,7 +4027,7 @@ fun bluebirdIconContextMenu(
 
     bluebirdMenuPopup(clickWindowPos = offset, onDismiss = onDismiss) {
         Surface(
-            modifier        = Modifier.width(menuW.dp),
+            modifier        = Modifier.width(menuW.dp).menuHaze(isDark, corner),
             shape           = corner,
             color           = bg,
             shadowElevation = StrongMenuElevation,
@@ -4072,7 +4070,7 @@ fun bluebirdIconContextMenu(
                     onCloseFlyout = { openSub = null }
                 ) {
                     Surface(
-                        modifier = Modifier.width(190.dp), shape = corner, color = bg,
+                        modifier = Modifier.width(190.dp).menuHaze(isDark, corner), shape = corner, color = bg,
                         shadowElevation = StrongMenuElevation, border = BorderStroke(1.dp, borderClr)
                     ) {
                         Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

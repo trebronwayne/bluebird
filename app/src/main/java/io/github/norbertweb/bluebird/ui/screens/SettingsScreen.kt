@@ -5,6 +5,10 @@ import io.github.norbertweb.bluebird.ui.components.NotificationSound
 import androidx.compose.foundation.layout.aspectRatio
 import io.github.norbertweb.bluebird.ui.components.BluebirdDropdownMenu
 import io.github.norbertweb.bluebird.ui.components.micaCardOr
+import io.github.norbertweb.bluebird.ui.components.cardHaze
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.unit.Dp
 import io.github.norbertweb.bluebird.AppLinks
 import io.github.norbertweb.bluebird.ui.components.TaskbarSizes
 import io.github.norbertweb.bluebird.ui.components.TaskbarSizeSetting
@@ -176,7 +180,18 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.ktx.Firebase
 import com.google.firebase.remoteconfig.ktx.remoteConfig
 import com.google.firebase.remoteconfig.ktx.remoteConfigSettings
+import fluent.ui.system.icons.regular.Accessibility
 import fluent.ui.system.icons.regular.Apps
+import fluent.ui.system.icons.regular.Bluetooth
+import fluent.ui.system.icons.regular.Desktop
+import fluent.ui.system.icons.regular.Games
+import fluent.ui.system.icons.regular.Globe
+import fluent.ui.system.icons.regular.Home
+import fluent.ui.system.icons.regular.PaintBrush
+import fluent.ui.system.icons.regular.Person
+import fluent.ui.system.icons.regular.Shield
+import fluent.ui.system.icons.regular.WiFi1
+import fluent.ui.system.icons.regular.ArrowSync
 import fluent.ui.system.icons.regular.CloudArrowUp
 import fluent.ui.system.icons.regular.Info
 import fluent.ui.system.icons.regular.Open
@@ -204,17 +219,27 @@ private fun CategoryIconView(icon: CategoryIcon, modifier: Modifier = Modifier, 
     }
 }
 
-private enum class SettingsCategory(val label: String, val icon: CategoryIcon) {
-    // Placeholder globe PNG (res/drawable/ic_language.png) — swap for a Fluent icon later.
-    LANGUAGE        ("Language",             CategoryIcon.Png(R.drawable.ic_language)),
-    APPEARANCE      ("Appearance",          CategoryIcon.Png(R.drawable.ic_appearance)),
-    SYSTEM          ("System",              CategoryIcon.Vector(FluentIcons.Regular.Apps)),
-    ACCOUNTS        ("Accounts",            CategoryIcon.Png(R.drawable.ic_user)),
-    PRIVACY_SECURITY("Privacy & security",  CategoryIcon.Png(R.drawable.ic_privacy)),
-    FEEDBACK_UPDATES("Feedback & updates",  CategoryIcon.Png(R.drawable.ic_feedback)),
-    BPK_APPS        ("BPK apps",            CategoryIcon.Png(R.drawable.ic_bpk)),
-    ABOUT           ("About",               CategoryIcon.Png(R.drawable.ic_about))
+// Order, names and colours follow the Windows 11 Settings rail. ABOUT lives inside System (as in
+// Windows) and is not listed on its own. Constant names stay as they were so existing deep links
+// (openWindow extras, consumeSettingsStartCategory) keep working.
+private enum class SettingsCategory(val label: String, val icon: CategoryIcon, val tint: Color) {
+    SYSTEM          ("System",              CategoryIcon.Vector(FluentIcons.Regular.Desktop),       Color(0xFF3FA9F5)),
+    BLUETOOTH       ("Bluetooth & devices", CategoryIcon.Vector(FluentIcons.Regular.Bluetooth),     Color(0xFF2F80ED)),
+    NETWORK         ("Network & internet",  CategoryIcon.Vector(FluentIcons.Regular.WiFi1),         Color(0xFF2AA7E8)),
+    APPEARANCE      ("Personalization",     CategoryIcon.Vector(FluentIcons.Regular.PaintBrush),    Color(0xFFE8943A)),
+    BPK_APPS        ("Apps",                CategoryIcon.Vector(FluentIcons.Regular.Apps),          Color(0xFF5B90D8)),
+    ACCOUNTS        ("Accounts",            CategoryIcon.Vector(FluentIcons.Regular.Person),        Color(0xFF2DB88C)),
+    LANGUAGE        ("Time & language",     CategoryIcon.Vector(FluentIcons.Regular.Globe),         Color(0xFF3C9DE3)),
+    GAMING          ("Gaming",              CategoryIcon.Vector(FluentIcons.Regular.Games),         Color(0xFFA7ADB5)),
+    ACCESSIBILITY   ("Accessibility",       CategoryIcon.Vector(FluentIcons.Regular.Accessibility), Color(0xFF2C90F5)),
+    PRIVACY_SECURITY("Privacy & security",  CategoryIcon.Vector(FluentIcons.Regular.Shield),        Color(0xFF9EA5AD)),
+    FEEDBACK_UPDATES("Bluebird Update",     CategoryIcon.Vector(FluentIcons.Regular.ArrowSync),     Color(0xFF2E9FE6)),
+    ABOUT           ("About",               CategoryIcon.Png(R.drawable.ic_about),                  Color(0xFF3FA9F5))
 }
+
+/** The categories listed in the rail / home cards (About is part of System). */
+private val listedCategories: List<SettingsCategory> =
+    SettingsCategory.entries.filter { it != SettingsCategory.ABOUT }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ROOT SCREEN — Windows 11 Settings
@@ -227,30 +252,52 @@ private enum class SettingsCategory(val label: String, val icon: CategoryIcon) {
 
 /** One-line summary shown under each tile title. English source text: shown through ui(). */
 private fun SettingsCategory.summary(): String = when (this) {
-    SettingsCategory.LANGUAGE         -> "Display language and region"
-    SettingsCategory.APPEARANCE       -> "Theme, wallpaper, taskbar and effects"
-    SettingsCategory.SYSTEM           -> "Default launcher and notifications"
+    SettingsCategory.SYSTEM           -> "Default launcher, notifications, about"
+    SettingsCategory.BLUETOOTH        -> "Bluetooth, printers, keyboard"
+    SettingsCategory.NETWORK          -> "Wi-Fi, mobile network, VPN"
+    SettingsCategory.APPEARANCE       -> "Background, colors, themes, taskbar"
+    SettingsCategory.BPK_APPS         -> "Build and install BPK apps"
     SettingsCategory.ACCOUNTS         -> "Your name, picture and sign-in"
+    SettingsCategory.LANGUAGE         -> "Display language and region"
+    SettingsCategory.GAMING           -> "Game Mode and captures"
+    SettingsCategory.ACCESSIBILITY    -> "Text size, visual effects"
     SettingsCategory.PRIVACY_SECURITY -> "Diagnostics and data"
     SettingsCategory.FEEDBACK_UPDATES -> "Send feedback, check for updates"
-    SettingsCategory.BPK_APPS         -> "Build and install BPK apps"
     SettingsCategory.ABOUT            -> "Device, version and support"
 }
 
-// Windows 11 Settings palette: Mica base, a faint card layer on top, thin neutral strokes.
-private fun settingsBase(dark: Boolean)  = if (dark) Color(0xFF202020) else Color(0xFFF3F3F3)
-private fun settingsCard(dark: Boolean)  = if (dark) Color(0xFF2B2B2B) else Color(0xFFFBFBFB)
-private fun settingsStroke(dark: Boolean) = if (dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f)
+// Settings palette = the Add app dialog's look. Cards are the dialog's flat solid surface
+// (dark #202020 / light #F8F8F8, 8 dp corners, no dark outline) sitting on a slightly darker page,
+// exactly like the dialog over its dim scrim. With blur on, cards are the same colour over a very
+// light real blur instead.
+private fun settingsBase(dark: Boolean)  = if (dark) Color(0xFF191919) else Color(0xFFEDEDED)
+private fun settingsCard(dark: Boolean)  = io.github.norbertweb.bluebird.ui.components.shellSolidBody(dark)
 
-// Strong Settings surfaces. The default Mica card is a 12% white wash over the wallpaper blur, which is
-// why every Settings row looked faint. These are nearly solid tiles, like the Add app dialog.
-private fun settingsStrongCard(dark: Boolean) = if (dark) Color(0xF01F1F1F) else Color(0xF0F8F8F8)
+@Composable
+internal fun settingsStroke(dark: Boolean): Color =
+    if (dark) {
+        if (io.github.norbertweb.bluebird.ui.components.LocalTransparencyEnabled.current) Color.White.copy(alpha = 0.09f)
+        else Color.Transparent
+    } else Color.Black.copy(alpha = 0.08f)
 
-@androidx.compose.runtime.Composable
+@Composable
+private fun settingsStrongCard(dark: Boolean): Color =
+    if (io.github.norbertweb.bluebird.ui.components.menuBlurActive()) Color.Transparent
+    else io.github.norbertweb.bluebird.ui.components.shellSolidBody(dark)
+
+@Composable
 private fun settingsStrongLayer(solid: Color, dark: Boolean): Color =
     if (io.github.norbertweb.bluebird.ui.components.LocalMicaBackdrop.current)
-        (if (dark) Color(0xCC1C1C1C) else Color(0xCCF3F3F3))
+        (if (dark) Color(0xCC191919) else Color(0xCCEDEDED))
     else solid
+
+/** Device name for the Settings home hero (user-set name when readable, else the model). */
+private fun deviceDisplayName(ctx: Context): String {
+    val named = runCatching {
+        android.provider.Settings.Global.getString(ctx.contentResolver, "device_name")
+    }.getOrNull()
+    return named?.takeIf { it.isNotBlank() } ?: Build.MODEL
+}
 
 @Composable
 fun SettingsScreen(
@@ -268,7 +315,6 @@ fun SettingsScreen(
     val effectiveDark  = LocalIsDarkTheme.current
     val textColor      = if (effectiveDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
     val baseBg         = settingsBase(effectiveDark)
-    val cardBg         = settingsCard(effectiveDark)
     val stroke         = settingsStroke(effectiveDark)
     val accent         = bluebirdColors.AccentBlue
     val scale          = uiState?.textScale ?: 1f
@@ -284,142 +330,297 @@ fun SettingsScreen(
         )
     }
     var query by remember { mutableStateOf("") }
+    var sub by remember { mutableStateOf<String?>(null) }
+    val args = ScreenArgs(
+        effectiveDark, textColor, settingsStrongCard(effectiveDark), accent, uiState, viewModel, context,
+        scale = scale, sub = sub, onSub = { sub = it }
+    )
 
-    Column(
-        modifier = Modifier
+    // Windows 11 Settings is a two-pane window: a navigation rail on the left and the page on the
+    // right. The rail only appears when the window is wide enough (landscape phones, tablets,
+    // resized windows); narrow windows keep the single-pane home page with tiles.
+    BoxWithConstraints(
+        Modifier
             .fillMaxSize()
             .background(micaOr(baseBg))
     ) {
-        val current = selected
-        if (current == null) {
-            // ── HOME ─────────────────────────────────────────────────────────
-            val matches = remember(query) {
-                if (query.isBlank()) SettingsCategory.entries.toList()
-                else SettingsCategory.entries.filter {
-                    it.label.contains(query, ignoreCase = true) || it.summary().contains(query, ignoreCase = true)
-                }
-            }
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                // Read maxWidth here: inside the Column below it is shadowed by ColumnScope.
-                val boxWidth = maxWidth
-                val columns = (boxWidth / 250.dp).toInt().coerceIn(1, 4)
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 28.dp, vertical = 22.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
-                    // Header: account on the left, search on the right (stacked when narrow).
-                    val narrow = boxWidth < 560.dp
-                    @Composable fun AccountBlock(modifier: Modifier) {
-                        Row(
-                            modifier = modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { selected = SettingsCategory.ACCOUNTS }
-                                .padding(vertical = 4.dp, horizontal = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Box(Modifier.size(56.dp)) {
-                                val pic = uiState?.userProfile?.profilePicturePath.orEmpty()
-                                if (pic.isNotEmpty()) {
-                                    AsyncImage(
-                                        model = Uri.parse(pic),
-                                        contentDescription = stringResource(R.string.profile_picture),
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize().clip(CircleShape)
-                                    )
-                                } else {
-                                    Box(Modifier.fillMaxSize().background(accent, CircleShape), contentAlignment = Alignment.Center) {
-                                        Image(painter = painterResource(R.drawable.ic_user), contentDescription = null, modifier = Modifier.size(28.dp))
-                                    }
-                                }
-                            }
-                            Column {
-                                Text(
-                                    uiState?.userProfile?.userName ?: "Settings",
-                                    color = textColor, fontWeight = FontWeight.SemiBold,
-                                    fontSize = (20 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
-                                Text(stringResource(R.string.local_account), color = textColor.copy(alpha = 0.65f), fontSize = (12.5f * scale).sp)
-                            }
-                        }
-                    }
-                    @Composable fun SearchBox(modifier: Modifier) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(cardBg)
-                                .border(1.dp, stroke, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Image(painter = painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.size(16.dp))
-                            BasicTextField(
-                                value = query,
-                                onValueChange = { query = it },
-                                singleLine = true,
-                                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, color = textColor, fontSize = (13.5f * scale).sp),
-                                cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
-                                modifier = Modifier.weight(1f),
-                                decorationBox = { inner ->
-                                    Box(contentAlignment = Alignment.CenterStart) {
-                                        if (query.isEmpty()) Text(stringResource(R.string.settings_find), color = textColor.copy(alpha = 0.5f), fontSize = (13.5f * scale).sp)
-                                        inner()
-                                    }
-                                }
-                            )
-                        }
-                    }
-                    if (narrow) {
-                        AccountBlock(Modifier.fillMaxWidth())
-                        SearchBox(Modifier.fillMaxWidth())
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                            AccountBlock(Modifier.weight(1f))
-                            SearchBox(Modifier.widthIn(max = 360.dp).weight(1f))
-                        }
-                    }
-
-                    if (matches.isEmpty()) {
-                        Text(ui("No settings found"), color = textColor.copy(alpha = 0.6f), fontSize = (14 * scale).sp)
-                    }
-
-                    // Tile grid: rows of [columns] equally sized tiles.
-                    matches.chunked(columns).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            row.forEach { cat ->
-                                SettingsTile(
-                                    cat = cat, textColor = textColor, cardBg = cardBg, stroke = stroke,
-                                    accent = accent, scale = scale, isDark = effectiveDark,
-                                    modifier = Modifier.weight(1f)
-                                ) { selected = cat }
-                            }
-                            // Keep the last row's tiles the same width as the others.
-                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                }
+        val twoPane = maxWidth >= 700.dp
+        val railWidth = if (maxWidth >= 1000.dp) 300.dp else 252.dp
+        if (twoPane) {
+            Row(Modifier.fillMaxSize()) {
+                SettingsNavRail(
+                    modifier = Modifier.width(railWidth).fillMaxHeight(),
+                    selected = selected, onSelect = { selected = it; sub = null },
+                    query = query, onQuery = { query = it },
+                    a = args, stroke = stroke
+                )
+                SettingsPage(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    twoPane = true, selected = selected, onSelect = { selected = it; sub = null },
+                    query = query, onQuery = { query = it },
+                    a = args, baseBg = baseBg, stroke = stroke
+                )
             }
         } else {
-            // ── CATEGORY PAGE ────────────────────────────────────────────────
+            SettingsPage(
+                modifier = Modifier.fillMaxSize(),
+                twoPane = false, selected = selected, onSelect = { selected = it; sub = null },
+                query = query, onQuery = { query = it },
+                a = args, baseBg = baseBg, stroke = stroke
+            )
+        }
+    }
+}
+
+/** Windows 11's "Find a setting" box: a flat dialog-coloured field whose bottom edge turns accent on focus. */
+@Composable
+private fun SettingsSearchField(
+    query: String,
+    onQuery: (String) -> Unit,
+    a: ScreenArgs,
+    stroke: Color,
+    modifier: Modifier = Modifier
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(6.dp)
+    val lineColor = if (focused) a.accent else a.textColor.copy(alpha = 0.32f)
+    val lineH = if (focused) 2.dp else 1.dp
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier
+            .clip(shape)
+            .cardHaze(a.isDark, shape)
+            .background(a.surfaceBg)
+            .border(1.dp, stroke, shape)
+            .drawBehind {
+                val h = lineH.toPx()
+                drawRect(lineColor, topLeft = Offset(0f, size.height - h), size = androidx.compose.ui.geometry.Size(size.width, h))
+            }
+            .padding(horizontal = 12.dp, vertical = 9.dp)
+    ) {
+        BasicTextField(
+            value = query,
+            onValueChange = onQuery,
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, color = a.textColor, fontSize = (13 * a.scale).sp),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(a.accent),
+            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) Text(stringResource(R.string.settings_find), color = a.textColor.copy(alpha = 0.5f), fontSize = (13 * a.scale).sp)
+                    inner()
+                }
+            }
+        )
+        Image(painter = painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.size(14.dp))
+    }
+}
+
+@Composable
+private fun SettingsProfileBlock(a: ScreenArgs, size: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(Modifier.size(size)) {
+            val pic = a.uiState?.userProfile?.profilePicturePath.orEmpty()
+            if (pic.isNotEmpty()) {
+                AsyncImage(
+                    model = Uri.parse(pic),
+                    contentDescription = stringResource(R.string.profile_picture),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                )
+            } else {
+                Box(Modifier.fillMaxSize().background(a.accent, CircleShape), contentAlignment = Alignment.Center) {
+                    Image(painter = painterResource(R.drawable.ic_user), contentDescription = null, modifier = Modifier.size(size / 2))
+                }
+            }
+        }
+        Column {
+            Text(
+                a.uiState?.userProfile?.userName ?: "Settings",
+                color = a.textColor, fontWeight = FontWeight.SemiBold,
+                fontSize = ((if (size > 48.dp) 20f else 14.5f) * a.scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(stringResource(R.string.local_account), color = a.textColor.copy(alpha = 0.65f), fontSize = (12 * a.scale).sp)
+        }
+    }
+}
+
+/** The left rail: profile, "Find a setting", then Home + every category (Windows 11 Settings). */
+@Composable
+private fun SettingsNavRail(
+    modifier: Modifier,
+    selected: SettingsCategory?,
+    onSelect: (SettingsCategory?) -> Unit,
+    query: String,
+    onQuery: (String) -> Unit,
+    a: ScreenArgs,
+    stroke: Color
+) {
+    val matches = remember(query) {
+        if (query.isBlank()) listedCategories
+        else listedCategories.filter {
+            it.label.contains(query, ignoreCase = true) || it.summary().contains(query, ignoreCase = true)
+        }
+    }
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(start = 12.dp, end = 8.dp, top = 16.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        SettingsProfileBlock(a, 48.dp, onClick = { onSelect(SettingsCategory.ACCOUNTS) }, modifier = Modifier.fillMaxWidth())
+        SettingsSearchField(query, onQuery, a, stroke, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(2.dp))
+
+        @Composable fun NavItem(label: String, icon: @Composable () -> Unit, isSelected: Boolean, onClick: () -> Unit) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (isSelected) a.textColor.copy(alpha = if (a.isDark) 0.08f else 0.07f) else Color.Transparent)
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Windows 11's selection marker: a short accent bar on the left edge.
+                Box(
+                    Modifier.width(3.dp).height(16.dp)
+                        .background(if (isSelected) a.accent else Color.Transparent, CircleShape)
+                )
+                icon()
+                Text(
+                    label, color = a.textColor, fontSize = (13.5f * a.scale).sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (query.isBlank()) {
+            NavItem(
+                label = ui("Home"),
+                icon = { Icon(FluentIcons.Regular.Home, null, tint = Color(0xFFE8943A), modifier = Modifier.size(20.dp)) },
+                isSelected = selected == null,
+                onClick = { onSelect(null) }
+            )
+        }
+        matches.forEach { cat ->
+            NavItem(
+                label = ui(cat.label),
+                icon = { CategoryIconView(cat.icon, modifier = Modifier.size(20.dp), tint = cat.tint) },
+                isSelected = selected == cat || (cat == SettingsCategory.SYSTEM && selected == SettingsCategory.ABOUT),
+                onClick = { onSelect(cat) }
+            )
+        }
+        if (matches.isEmpty()) {
+            Text(ui("No settings found"), color = a.textColor.copy(alpha = 0.6f), fontSize = (13 * a.scale).sp, modifier = Modifier.padding(10.dp))
+        }
+    }
+}
+
+/**
+ * The right-hand page. In two-pane mode it is either Home (the device hero + category cards) or the
+ * chosen category with its title; in single-pane mode it also carries the profile, search and the
+ * "Settings > Category" breadcrumb that the rail provides in two-pane mode.
+ */
+@Composable
+private fun SettingsPage(
+    modifier: Modifier,
+    twoPane: Boolean,
+    selected: SettingsCategory?,
+    onSelect: (SettingsCategory?) -> Unit,
+    query: String,
+    onQuery: (String) -> Unit,
+    a: ScreenArgs,
+    baseBg: Color,
+    stroke: Color
+) {
+    val textColor = a.textColor
+    val scale = a.scale
+    val current = selected
+    val horizontalPad = if (twoPane) 32.dp else 28.dp
+
+    if (current == null) {
+        // ── HOME ─────────────────────────────────────────────────────────
+        val matches = remember(query) {
+            if (query.isBlank()) listedCategories
+            else listedCategories.filter {
+                it.label.contains(query, ignoreCase = true) || it.summary().contains(query, ignoreCase = true)
+            }
+        }
+        BoxWithConstraints(modifier) {
+            val boxWidth = maxWidth
+            val columns = (boxWidth / 250.dp).toInt().coerceIn(1, 3)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(settingsStrongLayer(baseBg, effectiveDark))
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 28.dp, vertical = 20.dp),
+                    .padding(horizontal = horizontalPad, vertical = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                // Breadcrumb: back arrow  ·  Settings  >  Category
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!twoPane) {
+                    val narrow = boxWidth < 560.dp
+                    if (narrow) {
+                        SettingsProfileBlock(a, 56.dp, onClick = { onSelect(SettingsCategory.ACCOUNTS) }, modifier = Modifier.fillMaxWidth())
+                        SettingsSearchField(query, onQuery, a, stroke, Modifier.fillMaxWidth())
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                            SettingsProfileBlock(a, 56.dp, onClick = { onSelect(SettingsCategory.ACCOUNTS) }, modifier = Modifier.weight(1f))
+                            SettingsSearchField(query, onQuery, a, stroke, Modifier.widthIn(max = 360.dp).weight(1f))
+                        }
+                    }
+                }
+
+                if (query.isBlank()) SettingsHomeHero(a, stroke, wide = boxWidth >= 560.dp)
+
+                if (matches.isEmpty()) {
+                    Text(ui("No settings found"), color = textColor.copy(alpha = 0.6f), fontSize = (14 * scale).sp)
+                }
+
+                // Category cards: rows of [columns] equally sized tiles. In two-pane mode the rail
+                // already lists the categories, so the cards are the quick-jump summaries only.
+                matches.chunked(columns).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        row.forEach { cat ->
+                            SettingsTile(
+                                cat = cat, textColor = textColor, cardBg = a.surfaceBg, stroke = stroke,
+                                accent = a.accent, scale = scale, isDark = a.isDark,
+                                modifier = Modifier.weight(1f)
+                            ) { onSelect(cat) }
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    } else {
+        // ── CATEGORY PAGE ────────────────────────────────────────────────
+        val subTitle = if (current == SettingsCategory.APPEARANCE) persoTitle(a.sub) else null
+        Column(
+            modifier = modifier
+                .background(settingsStrongLayer(baseBg, a.isDark))
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = horizontalPad, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Header: "Personalization › Themes" (Windows 11 style, large, parent dimmed).
+            val titleSize = (if (twoPane) 28 else 22) * scale
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!twoPane) {
                     Box(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable { selected = null },
+                            .clickable { if (subTitle != null) a.onSub(null) else onSelect(null) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -428,31 +629,94 @@ fun SettingsScreen(
                             modifier = Modifier.size(18.dp).rotate(180f)
                         )
                     }
+                }
+                val pageTitle = if (current == SettingsCategory.ABOUT) "About" else current.label
+                if (subTitle != null) {
                     Text(
-                        stringResource(R.string.appname_settings),
-                        color = textColor.copy(alpha = 0.62f), fontSize = (22 * scale).sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { selected = null }.padding(horizontal = 4.dp)
+                        ui(pageTitle),
+                        color = textColor.copy(alpha = 0.65f), fontSize = titleSize.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { a.onSub(null) }.padding(horizontal = 2.dp)
                     )
-                    Icon(FluentIcons.Regular.ChevronRight, null, tint = textColor.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
+                    Icon(FluentIcons.Regular.ChevronRight, null, tint = textColor.copy(alpha = 0.7f), modifier = Modifier.size((titleSize * 0.6f).dp))
                     Text(
-                        ui(current.label),
-                        color = textColor, fontSize = (22 * scale).sp, fontWeight = FontWeight.SemiBold,
+                        ui(subTitle), color = textColor, fontSize = titleSize.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                } else {
+                    Text(
+                        ui(pageTitle), color = textColor, fontSize = titleSize.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
 
-                val args = ScreenArgs(effectiveDark, textColor, settingsStrongCard(effectiveDark), accent, uiState, viewModel, context, scale = scale)
+            Column(
+                modifier = Modifier.widthIn(max = 920.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 when (current) {
-                    SettingsCategory.LANGUAGE         -> LanguageSettings(args)
-                    SettingsCategory.APPEARANCE       -> AppearanceSettings(args)
-                    SettingsCategory.SYSTEM           -> SystemSettings(args)
-                    SettingsCategory.ACCOUNTS         -> AccountsSettings(args)
-                    SettingsCategory.PRIVACY_SECURITY -> PrivacySecuritySettings(args)
-                    SettingsCategory.FEEDBACK_UPDATES -> FeedbackUpdatesSettings(args)
-                    SettingsCategory.BPK_APPS         -> BpkAppsSettings(args)
-                    SettingsCategory.ABOUT            -> AboutSettings(args)
+                    SettingsCategory.SYSTEM           -> { SystemSettings(a); AboutSettings(a) }
+                    SettingsCategory.BLUETOOTH        -> BluetoothDevicesPage(a)
+                    SettingsCategory.NETWORK          -> NetworkInternetPage(a)
+                    SettingsCategory.APPEARANCE       -> AppearanceSettings(a)
+                    SettingsCategory.BPK_APPS         -> BpkAppsSettings(a)
+                    SettingsCategory.ACCOUNTS         -> AccountsSettings(a)
+                    SettingsCategory.LANGUAGE         -> LanguageSettings(a)
+                    SettingsCategory.GAMING           -> GamingPage(a)
+                    SettingsCategory.ACCESSIBILITY    -> AccessibilityPage(a)
+                    SettingsCategory.PRIVACY_SECURITY -> PrivacySecuritySettings(a)
+                    SettingsCategory.FEEDBACK_UPDATES -> FeedbackUpdatesSettings(a)
+                    SettingsCategory.ABOUT            -> AboutSettings(a)
                 }
             }
+        }
+    }
+}
+
+/** Windows 11 Settings home: a picture of this device's desktop with its name beside it. */
+@Composable
+private fun SettingsHomeHero(a: ScreenArgs, stroke: Color, wide: Boolean) {
+    val ctx = a.ctx
+    val name = remember { deviceDisplayName(ctx) }
+    val model = remember { "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}" }
+    val shape = RoundedCornerShape(8.dp)
+    @Composable fun Picture(modifier: Modifier) {
+        // A monitor-style frame around the real wallpaper, as on the Windows 11 home page.
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .border(3.dp, a.textColor.copy(alpha = if (a.isDark) 0.28f else 0.5f), RoundedCornerShape(8.dp))
+                    .padding(2.dp)
+            ) { DesktopThumbnail(a.isDark, a.accent, Modifier.fillMaxWidth(), corner = 5.dp) }
+            Box(Modifier.width(34.dp).height(6.dp).background(a.textColor.copy(alpha = 0.3f)))
+            Box(Modifier.width(70.dp).height(4.dp).background(a.textColor.copy(alpha = 0.3f), RoundedCornerShape(2.dp)))
+        }
+    }
+    @Composable fun Names(modifier: Modifier) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(name, color = a.textColor, fontSize = (22 * a.scale).sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(model, color = a.textColor.copy(alpha = 0.66f), fontSize = (13 * a.scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "Android ${Build.VERSION.RELEASE}",
+                color = a.textColor.copy(alpha = 0.55f), fontSize = (12 * a.scale).sp
+            )
+        }
+    }
+    if (wide) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(22.dp)
+        ) {
+            Picture(Modifier.width(190.dp))
+            Names(Modifier.weight(1f))
+        }
+    } else {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Picture(Modifier.fillMaxWidth(0.7f).widthIn(max = 220.dp))
+            Names(Modifier.fillMaxWidth())
         }
     }
 }
@@ -472,13 +736,14 @@ private fun SettingsTile(
 ) {
     var pressed by remember { mutableStateOf(false) }
     val fill = when {
-        pressed -> if (isDark) Color(0xFF353535) else Color(0xFFF0F0F0)
+        pressed -> if (isDark) Color(0xFF2B2B2B) else Color(0xFFEDEDED)
         else    -> settingsStrongCard(isDark)
     }
     Row(
         modifier = modifier
             .heightIn(min = 84.dp)
             .clip(RoundedCornerShape(8.dp))
+            .cardHaze(isDark, RoundedCornerShape(8.dp))
             .background(fill)
             .border(1.dp, stroke, RoundedCornerShape(8.dp))
             .pointerInput(Unit) {
@@ -491,7 +756,7 @@ private fun SettingsTile(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        CategoryIconView(cat.icon, modifier = Modifier.size(34.dp), tint = accent)
+        CategoryIconView(cat.icon, modifier = Modifier.size(34.dp), tint = cat.tint)
         Column(Modifier.weight(1f)) {
             Text(
                 ui(cat.label), color = textColor, fontSize = (14.5f * scale).sp,
@@ -535,7 +800,10 @@ internal data class ScreenArgs(
     val ctx       : Context,
     // Computed once per screen instead of re-deriving `uiState?.textScale ?: 1f`
     // (a null-check + boxing) at every one of the ~150 call sites that need it.
-    val scale     : Float = uiState?.textScale ?: 1f
+    val scale     : Float = uiState?.textScale ?: 1f,
+    // Sub-page inside a category (e.g. Personalization › Themes); null = the category's own page.
+    val sub       : String? = null,
+    val onSub     : (String?) -> Unit = {}
 )
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -553,9 +821,10 @@ internal fun SettingsGroup(title: String, a: ScreenArgs, content: @Composable Co
             fontWeight = FontWeight.SemiBold,
             modifier   = Modifier.padding(start = 2.dp))
         Card(
+            modifier = Modifier.cardHaze(a.isDark, RoundedCornerShape(8.dp)),
             colors = CardDefaults.cardColors(containerColor = a.surfaceBg),
             shape  = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, if (a.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)),
+            border = BorderStroke(1.dp, settingsStroke(a.isDark)),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) { Column(modifier = Modifier.padding(4.dp), content = content) }
     }
@@ -601,6 +870,10 @@ internal fun SToggle(
             Text(label, color = a.textColor, fontSize = (14 * (a.scale)).sp, fontWeight = FontWeight.Normal)
             if (sub.isNotEmpty()) Text(sub, color = a.textColor.copy(alpha = 0.68f), fontSize = (12 * (a.scale)).sp)
         }
+        Text(
+            if (checked) ui("On") else ui("Off"),
+            color = a.textColor.copy(alpha = 0.8f), fontSize = (12.5f * (a.scale)).sp
+        )
         Switch(
             checked         = checked,
             onCheckedChange = { onToggle() },
@@ -743,7 +1016,7 @@ internal fun divColor(a: ScreenArgs) = a.textColor.copy(alpha = 0.05f)
 // there's only one copy of this logic now, just a new place to reach it.
 // ─────────────────────────────────────────────────────────────────────────────
 @Composable
-private fun PersonalizationSection(a: ScreenArgs) {
+internal fun PersonalizationSection(a: ScreenArgs) {
     val tc  = a.textColor
     val tcm = a.textColor.copy(alpha = 0.6f)
     val acc = a.accent
@@ -1265,48 +1538,9 @@ private fun PersonalizationSection(a: ScreenArgs) {
 // ─────────────────────────────────────────────────────────────────────────────
 @Composable
 private fun AppearanceSettings(a: ScreenArgs) {
-
-    // Ordered by how often people reach for them: look and feel first, then the taskbar, then the
-    // performance switch.
-
-    // ── Personalization ─────────────────────────────────────────────────────
-    // Wallpaper, theme, colours, desktop icons. Right-click → Personalize on the desktop opens
-    // Settings straight to this page (see Desktop.kt's onPersonalize).
-    PersonalizationSection(a)
-
-    // ── Taskbar ─────────────────────────────────────────────────────────────
-    TaskbarSizeSection(a)
-
-    // ── Start & Search size ─────────────────────────────────────────────────
-    // Compact by default (Windows 11's Start and Search don't fill the screen); this switches on
-    // the bigger layout.
-    var largeShell by remember { mutableStateOf(ShellSizePrefs.isLarge(a.ctx)) }
-    SettingsGroup(ui("Start and Search"), a) {
-        SToggle(
-            icon = FluentIcons.Regular.Apps,
-            label = ui("Larger Start and Search"),
-            sub = ui("Make the Start menu and Search panel bigger. Off keeps them compact, like Windows 11"),
-            a = a,
-            checked = largeShell
-        ) {
-            largeShell = !largeShell
-            ShellSizePrefs.setLarge(a.ctx, largeShell)
-        }
-    }
-
-    // ── Effects & performance ───────────────────────────────────────────────
-    // Global switch for every Acrylic/Mica blur (windows, taskbar, Start, flyouts). Off = flat,
-    // opaque surfaces and no blur sampling at all — the fastest option on slower devices.
-    SettingsGroup(stringResource(R.string.effects_and_performance), a) {
-        val transparencyOn = a.uiState?.transparencyEffects ?: true
-        SToggle(
-            icon = FluentIcons.Regular.TopSpeed,
-            label = stringResource(R.string.transparency_effects),
-            sub = stringResource(R.string.transparency_effects_desc),
-            a = a,
-            checked = transparencyOn
-        ) { a.vm?.setTransparencyEffects(!transparencyOn) }
-    }
+    // Windows 11 Personalization: a home page of links (Background, Colors, Themes, Start,
+    // Taskbar) with sub-pages. The sub-page is chosen by a.sub and shown in the page header.
+    PersonalizationPage(a)
 }
 
 /**
@@ -1316,12 +1550,11 @@ private fun AppearanceSettings(a: ScreenArgs) {
  * leaves a gap or an overlap.
  */
 @Composable
-private fun TaskbarSizeSection(a: ScreenArgs) {
+internal fun TaskbarSizeSection(a: ScreenArgs) {
     val ctx = a.ctx
     val scale = a.scale
     var selected by remember { mutableStateOf(TaskbarSizePrefs.get(ctx)) }
     val automatic = remember { TaskbarSizePrefs.automaticLevel() }
-    val shown = TaskbarSizes.forLevel(if (selected == TaskbarSizeSetting.AUTOMATIC) automatic else selected)
 
     fun nameOf(level: TaskbarSizeSetting) = when (level) {
         TaskbarSizeSetting.AUTOMATIC   -> "Automatic"
@@ -1332,37 +1565,12 @@ private fun TaskbarSizeSection(a: ScreenArgs) {
     }
 
     SettingsGroup(ui("Taskbar"), a) {
-        // Live preview at true size
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (a.isDark) Color(0xFF1C1C1C) else Color(0xFFE9E9E9))
-                .border(1.dp, a.textColor.copy(alpha = 0.10f), RoundedCornerShape(6.dp))
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(shown.heightDp.dp).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                repeat(5) { i ->
-                    Box(
-                        modifier = Modifier
-                            .size(shown.iconDp.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(if (i == 0) a.accent else a.textColor.copy(alpha = 0.28f))
-                    )
-                }
-            }
-        }
-
         TaskbarSizeSetting.entries.forEach { option ->
             val isSelected = selected == option
             val detail = when (option) {
                 TaskbarSizeSetting.AUTOMATIC ->
-                    ui("Best fit for this screen (now ${nameOf(automatic)}, ${TaskbarSizes.forLevel(automatic).heightDp} dp)")
-                TaskbarSizeSetting.SMALL -> ui("${TaskbarSizes.SMALL.heightDp} dp, the default")
+                    ui("Best fit for this screen (now ${nameOf(automatic)}, ${TaskbarSizes.forLevel(automatic).heightDp} dp) — recommended")
+                TaskbarSizeSetting.SMALL -> "${TaskbarSizes.SMALL.heightDp} dp"
                 else -> "${TaskbarSizes.forLevel(option).heightDp} dp"
             }
             Row(

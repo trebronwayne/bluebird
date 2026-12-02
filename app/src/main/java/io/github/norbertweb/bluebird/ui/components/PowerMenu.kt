@@ -111,7 +111,8 @@ fun PowerMenuButton(
             onDismissRequest = { showPowerMenu = false },
             anchorToParent = true,
             preferAbove = true,
-            alignEnd = true
+            alignEnd = true,
+            offset = androidx.compose.ui.unit.DpOffset(0.dp, 6.dp)
         ) {
             BluebirdMenuItem(
                 text = { Text(stringResource(R.string.restart)) },

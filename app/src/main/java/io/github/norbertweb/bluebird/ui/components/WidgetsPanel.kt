@@ -998,7 +998,9 @@ fun WidgetsPanel(
         AcrylicSurface(
             modifier = Modifier.width(panelWidth).fillMaxHeight(),
             isDark = isDark, accent = accent, cornerRadius = PANEL_CORNER,
-            hazeState = hazeState
+            hazeState = hazeState,
+            // Backdrop slightly darker than the cards (like the dialog over its dim scrim).
+            solidBody = if (isDark) Color(0xFF181818) else Color(0xFFEDEDED)
         ) {
         Column(
             modifier = Modifier
@@ -1681,15 +1683,17 @@ private fun WidgetCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val border = shellCardBorder(isDark)
     val shape = RoundedCornerShape(8.dp)
+    val border = if (!LocalTransparencyEnabled.current && isDark) Color.Transparent else shellCardBorder(isDark)
     val density = LocalWidgetDensity.current
-    val surfaceColor = if (isDark) ShellCardDark else ShellCardLight
+    // Add-app-dialog surface: flat solid with blur off; a very light real blur behind it with blur on.
+    val surfaceColor = if (menuBlurActive()) Color.Transparent else shellSolidBody(isDark)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
+            .cardHaze(isDark, shape)
             .background(surfaceColor)
             .border(1.dp, border, shape)
     ) {

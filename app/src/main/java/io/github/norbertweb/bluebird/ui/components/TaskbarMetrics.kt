@@ -75,7 +75,7 @@ object TaskbarSizePrefs {
     fun get(ctx: Context): TaskbarSizeSetting {
         migrateOnce(ctx)
         val saved = prefs(ctx).getString(KEY, null)
-        return TaskbarSizeSetting.entries.firstOrNull { it.name == saved } ?: TaskbarSizeSetting.SMALL
+        return TaskbarSizeSetting.entries.firstOrNull { it.name == saved } ?: TaskbarSizeSetting.AUTOMATIC
     }
 
     fun set(ctx: Context, setting: TaskbarSizeSetting) {
