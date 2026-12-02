@@ -147,7 +147,7 @@ fun SearchOverlay(
 
     val searchQuery = localSearchQuery.trim()
     val normalizedQuery = searchQuery.lowercase()
-    val isWideSearchLayout = configuration.screenWidthDp >= 560
+    val isWideSearchLayout = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value } >= 560f
 
     val appResults = remember(uiState.installedApps, normalizedQuery) {
         if (normalizedQuery.isEmpty()) {

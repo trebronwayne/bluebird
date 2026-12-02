@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -147,39 +149,26 @@ fun Modifier.shellPanelSize(): Modifier {
     val w = with(density) { box.width.toDp().value.toInt() }
     val h = with(density) { box.height.toDp().value.toInt() }
     val landscape = w > h
-    // Portrait phone (the reference layout, 0.94 x 0.70): kept exactly.
-    // Landscape: Windows 11 keeps Start narrow and lets it grow TALL, so use a slim column that
-    // uses almost the whole short height instead of a wide, flat strip.
-    // Tablets / desktops: a fixed-feel panel that scales with the screen but never sprawls.
-    val widthFraction: Float
-    val maxW: Int
-    val heightFraction: Float
-    val maxH: Int
-    when {
-        landscape && h < 600 -> {          // landscape phone
-            widthFraction = if (large) 0.62f else 0.50f
-            maxW = if (large) 560 else 440
-            heightFraction = 0.94f
-            maxH = 700
-        }
-        w >= 840 -> {                      // tablet / desktop-class
-            widthFraction = if (large) 0.60f else 0.46f
-            maxW = if (large) 720 else 620
-            heightFraction = if (large) 0.84f else 0.74f
-            maxH = if (large) 820 else 720
-        }
-        else -> {                          // portrait phone / small tablet portrait
-            widthFraction = 0.94f
-            maxW = if (large) 640 else 560
-            heightFraction = if (large) 0.82f else 0.70f
-            maxH = if (large) 760 else 640
-        }
+    // Sizes are worked out in dp from the REAL window, one continuous rule instead of device classes:
+    //  • Width: 94% of the window on narrow screens, never wider than a comfortable Start width.
+    //  • Height: as tall as the content wants (a fixed comfortable height), but on SHORT windows it
+    //    takes nearly the whole height (minus the taskbar) so Pinned is never squeezed out. On a tall
+    //    window it stops growing; it never stretches with the screen.
+    //  • Very short landscape phones keep the slim tall column.
+    val targetW: Float
+    val targetH: Float
+    if (landscape && h < 500) {
+        targetW = minOf(w * (if (large) 0.62f else 0.50f), (if (large) 560f else 440f))
+        targetH = minOf(h * 0.94f, 700f)
+    } else {
+        val desiredW = if (large) 640f else 560f
+        val desiredH = if (large) 820f else 700f
+        targetW = minOf(w * 0.94f, desiredW)
+        targetH = minOf(desiredH, maxOf(h - 80f, h * 0.90f))
     }
-    return this
-        .fillMaxWidth(widthFraction)
-        .fillMaxHeight(heightFraction)
-        .widthIn(min = 300.dp, max = maxW.dp)
-        .heightIn(min = 240.dp, max = maxH.dp)
+    val outW = targetW.coerceAtLeast(minOf(300f, w * 0.94f))
+    val outH = targetH.coerceAtLeast(minOf(240f, h * 0.94f))
+    return this.width(outW.dp).height(outH.dp)
 }
 
 /** Fill only (no scrim / edge): Haze Acrylic with blur on, the dialog's flat solid colour with it off. */
