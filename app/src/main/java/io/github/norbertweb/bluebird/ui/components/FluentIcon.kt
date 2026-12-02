@@ -480,5 +480,6 @@ fun iconForKey(key: String): androidx.compose.ui.graphics.vector.ImageVector = w
 
     io.github.norbertweb.bluebird.WindowIconKey.WEB_APP          -> FluentIcon.Globe
     io.github.norbertweb.bluebird.WindowIconKey.COPY_PROGRESS    -> FluentIcon.Copy
+    io.github.norbertweb.bluebird.WindowIconKey.PROPERTIES       -> FluentIcon.Window
     else                                                          -> FluentIcon.Window
 }

@@ -91,7 +91,7 @@ fun Win11SearchBox(
 
     val fill = shellSearchFieldFill(isDark, focused)
     val stroke = if (isDark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.07f)
-    val focusLine = if (focused) accent else Color.Transparent
+    val focusLine = if (focused) accent else if (isDark) Color.White.copy(alpha = 0.42f) else Color.Black.copy(alpha = 0.42f)
     val localFocus = focusRequester ?: remember { FocusRequester() }
 
     Row(
@@ -102,7 +102,7 @@ fun Win11SearchBox(
             .background(fill)
             .drawBehind {
                 // Bottom accent line, clipped by the pill so its ends curve like WinUI's.
-                val h = 2.dp.toPx()
+                val h = (if (focused) 2.dp else 1.dp).toPx()
                 drawRect(focusLine, topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
             }
             .border(1.dp, stroke, shape)

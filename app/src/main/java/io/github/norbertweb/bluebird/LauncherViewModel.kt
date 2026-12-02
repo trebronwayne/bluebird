@@ -97,7 +97,7 @@ enum class LauncherScreen {
     DESKTOP, SETTINGS, FILE_EXPLORER, BROWSER,
     CALCULATOR, CALENDAR, MEDIA_PLAYER, IMAGE_VIEWER,
     WORD_IMPRESS, BLUEBIRD_STORE, RECYCLE_BIN, PremiumTextEditorScreen,
-    TERMINAL, PROGRAM_MANAGER, WEB_APP_VIEWER, COPY_PROGRESS
+    TERMINAL, PROGRAM_MANAGER, WEB_APP_VIEWER, COPY_PROGRESS, PROPERTIES
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -189,6 +189,7 @@ object WindowIconKey {
     // (e.g. favicon fetch failed) — grouping key is "webapp:<id>", this is just the glyph.
     const val WEB_APP          = "web_app"
     const val COPY_PROGRESS    = "copy"
+    const val PROPERTIES       = "properties"
 }
 
 data class UserProfile(
@@ -1751,6 +1752,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             LauncherScreen.TERMINAL        -> "Terminal"
             LauncherScreen.PROGRAM_MANAGER -> "Program Manager"
             LauncherScreen.WEB_APP_VIEWER -> "Web Apps Viewer"
+            LauncherScreen.PROPERTIES -> extras["path"]?.let { "${File(it).name.ifBlank { "Item" }} Properties" } ?: "Properties"
 
             else                         -> "Window"
         }
@@ -1814,6 +1816,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             LauncherScreen.BLUEBIRD_STORE      -> WindowIconKey.BLUEBIRD_STORE
             LauncherScreen.RECYCLE_BIN   -> WindowIconKey.RECYCLE_BIN
             LauncherScreen.TERMINAL        -> WindowIconKey.TERMINAL
+            LauncherScreen.PROPERTIES      -> WindowIconKey.PROPERTIES
 
 
 

@@ -332,8 +332,9 @@ fun StartMenu(
     // Landscape phones are only ~360 dp tall. A fixed 520 dp minimum made Start taller than the
     // screen, so the bottom (Recommended + user/power bar) was pushed off-screen under the pinned
     // grid. Size from the real screen instead, and drop Recommended when space is short.
-    val screenConfig = androidx.compose.ui.platform.LocalConfiguration.current
-    val compactHeight = screenConfig.screenHeightDp < 600
+    val liveDensity = androidx.compose.ui.platform.LocalDensity.current
+    val liveHeightDp = with(liveDensity) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp().value }
+    val compactHeight = liveHeightDp < 600f
     // Short + wide (landscape phone): put Recommended beside Pinned instead of dropping it, so
     // neither section is squeezed and no icon gets clipped.
     val sideBySide = false // landscape Start is a slim tall column now; Recommended stays hidden when short

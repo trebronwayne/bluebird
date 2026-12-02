@@ -50,6 +50,8 @@ fun appIconRes(screen: LauncherScreen?, recycleBinFull: Boolean = false): Int? =
     LauncherScreen.BLUEBIRD_STORE         -> R.drawable.ic_app_bluebird_store
     LauncherScreen.PROGRAM_MANAGER        -> R.drawable.ic_app_program_manager
     LauncherScreen.COPY_PROGRESS          -> R.drawable.ic_app_copy_progress
+    // Fallback until a dedicated Properties icon PNG is added: replace ic_app_generic with it.
+    LauncherScreen.PROPERTIES             -> R.drawable.ic_app_generic
     LauncherScreen.WEB_APP_VIEWER         -> R.drawable.ic_app_web_app
     LauncherScreen.TERMINAL               -> R.drawable.ic_app_terminal
     LauncherScreen.RECYCLE_BIN            ->
@@ -78,6 +80,7 @@ fun windowIconRes(key: String): Int = when {
     key == WindowIconKey.TERMINAL                -> R.drawable.ic_app_terminal
     key == WindowIconKey.PROGRAM_MANAGER         -> R.drawable.ic_app_program_manager
     key == WindowIconKey.COPY_PROGRESS           -> R.drawable.ic_app_copy_progress
+    key == WindowIconKey.PROPERTIES              -> R.drawable.ic_app_generic
     key == WindowIconKey.WEB_APP || key.startsWith("bpk:") -> R.drawable.ic_app_web_app
     else                                         -> R.drawable.ic_app_generic
 }

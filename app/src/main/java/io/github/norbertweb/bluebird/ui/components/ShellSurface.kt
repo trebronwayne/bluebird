@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -136,11 +137,15 @@ object ShellSizePrefs {
 @Composable
 fun Modifier.shellPanelSize(): Modifier {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    @Suppress("UNUSED_VARIABLE") val v = ShellSizePrefs.version
-    val large = ShellSizePrefs.isLarge(ctx)
-    val cfg = LocalConfiguration.current
-    val w = cfg.screenWidthDp
-    val h = cfg.screenHeightDp
+    val ver = ShellSizePrefs.version
+    // Cached: reading SharedPreferences on every recomposition (Start/Search recompose a lot while
+    // they animate in) was slow, and a stale cached Configuration kept the OLD size until restart.
+    val large = remember(ver) { ShellSizePrefs.isLarge(ctx) }
+    // Live window size (updates the moment the window resizes / rotates), not Configuration.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val box = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val w = with(density) { box.width.toDp().value.toInt() }
+    val h = with(density) { box.height.toDp().value.toInt() }
     val landscape = w > h
     // Portrait phone (the reference layout, 0.94 x 0.70): kept exactly.
     // Landscape: Windows 11 keeps Start narrow and lets it grow TALL, so use a slim column that
@@ -227,7 +232,7 @@ fun Modifier.menuHaze(isDark: Boolean, shape: Shape): Modifier =
 /** Cards (Settings, Widgets): the same dialog colour with only a very small real blur behind it. */
 @Composable
 fun Modifier.cardHaze(isDark: Boolean, shape: Shape): Modifier =
-    softHaze(isDark, shape, blur = 6.dp, tintAlpha = if (isDark) 0.74f else 0.78f, underlay = 0.45f)
+    softHaze(isDark, shape, blur = 5.dp, tintAlpha = if (isDark) 0.88f else 0.90f, underlay = 0.62f)
 
 /**
  * No-op when blur is off or no HazeState is published. A faint underlay keeps the surface readable
@@ -258,3 +263,14 @@ private fun Modifier.softHaze(
         .background(base.copy(alpha = underlay))
         .hazeEffect(state = hz, style = style)
 }
+
+/** Menus drop their elevation shadow when blurred (a shadow under a see-through fill looks like a smudge). */
+@Composable
+fun menuElevation(): androidx.compose.ui.unit.Dp =
+    if (menuBlurActive()) 0.dp else StrongMenuElevation
+
+/** Faint edge for blurred menus; the usual dialog edge otherwise. */
+@Composable
+fun menuEdge(isDark: Boolean): Color =
+    if (menuBlurActive()) { if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.09f) }
+    else strongMenuBorder(isDark)

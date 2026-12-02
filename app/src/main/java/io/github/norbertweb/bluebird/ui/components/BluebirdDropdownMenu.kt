@@ -98,17 +98,16 @@ fun BluebirdDropdownMenu(
             )
         }
     }
-    Popup(
+    HostedPopup(
         popupPositionProvider = provider,
-        onDismissRequest = onDismissRequest,
-        properties = PopupProperties(focusable = true)
+        onDismissRequest = onDismissRequest
     ) {
         Surface(
             modifier = Modifier.menuHaze(isDark, RoundedCornerShape(8.dp)),
             shape = RoundedCornerShape(8.dp),
             color = fill,
-            border = BorderStroke(1.dp, strongMenuBorder(isDark)),
-            shadowElevation = StrongMenuElevation
+            border = BorderStroke(1.dp, menuEdge(isDark)),
+            shadowElevation = menuElevation()
         ) {
             val itemTextColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
             androidx.compose.runtime.CompositionLocalProvider(

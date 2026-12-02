@@ -84,10 +84,13 @@ import kotlinx.coroutines.withContext
 // what lets two shortcuts to the same app have different names and icons.
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Bumps after Apply / OK so open File Explorer windows reload. */
+object ItemPropertiesBus { var version by androidx.compose.runtime.mutableIntStateOf(0) }
+
 private enum class PropsTab { GENERAL, SHORTCUT, CUSTOMIZE }
 
 @Composable
-fun ItemPropertiesDialog(
+fun ItemPropertiesPanel(
     file: File,
     isDark: Boolean,
     onDismiss: () -> Unit,
@@ -183,29 +186,17 @@ fun ItemPropertiesDialog(
         return error == null
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 430.dp),
-            shape = RoundedCornerShape(8.dp),
-            color = surface,
-            border = androidx.compose.foundation.BorderStroke(1.dp, line),
-            shadowElevation = 16.dp
-        ) {
-            Column {
-                // Title bar
-                Text(
-                    "${originalName} ${stringResource(R.string.properties)}",
-                    color = text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)
-                )
-
+    // Lives inside its own window: the window supplies the title bar (icon, name, close) and the
+    // taskbar entry, so only the tabs, the body and the OK / Cancel / Apply row are drawn here.
+    run {
+        Column(Modifier.fillMaxSize().background(surface)) {
+            run {
                 // Tabs
                 val tabs = buildList {
                     add(PropsTab.GENERAL to "General")
                     add(if (isShortcut) PropsTab.SHORTCUT to "Shortcut" else PropsTab.CUSTOMIZE to "Customize")
                 }
-                Row(Modifier.padding(horizontal = 12.dp)) {
+                Row(Modifier.padding(horizontal = 12.dp).padding(top = 8.dp)) {
                     tabs.forEach { (t, label) ->
                         val selected = tab == t
                         Column(
@@ -223,7 +214,7 @@ fun ItemPropertiesDialog(
 
                 // Body
                 Column(
-                    Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     @Composable fun Row2(label: String, value: String) {

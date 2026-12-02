@@ -3370,12 +3370,14 @@ fun Desktop(
             }
 
             if (showPropsDialog && propsTarget != null) {
-                ItemPropertiesDialog(
-                    file = propsTarget!!.file,
-                    isDark = isDark,
-                    onDismiss = { showPropsDialog = false },
-                    onChanged = { viewModel.refreshDesktopFiles() }
-                )
+                // Properties opens as its own small window (title bar, close button, taskbar entry).
+                LaunchedEffect(propsTarget) {
+                    viewModel.openWindow(
+                        io.github.norbertweb.bluebird.LauncherScreen.PROPERTIES,
+                        mapOf("path" to propsTarget!!.file.absolutePath)
+                    )
+                    showPropsDialog = false
+                }
             }
 
             // WallpaperPersonalisePanel removed from here — Personalize (see
@@ -3768,7 +3770,8 @@ private fun bluebirdMenuSurfaceColor(isDark: Boolean): Color = menuSurfaceColor(
 @Composable
 private fun bluebirdDialogSurfaceColor(isDark: Boolean): Color = popupMenuFill(isDark)
 
-private fun bluebirdMenuBorderColor(isDark: Boolean): Color = strongMenuBorder(isDark)
+@Composable
+private fun bluebirdMenuBorderColor(isDark: Boolean): Color = menuEdge(isDark)
 
 private val bluebirdMenuCorner = RoundedCornerShape(8.dp)
 
@@ -3779,10 +3782,10 @@ private fun bluebirdMenuPopup(
     content: @Composable () -> Unit
 ) {
     val posPx = IntOffset(clickWindowPos.x.roundToInt(), clickWindowPos.y.roundToInt())
-    Popup(
+    HostedPopup(
         popupPositionProvider = remember(posPx) { ClickAnchoredMenuPosition(posPx, marginPx = 12) },
         onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true, dismissOnClickOutside = true)
+        focusable = true
     ) {
         content()
     }
@@ -3824,10 +3827,10 @@ private fun bluebirdFlyoutRow(
         W11CtxRow(icon, label, tc, tcDim, hasArrow = true, enabled = enabled) { if (enabled) onToggle() }
     }
     if (isOpen && enabled) {
-        Popup(
+        HostedPopup(
             popupPositionProvider = remember(rowWindowBounds) { FlyoutMenuPosition(rowWindowBounds, marginPx = 12) },
             onDismissRequest = onCloseFlyout,
-            properties = PopupProperties(focusable = false, dismissOnClickOutside = true)
+            focusable = false
         ) {
             submenuContent()
         }
@@ -3891,7 +3894,7 @@ fun bluebirdDesktopContextMenu(
             modifier        = Modifier.width(menuW.dp).menuHaze(isDark, corner),
             shape           = corner,
             color           = bg,
-            shadowElevation = StrongMenuElevation,
+            shadowElevation = menuElevation(),
             border          = BorderStroke(1.dp, borderClr)
         ) {
             Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -3903,7 +3906,7 @@ fun bluebirdDesktopContextMenu(
                 ) {
                     Surface(
                         modifier = Modifier.width(190.dp).menuHaze(isDark, corner), shape = corner, color = bg,
-                        shadowElevation = StrongMenuElevation, border = BorderStroke(1.dp, borderClr)
+                        shadowElevation = menuElevation(), border = BorderStroke(1.dp, borderClr)
                     ) {
                         Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             W11SubRow(stringResource(R.string.large_icons),  viewMode == DesktopIconSize.LARGE,  tc, accent) { onViewChange(DesktopIconSize.LARGE) }
@@ -3935,7 +3938,7 @@ fun bluebirdDesktopContextMenu(
                 ) {
                     Surface(
                         modifier = Modifier.width(190.dp).menuHaze(isDark, corner), shape = corner, color = bg,
-                        shadowElevation = StrongMenuElevation, border = BorderStroke(1.dp, borderClr)
+                        shadowElevation = menuElevation(), border = BorderStroke(1.dp, borderClr)
                     ) {
                         Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             // "None" — the default, matching real Windows (sort isn't on until you
@@ -3967,7 +3970,7 @@ fun bluebirdDesktopContextMenu(
                 ) {
                     Surface(
                         modifier = Modifier.width(220.dp).menuHaze(isDark, corner), shape = corner, color = bg,
-                        shadowElevation = StrongMenuElevation, border = BorderStroke(1.dp, borderClr)
+                        shadowElevation = menuElevation(), border = BorderStroke(1.dp, borderClr)
                     ) {
                         Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             W11SubRowIcon(FluentIcon.Folder,      stringResource(R.string.folder),                     Color(0xFFFFC107), tc) { onNewFolder();       onDismiss() }
@@ -4030,7 +4033,7 @@ fun bluebirdIconContextMenu(
             modifier        = Modifier.width(menuW.dp).menuHaze(isDark, corner),
             shape           = corner,
             color           = bg,
-            shadowElevation = StrongMenuElevation,
+            shadowElevation = menuElevation(),
             border          = BorderStroke(1.dp, borderClr)
         ) {
             Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -4071,7 +4074,7 @@ fun bluebirdIconContextMenu(
                 ) {
                     Surface(
                         modifier = Modifier.width(190.dp).menuHaze(isDark, corner), shape = corner, color = bg,
-                        shadowElevation = StrongMenuElevation, border = BorderStroke(1.dp, borderClr)
+                        shadowElevation = menuElevation(), border = BorderStroke(1.dp, borderClr)
                     ) {
                         Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             W11SubRowIcon(FluentIcon.Open, stringResource(R.string.choose_app), tc.copy(0.8f), tc) { onOpenWith(); onDismiss() }

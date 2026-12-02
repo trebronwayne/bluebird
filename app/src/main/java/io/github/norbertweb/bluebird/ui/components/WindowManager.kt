@@ -158,6 +158,7 @@ private fun defaultSizeFor(screen: LauncherScreen): Pair<Float, Float> = when (s
 
     LauncherScreen.PROGRAM_MANAGER -> 760f to 560f
     LauncherScreen.COPY_PROGRESS   -> 360f to 300f
+    LauncherScreen.PROPERTIES      -> 372f to 500f
     else                           -> 750f to 520f
 }
 
@@ -527,7 +528,7 @@ fun FloatingWindow(
                             )
 
                             if (edge == ResizeEdge.NONE || windowState.isMaximized || isPip ||
-                                windowState.screen == LauncherScreen.COPY_PROGRESS || isFixedBpkInstaller) continue
+                                windowState.screen == LauncherScreen.COPY_PROGRESS || windowState.screen == LauncherScreen.PROPERTIES || isFixedBpkInstaller) continue
 
                             onFocus()
                             down.consume()
@@ -1104,7 +1105,7 @@ fun WindowContent(
                 windowSize         = windowSize,
                 isMaximized        = windowState.isMaximized,
                 alwaysOnTop        = alwaysOnTop,
-                canMaximize        = windowState.screen != LauncherScreen.COPY_PROGRESS && !isFixedBpkInstaller,
+                canMaximize        = windowState.screen != LauncherScreen.COPY_PROGRESS && windowState.screen != LauncherScreen.PROPERTIES && !isFixedBpkInstaller,
                 showDisabledMaximize = isFixedBpkInstaller,
                 onMinimize         = onMinimize,
                 onMaximize         = onMaximize,
@@ -1185,6 +1186,16 @@ fun WindowContent(
                     WebAppViewerScreen(isDark = isDark, app = app)
                 }
                 LauncherScreen.COPY_PROGRESS -> CopyProgressScreen(isDark = isDark, viewModel = viewModel)
+                LauncherScreen.PROPERTIES -> {
+                    val target = extras["path"]?.let { java.io.File(it) }
+                    if (target != null) {
+                        ItemPropertiesPanel(
+                            file = target, isDark = isDark,
+                            onDismiss = { viewModel.closeWindow(windowState.id) },
+                            onChanged = { viewModel.refreshDesktopFiles(); ItemPropertiesBus.version++ }
+                        )
+                    }
+                }
                 else -> {}
 
             }

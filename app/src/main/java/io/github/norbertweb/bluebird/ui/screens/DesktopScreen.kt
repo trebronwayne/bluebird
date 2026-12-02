@@ -450,6 +450,9 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
 
         // ── 14. Windows 11 "Shutting down" / "Restarting" screen. LAST so it covers everything. ──
         io.github.norbertweb.bluebird.ui.components.PowerTransitionOverlay()
+
+        // Context menus: drawn inside this window so they get the same real blur as Start / Search.
+        io.github.norbertweb.bluebird.ui.components.MenuHostLayer()
     }
 }
 

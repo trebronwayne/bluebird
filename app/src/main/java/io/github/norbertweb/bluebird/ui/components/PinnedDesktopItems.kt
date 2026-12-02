@@ -169,11 +169,12 @@ fun PinnedDesktopTile(
     }
 
     if (showProps) {
-        ItemPropertiesDialog(
-            file = file,
-            isDark = isDark,
-            onDismiss = { showProps = false },
-            onChanged = { viewModel.refreshDesktopFiles() }
-        )
+        LaunchedEffect(file) {
+            viewModel.openWindow(
+                io.github.norbertweb.bluebird.LauncherScreen.PROPERTIES,
+                mapOf("path" to file.absolutePath)
+            )
+            showProps = false
+        }
     }
 }

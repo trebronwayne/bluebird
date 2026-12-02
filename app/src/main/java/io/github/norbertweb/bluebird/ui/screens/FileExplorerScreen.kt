@@ -1697,12 +1697,17 @@ private fun FileExplorerDialogs(
     }
 
     state.propertiesTarget?.let { target ->
-        io.github.norbertweb.bluebird.ui.components.ItemPropertiesDialog(
-            file = target.file,
-            isDark = isDark,
-            onDismiss = { state.propertiesTarget = null },
-            onChanged = onReload
-        )
+        androidx.compose.runtime.LaunchedEffect(target) {
+            viewModel?.openWindow(
+                io.github.norbertweb.bluebird.LauncherScreen.PROPERTIES,
+                mapOf("path" to target.file.absolutePath)
+            )
+            state.propertiesTarget = null
+        }
+    }
+    // Reload after Properties applied a rename / icon change.
+    androidx.compose.runtime.LaunchedEffect(io.github.norbertweb.bluebird.ui.components.ItemPropertiesBus.version) {
+        if (io.github.norbertweb.bluebird.ui.components.ItemPropertiesBus.version > 0) onReload()
     }
 
 }
@@ -3299,7 +3304,7 @@ private fun ExplorerContextPopup(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val position = IntOffset(offset.x.roundToInt(), offset.y.roundToInt())
-    Popup(
+    io.github.norbertweb.bluebird.ui.components.HostedPopup(
         popupPositionProvider = object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
                 // Real Windows 11 opens the menu with its top-left corner pinned to the
@@ -3330,8 +3335,7 @@ private fun ExplorerContextPopup(
                 )
             }
         },
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true, dismissOnClickOutside = true)
+        onDismissRequest = onDismiss
     ) {
         // Fluent flyout: layered Mica-style surface with a soft border and shadow,
         // matching Windows 11's context-menu chrome rather than a flat card.
@@ -3342,8 +3346,8 @@ private fun ExplorerContextPopup(
             modifier = Modifier.width(212.dp).menuHaze(isDark, RoundedCornerShape(8.dp)),
             shape = RoundedCornerShape(8.dp),
             color = bg,
-            shadowElevation = 18.dp,
-            border = null
+            shadowElevation = io.github.norbertweb.bluebird.ui.components.menuElevation(),
+            border = androidx.compose.foundation.BorderStroke(1.dp, io.github.norbertweb.bluebird.ui.components.menuEdge(isDark))
         ) {
             Column(Modifier.padding(vertical = 4.dp), content = content)
         }
