@@ -15,7 +15,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -136,7 +134,7 @@ fun ActionCenter(
             exit = shrinkVertically() + fadeOut()
         ) {
             Column {
-                MediaCard(hazeState, t, m, textScale, prefs.visibleMedia())
+                FlyoutMediaCard(hazeState, t, m, textScale)
                 Spacer(Modifier.height(12.dp))
             }
         }
@@ -256,81 +254,6 @@ fun ActionCenter(
                     hazeState = hazeState, t = t, m = m, textScale = textScale,
                     onClose = { showAppearance = false }
                 )
-            }
-        }
-    }
-}
-
-// ───────────────────────────── Music card ───────────────────────────────────
-
-@Composable
-private fun MediaCard(
-    hazeState: dev.chrisbanes.haze.HazeState,
-    t: FlyoutTokens,
-    m: FlyoutMetrics,
-    textScale: Float,
-    media: MediaState?
-) {
-    // PLACEHOLDER: assign FlyoutHooks.media (+ onMediaPrevious / onMediaPlayPause / onMediaNext)
-    // from your music player. While it's null the card shows the empty/disabled state.
-    val connected = media != null
-    FlyoutCard(hazeState, t) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(64.dp).clip(RoundedCornerShape(6.dp)).background(t.accent.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (media?.albumArt != null) {
-                        Image(media.albumArt, null, Modifier.size(64.dp), contentScale = ContentScale.Crop)
-                    } else {
-                        FlyoutGlyphIcon(FlyoutGlyph.MusicNote, t.accent, size = 28.dp)
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    if (media != null && media.sourceApp.isNotEmpty()) {
-                        Text(media.sourceApp, color = t.textTertiary, fontSize = m.font(11f, textScale), maxLines = 1)
-                    }
-                    Text(
-                        media?.title ?: "No media playing", color = t.text,
-                        fontSize = m.font(14f, textScale), fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        media?.artist ?: "Music player not connected", color = t.textSecondary,
-                        fontSize = m.font(12f, textScale), maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Box(
-                Modifier.fillMaxWidth().height(3.dp).clip(CircleShape)
-                    .background(t.sliderInactive.copy(alpha = 0.35f))
-            ) {
-                Box(
-                    Modifier.fillMaxWidth((media?.progress ?: 0f).coerceIn(0f, 1f))
-                        .fillMaxHeight().background(t.accent)
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FlyoutIconButton(
-                    FlyoutGlyph.Previous, "Previous", t, size = 36.dp, glyphSize = 16.dp,
-                    plain = true, enabled = connected
-                ) { FlyoutHooks.onMediaPrevious?.invoke() }
-                FlyoutIconButton(
-                    if (media?.isPlaying == true) FlyoutGlyph.Pause else FlyoutGlyph.Play,
-                    if (media?.isPlaying == true) "Pause" else "Play", t,
-                    size = 40.dp, glyphSize = 20.dp, plain = true, enabled = connected
-                ) { FlyoutHooks.onMediaPlayPause?.invoke() }
-                FlyoutIconButton(
-                    FlyoutGlyph.Next, "Next", t, size = 36.dp, glyphSize = 16.dp,
-                    plain = true, enabled = connected
-                ) { FlyoutHooks.onMediaNext?.invoke() }
             }
         }
     }

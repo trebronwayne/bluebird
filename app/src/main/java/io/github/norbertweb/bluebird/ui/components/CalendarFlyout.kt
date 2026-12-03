@@ -1,5 +1,9 @@
 package io.github.norbertweb.bluebird.ui.components
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -36,36 +40,41 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.norbertweb.bluebird.R
+import io.github.norbertweb.bluebird.ui.screens.CalendarStore
+import io.github.norbertweb.bluebird.ui.screens.parseMinutes
 import io.github.norbertweb.bluebird.ui.theme.LocalTextScale
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Locale
 
 // ═══════════════════════════════════════════════════════════════════════════
-//  CalendarFlyout — Windows 11 "notification center" look
+//  CalendarFlyout — Windows 11 "notification center" look, on real data
 //
-//   ┌ Notifications card (floating, hideable) ┐   ← placeholder for Remote Config
+//   ┌ Notifications card (floating, hideable) ┐   ← NotificationCenter (Bluebird's own)
 //   └─────────────────────────────────────────┘
 //   ┌ Calendar card ──────────────────────────┐
-//   │ header: big clock + date + [bell][⚙][⌄] │
-//   │ month grid  (Su Mo Tu … / S M T …)      │
-//   │ agenda (optional)                       │
+//   │ header: big clock + date + [bell][✎][⌄] │
+//   │ month grid — tap a date to see its agenda
+//   │ agenda  ← events created in the Calendar app (CalendarStore)
 //   │ footer: − 30 mins +            ▶ Focus  │
 //   └─────────────────────────────────────────┘
-//   ┌ Appearance card (opens from the ⚙)      ┐
+//   ┌ Appearance card (opens from the ✎)      ┐
 //   └─────────────────────────────────────────┘
-//
-//  Same signature as before. Colors/accents come from FlyoutShared.kt.
 // ═══════════════════════════════════════════════════════════════════════════
 @Composable
 fun CalendarFlyout(
@@ -73,12 +82,18 @@ fun CalendarFlyout(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    // Load saved events and notifications before the first frame (idempotent, tiny files).
+    remember {
+        CalendarStore.init(context)
+        NotificationCenter.init(context)
+    }
     val prefs = rememberFlyoutPrefs()
     val t = rememberFlyoutTokens(accent, prefs)
     val m = rememberFlyoutMetrics()
     val textScale = LocalTextScale.current
 
-    // Ticks once a second: header clock + "today" reference for the grid.
+    // Ticks once a second: header clock, "in 5 min" pill, relative notification times.
     var now by remember { mutableStateOf(Calendar.getInstance()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -86,14 +101,14 @@ fun CalendarFlyout(
             delay(1000L)
         }
     }
-    // Month currently paged to; independent of the live clock.
     var displayed by remember { mutableStateOf(Calendar.getInstance()) }
+    var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
     var gridExpanded by remember { mutableStateOf(true) }
     var showAppearance by remember { mutableStateOf(false) }
-    var dndOn by remember { mutableStateOf(false) }
-    var clearedIds by remember { mutableStateOf(setOf<String>()) }
 
-    val notifications = prefs.visibleNotifications().filter { it.id !in clearedIds }
+    val today = LocalDate.of(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH))
+    val agendaDate = selectedDate ?: today
+    val agenda = buildAgenda(agendaDate, today, now, DateFormat.is24HourFormat(context))
 
     FlyoutStack(metrics = m, modifier = modifier) {
         // ── Floating notifications card (hide/show from the bell button below) ──
@@ -105,15 +120,13 @@ fun CalendarFlyout(
             Column {
                 NotificationsCard(
                     hazeState = hazeState, t = t, m = m, textScale = textScale,
-                    items = notifications,
-                    dndOn = dndOn,
+                    items = NotificationCenter.items,
+                    nowMs = now.timeInMillis,
+                    dndOn = NotificationCenter.doNotDisturb,
                     onToggleDnd = {
-                        dndOn = !dndOn
-                        FlyoutHooks.onDoNotDisturbChanged?.invoke(dndOn)
-                    },
-                    onClearAll = {
-                        clearedIds = clearedIds + notifications.map { it.id }
-                        FlyoutHooks.onClearAllNotifications?.invoke()
+                        val next = !NotificationCenter.doNotDisturb
+                        NotificationCenter.updateDoNotDisturb(next)
+                        FlyoutHooks.onDoNotDisturbChanged?.invoke(next)
                     }
                 )
                 Spacer(Modifier.height(12.dp))
@@ -125,10 +138,11 @@ fun CalendarFlyout(
             CalendarHeader(
                 now = now, t = t, m = m, textScale = textScale,
                 bigClock = prefs.showClockHeader,
-                secondaryClock = prefs.visibleSecondaryClock(),
+                secondaryClock = FlyoutHooks.secondaryClockLabel,
                 gridExpanded = gridExpanded,
                 onToggleGrid = { gridExpanded = !gridExpanded },
                 notificationsShown = prefs.showNotifications,
+                unreadCount = NotificationCenter.unreadCount,
                 onToggleNotifications = { prefs.updateShowNotifications(!prefs.showNotifications) },
                 appearanceOpen = showAppearance,
                 onToggleAppearance = { showAppearance = !showAppearance }
@@ -142,7 +156,10 @@ fun CalendarFlyout(
             ) {
                 Column(Modifier.fillMaxWidth().background(t.sectionTint)) {
                     MonthNavRow(displayed, now, t, m, textScale) { displayed = it }
-                    MonthGrid(displayed, now, t, m, textScale, prefs.weekStartsMonday)
+                    MonthGrid(
+                        displayed, now, t, m, textScale, prefs.weekStartsMonday,
+                        selectedDate = selectedDate, onSelect = { selectedDate = it }
+                    )
                     Spacer(Modifier.height(8.dp))
                 }
             }
@@ -150,7 +167,8 @@ fun CalendarFlyout(
             if (prefs.showAgenda) {
                 if (gridExpanded) FlyoutDivider(t)
                 AgendaSection(
-                    events = prefs.visibleAgenda(), t = t, m = m, textScale = textScale,
+                    events = agenda, isToday = agendaDate == today, date = agendaDate,
+                    t = t, m = m, textScale = textScale,
                     maxHeight = when {
                         !gridExpanded -> 380.dp
                         m.compactHeight -> 140.dp
@@ -183,6 +201,57 @@ fun CalendarFlyout(
     }
 }
 
+// ───────────────────────────── Agenda data (real events) ────────────────────
+
+private fun durationText(minutes: Int): String = when {
+    minutes < 60 -> "$minutes min"
+    minutes % 60 == 0 -> "${minutes / 60} hr"
+    else -> "${minutes / 60} hr ${minutes % 60} min"
+}
+
+/** Turns the Calendar app's events for [date] into agenda rows. */
+private fun buildAgenda(date: LocalDate, today: LocalDate, now: Calendar, is24: Boolean): List<AgendaEvent> {
+    val nowMin = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+    val fmt = DateTimeFormatter.ofPattern(if (is24) "HH:mm" else "h:mm a", Locale.getDefault())
+    val events = CalendarStore.occurrencesOn(date)
+
+    // The next timed event starting within the hour gets the "in 5 min" pill (today only).
+    val soonId: Int? = if (date == today) {
+        events.firstOrNull { !it.isAllDay && (parseMinutes(it.time) ?: -1) > nowMin }
+            ?.takeIf { (parseMinutes(it.time) ?: Int.MAX_VALUE) - nowMin <= 60 }
+            ?.id
+    } else null
+
+    return events.map { ev ->
+        val start = if (ev.isAllDay) null else parseMinutes(ev.time)
+        val end = if (ev.isAllDay) null else parseMinutes(ev.endTime)
+        val untilStart = if (start != null) start - nowMin else 0
+        AgendaEvent(
+            id = ev.id,
+            startLabel = if (start == null) "All day" else fmt.format(LocalTime.of(start / 60, start % 60)),
+            durationLabel = if (start != null && end != null && end > start) durationText(end - start) else "",
+            title = ev.title,
+            location = ev.location,
+            color = ev.color,
+            recurring = ev.repeat != io.github.norbertweb.bluebird.ui.screens.CalRepeat.NONE,
+            muted = ev.reminderMinutes < 0,
+            meetingUrl = ev.meetingUrl,
+            chatUrl = ev.chatUrl,
+            startsInLabel = if (ev.id == soonId) {
+                if (untilStart >= 60) "in 1 hr" else "in $untilStart min"
+            } else null,
+            isPast = date < today || (date == today && end != null && end <= nowMin)
+        )
+    }
+}
+
+private fun openLink(context: Context, url: String) {
+    if (url.isBlank()) return
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
 // ───────────────────────────── Notifications card ───────────────────────────
 
 @Composable
@@ -191,11 +260,15 @@ private fun NotificationsCard(
     t: FlyoutTokens,
     m: FlyoutMetrics,
     textScale: Float,
-    items: List<FlyoutNotification>,
+    items: List<BluebirdNotification>,
+    nowMs: Long,
     dndOn: Boolean,
-    onToggleDnd: () -> Unit,
-    onClearAll: () -> Unit
+    onToggleDnd: () -> Unit
 ) {
+    val context = LocalContext.current
+    val logo = rememberAppLogo()
+    val unread = items.count { !NotificationCenter.isRead(it.id) }
+
     FlyoutCard(hazeState, t) {
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
@@ -203,20 +276,40 @@ private fun NotificationsCard(
         ) {
             Text(
                 "Notifications", color = t.text, fontSize = m.font(14f, textScale),
-                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
+                fontWeight = FontWeight.SemiBold
             )
+            if (unread > 0) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier.clip(CircleShape).background(t.accent).padding(horizontal = 7.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "$unread", color = t.onAccent, fontSize = m.font(11f, textScale),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
             FlyoutIconButton(
                 FlyoutGlyph.BellZ, "Do not disturb", t,
                 size = 28.dp, glyphSize = 16.dp, active = dndOn, onClick = onToggleDnd
             )
             if (items.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
-                FlyoutTextButton("Clear all", t, m, textScale, onClick = onClearAll)
+                FlyoutTextButton("Clear all", t, m, textScale) { NotificationCenter.clearAll() }
             }
         }
 
+        if (dndOn) {
+            Text(
+                "Do not disturb is on",
+                color = t.textTertiary, fontSize = m.font(12f, textScale),
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
+            )
+        }
+
         if (items.isEmpty()) {
-            // PLACEHOLDER: assign FlyoutHooks.notifications from Firebase Remote Config to fill this card.
             Box(
                 Modifier.fillMaxWidth().height(if (m.compactHeight) 96.dp else 188.dp),
                 contentAlignment = Alignment.Center
@@ -224,95 +317,111 @@ private fun NotificationsCard(
                 Text("No new notifications", color = t.text, fontSize = m.font(13f, textScale))
             }
         } else {
-            Column(
-                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items.groupBy { it.appName }.forEach { (app, group) ->
-                    NotificationGroup(app, group, t, m, textScale)
+            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                // Group header: the app logo and name, as on Windows.
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        Modifier.size(20.dp).clip(RoundedCornerShape(5.dp)).background(t.itemFill),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (logo != null) Image(logo, null, Modifier.size(20.dp))
+                    }
+                    Text("Bluebird", color = t.text, fontSize = m.font(13f, textScale), modifier = Modifier.weight(1f))
+                    Text("${items.size}", color = t.textTertiary, fontSize = m.font(12f, textScale))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items.forEach { n -> NotificationItem(n, nowMs, t, m, textScale, context) }
                 }
             }
         }
     }
 }
 
+/**
+ * One notification:
+ *   CATEGORY · 5 min ago                 Important   ✕
+ *   Title (semi-bold)
+ *   Message (up to three lines; tap to expand)
+ *   [ Action ]
+ */
 @Composable
-private fun NotificationGroup(
-    app: String,
-    group: List<FlyoutNotification>,
+private fun NotificationItem(
+    n: BluebirdNotification,
+    nowMs: Long,
     t: FlyoutTokens,
     m: FlyoutMetrics,
-    textScale: Float
+    textScale: Float,
+    context: Context
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val unread = !NotificationCenter.isRead(n.id)
+    val important = n.priority == NotificationPriority.HIGH
     val shape = RoundedCornerShape(8.dp)
-    Column {
-        Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                Modifier.size(20.dp).clip(RoundedCornerShape(5.dp)).background(group.first().appColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    app.take(1).uppercase(), color = Color.White,
-                    fontSize = m.font(11f, textScale), fontWeight = FontWeight.Bold
-                )
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(shape)
+            .background(t.itemFill)
+            .border(1.dp, t.itemStroke, shape)
+            .clickable {
+                expanded = !expanded
+                NotificationCenter.markRead(n.id)
             }
-            Text(app, color = t.text, fontSize = m.font(13f, textScale))
-        }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(t.itemFill)
-                .border(1.dp, t.itemStroke, shape)
-                .padding(12.dp)
-        ) {
-            Row(
-                Modifier.clickable { expanded = !expanded },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(group.first().timeLabel, color = t.textSecondary, fontSize = m.font(13f, textScale))
-                FlyoutGlyphIcon(
-                    if (expanded) FlyoutGlyph.ChevronUp else FlyoutGlyph.ChevronDown,
-                    t.textSecondary, size = 12.dp
-                )
-            }
-            val shown = if (expanded) group else group.take(1)
-            shown.forEach { n ->
-                Row(
-                    Modifier.padding(top = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(t.accent.copy(alpha = 0.25f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (n.avatar != null) {
-                            Image(n.avatar, null, Modifier.size(40.dp), contentScale = ContentScale.Crop)
-                        } else {
-                            Text(
-                                n.title.take(1).uppercase(), color = t.text,
-                                fontSize = m.font(15f, textScale), fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(n.title, color = t.text, fontSize = m.font(15f, textScale), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(n.body, color = t.textSecondary, fontSize = m.font(14f, textScale), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    }
+    ) {
+        if (important) Box(Modifier.width(3.dp).fillMaxHeight().background(t.accent))
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (unread) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(t.accent))
+                    Spacer(Modifier.width(6.dp))
                 }
+                Text(
+                    n.category.label.uppercase(), color = t.textTertiary,
+                    fontSize = m.font(10.5f, textScale), fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.5.sp, maxLines = 1
+                )
+                Text(
+                    "  ·  " + notificationTimeLabel(n.createdAt, nowMs), color = t.textTertiary,
+                    fontSize = m.font(11f, textScale), maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+                if (important) {
+                    Text(
+                        "Important", color = if (t.isDark) t.accent else t.text,
+                        fontSize = m.font(11f, textScale), fontWeight = FontWeight.SemiBold
+                    )
+                }
+                FlyoutIconButton(
+                    FlyoutGlyph.Close, "Dismiss notification", t,
+                    size = 28.dp, glyphSize = 11.dp, plain = true
+                ) { NotificationCenter.dismiss(n.id) }
             }
-            val extra = group.size - shown.size
-            if (extra > 0) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                n.title, color = t.text, fontSize = m.font(14f, textScale),
+                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 6.dp)
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                n.message, color = t.textSecondary, fontSize = m.font(13f, textScale),
+                maxLines = if (expanded) 12 else 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 6.dp)
+            )
+            if (n.actionLabel != null && n.actionUri != null) {
                 Spacer(Modifier.height(10.dp))
-                FlyoutTextButton(
-                    "+$extra notification" + if (extra > 1) "s" else "", t, m, textScale
-                ) { expanded = true }
+                FlyoutTextButton(n.actionLabel, t, m, textScale) {
+                    NotificationCenter.markRead(n.id)
+                    val uri = n.actionUri
+                    if (uri.startsWith("http://", true) || uri.startsWith("https://", true)) openLink(context, uri)
+                    else FlyoutHooks.onNotificationAction?.invoke(uri)
+                }
             }
         }
     }
@@ -331,6 +440,7 @@ private fun CalendarHeader(
     gridExpanded: Boolean,
     onToggleGrid: () -> Unit,
     notificationsShown: Boolean,
+    unreadCount: Int,
     onToggleNotifications: () -> Unit,
     appearanceOpen: Boolean,
     onToggleAppearance: () -> Unit
@@ -372,7 +482,8 @@ private fun CalendarHeader(
             FlyoutIconButton(
                 glyph = if (notificationsShown) FlyoutGlyph.Bell else FlyoutGlyph.BellSlash,
                 description = if (notificationsShown) "Hide notifications card" else "Show notifications card",
-                t = t, size = 28.dp, glyphSize = 15.dp, onClick = onToggleNotifications
+                t = t, size = 28.dp, glyphSize = 15.dp,
+                badge = !notificationsShown && unreadCount > 0, onClick = onToggleNotifications
             )
             Spacer(Modifier.width(6.dp))
             // Appearance (accent color + options)
@@ -471,7 +582,9 @@ private fun MonthGrid(
     t: FlyoutTokens,
     m: FlyoutMetrics,
     textScale: Float,
-    mondayFirst: Boolean
+    mondayFirst: Boolean,
+    selectedDate: LocalDate?,
+    onSelect: (LocalDate?) -> Unit
 ) {
     val year = displayed.get(Calendar.YEAR)
     val month = displayed.get(Calendar.MONTH)
@@ -500,7 +613,6 @@ private fun MonthGrid(
 
     val isCurrentMonth = year == today.get(Calendar.YEAR) && month == today.get(Calendar.MONTH)
     val todayDay = today.get(Calendar.DAY_OF_MONTH)
-    var selectedDay by remember(year, month) { mutableStateOf<Int?>(null) }
     val totalCells = ((firstDayOffset + daysInMonth + 6) / 7) * 7
 
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -529,8 +641,9 @@ private fun MonthGrid(
                             raw > daysInMonth -> raw - daysInMonth
                             else -> raw
                         }
+                        val cellDate = if (inMonth) LocalDate.of(year, month + 1, raw) else null
                         val isToday = isCurrentMonth && inMonth && raw == todayDay
-                        val isSelected = inMonth && selectedDay == raw
+                        val isSelected = cellDate != null && selectedDate == cellDate
                         Box(Modifier.weight(1f).height(cellH), contentAlignment = Alignment.Center) {
                             Box(
                                 Modifier
@@ -542,8 +655,9 @@ private fun MonthGrid(
                                         else Modifier
                                     )
                                     .then(
-                                        if (inMonth) Modifier.clickable { selectedDay = if (selectedDay == raw) null else raw }
-                                        else Modifier
+                                        if (cellDate != null) Modifier.clickable {
+                                            onSelect(if (selectedDate == cellDate) null else cellDate)
+                                        } else Modifier
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -572,11 +686,17 @@ private fun MonthGrid(
 @Composable
 private fun AgendaSection(
     events: List<AgendaEvent>,
+    isToday: Boolean,
+    date: LocalDate,
     t: FlyoutTokens,
     m: FlyoutMetrics,
     textScale: Float,
     maxHeight: Dp
 ) {
+    val context = LocalContext.current
+    val dateLabel = remember(date) {
+        date.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()))
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -586,10 +706,37 @@ private fun AgendaSection(
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        // Caption: which day this agenda is for, plus a shortcut into the Calendar app.
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (isToday) "Today" else dateLabel, color = t.textSecondary,
+                fontSize = m.font(12f, textScale), fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            if (FlyoutHooks.onOpenCalendar != null) {
+                FlyoutIconButton(
+                    FlyoutGlyph.Plus, "Add event in Calendar", t,
+                    size = 28.dp, glyphSize = 14.dp, plain = true
+                ) { FlyoutHooks.onOpenCalendar?.invoke() }
+            }
+        }
+
         if (events.isEmpty()) {
-            // PLACEHOLDER: assign FlyoutHooks.agenda to list the day's events here.
-            Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
-                Text("No upcoming events", color = t.textSecondary, fontSize = m.font(13f, textScale))
+            Column(
+                Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    if (isToday) "No events today" else "No events on this day",
+                    color = t.textSecondary, fontSize = m.font(13f, textScale)
+                )
+                if (FlyoutHooks.onOpenCalendar != null) {
+                    FlyoutTextButton("Open Calendar", t, m, textScale) { FlyoutHooks.onOpenCalendar?.invoke() }
+                }
             }
         } else {
             events.forEach { ev ->
@@ -605,32 +752,38 @@ private fun AgendaSection(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         FlyoutGlyphIcon(FlyoutGlyph.Clock, t.onAccent, size = 15.dp)
-                        Text(ev.startsInLabel, color = t.onAccent, fontSize = m.font(13f, textScale), fontWeight = FontWeight.SemiBold)
+                        Text(
+                            ev.startsInLabel, color = t.onAccent,
+                            fontSize = m.font(13f, textScale), fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
-                AgendaCard(ev, t, m, textScale)
+                AgendaCard(ev, t, m, textScale, context)
             }
         }
     }
 }
 
 @Composable
-private fun AgendaCard(ev: AgendaEvent, t: FlyoutTokens, m: FlyoutMetrics, textScale: Float) {
+private fun AgendaCard(ev: AgendaEvent, t: FlyoutTokens, m: FlyoutMetrics, textScale: Float, context: Context) {
     val shape = RoundedCornerShape(6.dp)
     Row(
         Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
+            .alpha(if (ev.isPast) 0.55f else 1f)
             .clip(shape)
             .background(t.itemFill)
             .border(1.dp, t.itemStroke, shape)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(t.accent))
+        Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(ev.color ?: t.accent))
         Column(Modifier.width(62.dp)) {
             Text(ev.startLabel, color = t.textSecondary, fontSize = m.font(13f, textScale), maxLines = 1)
-            Text(ev.durationLabel, color = t.textTertiary, fontSize = m.font(13f, textScale), maxLines = 1)
+            if (ev.durationLabel.isNotEmpty()) {
+                Text(ev.durationLabel, color = t.textTertiary, fontSize = m.font(13f, textScale), maxLines = 1)
+            }
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -638,13 +791,24 @@ private fun AgendaCard(ev: AgendaEvent, t: FlyoutTokens, m: FlyoutMetrics, textS
                 fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             if (ev.location.isNotEmpty()) {
-                Text(ev.location, color = t.textSecondary, fontSize = m.font(12f, textScale), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    ev.location, color = t.textSecondary, fontSize = m.font(12f, textScale),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
             }
-            if (ev.canJoin) {
+            if (ev.meetingUrl.isNotBlank() || ev.chatUrl.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FlyoutTextButton("Join", t, m, textScale, leading = FlyoutGlyph.Video) { FlyoutHooks.onJoinEvent?.invoke(ev) }
-                    FlyoutTextButton("Chat", t, m, textScale, leading = FlyoutGlyph.Chat) { FlyoutHooks.onChatEvent?.invoke(ev) }
+                    if (ev.meetingUrl.isNotBlank()) {
+                        FlyoutTextButton("Join", t, m, textScale, leading = FlyoutGlyph.Video) {
+                            FlyoutHooks.onJoinEvent?.invoke(ev) ?: openLink(context, ev.meetingUrl)
+                        }
+                    }
+                    if (ev.chatUrl.isNotBlank()) {
+                        FlyoutTextButton("Chat", t, m, textScale, leading = FlyoutGlyph.Chat) {
+                            FlyoutHooks.onChatEvent?.invoke(ev) ?: openLink(context, ev.chatUrl)
+                        }
+                    }
                 }
             }
         }

@@ -1,6 +1,7 @@
 package io.github.norbertweb.bluebird.ui.components
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -45,7 +46,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
@@ -83,82 +83,61 @@ import kotlin.math.sin
 
 // ───────────────────────────── Data models ──────────────────────────────────
 
-data class FlyoutNotification(
-    val id: String,
-    val appName: String,
-    val title: String,
-    val body: String,
-    val timeLabel: String = "",
-    val appColor: Color = Color(0xFF25D366),
-    val avatar: ImageBitmap? = null
-)
-
+/** One row of the flyout agenda. Built from the Calendar app's real events (see CalendarFlyout.kt). */
 data class AgendaEvent(
-    val id: String,
-    val startLabel: String,          // "9:30 AM"
-    val durationLabel: String,       // "1 hr"
+    val id: Int,
+    val startLabel: String,           // "9:30 AM"
+    val durationLabel: String,        // "1 hr", "45 min", "All day"
     val title: String,
     val location: String = "",
+    val color: Color? = null,         // the event's calendar colour
     val recurring: Boolean = false,
-    val muted: Boolean = false,
-    val canJoin: Boolean = false,    // shows Join + Chat buttons
-    val startsInLabel: String? = null // "in 5 min" pill shown above the event
+    val muted: Boolean = false,       // reminder switched off
+    val meetingUrl: String = "",      // shows the Join button
+    val chatUrl: String = "",         // shows the Chat button
+    val startsInLabel: String? = null,// "in 5 min" pill above the next event
+    val isPast: Boolean = false
 )
 
+/** Snapshot of what the media player is doing right now (read from PlaybackService, see LiveMedia.kt). */
 data class MediaState(
     val title: String,
     val artist: String,
     val sourceApp: String = "",
-    val albumArt: ImageBitmap? = null,
+    val artworkUri: Uri? = null,
+    val sourceUri: Uri? = null,
+    val isVideo: Boolean = false,
     val isPlaying: Boolean = false,
-    val progress: Float = 0f          // 0..1
+    val progress: Float = 0f,         // 0..1
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L
 )
 
-// ───────────────────────────── PLACEHOLDERS ─────────────────────────────────
-// This is where you plug things in. Everything is Compose state, so just assign
-// and the flyouts update live.
-//
-//   Firebase Remote Config  →  FlyoutHooks.notifications = parsed list
-//   Your music player       →  FlyoutHooks.media = MediaState(...)  + the on* callbacks
-//   Calendar / agenda       →  FlyoutHooks.agenda = list of AgendaEvent
+// ───────────────────────────── Wiring points ────────────────────────────────
+// Everything on the flyouts now comes from real data:
+//   • music card   → the Media3 session of your player (LiveMedia.kt)
+//   • agenda       → CalendarStore (the Calendar app's events)
+//   • notifications→ NotificationCenter
+// What is left here are optional callbacks you can set once (e.g. in your launcher root).
 object FlyoutHooks {
-    // Notifications card (Calendar flyout)
-    var notifications by mutableStateOf<List<FlyoutNotification>>(emptyList())
-    var onClearAllNotifications: (() -> Unit)? = null
+    // Open the full apps from the flyouts, e.g.  FlyoutHooks.onOpenCalendar = { viewModel.openWindow(...) }
+    var onOpenCalendar: (() -> Unit)? = null
+    var onOpenMediaPlayer: (() -> Unit)? = null
+
+    // Notification buttons with a non-http link (an in-app destination) arrive here.
+    var onNotificationAction: ((uri: String) -> Unit)? = null
     var onDoNotDisturbChanged: ((Boolean) -> Unit)? = null
 
-    // Agenda (Calendar flyout)
-    var agenda by mutableStateOf<List<AgendaEvent>>(emptyList())
+    // Override what Join / Chat do. Default: open the event's link in the browser.
     var onJoinEvent: ((AgendaEvent) -> Unit)? = null
     var onChatEvent: ((AgendaEvent) -> Unit)? = null
-    var secondaryClockLabel by mutableStateOf<String?>(null) // e.g. "6:01 PM Yesterday"
 
     // Focus session (Calendar flyout footer)
     var onFocusStart: ((minutes: Int) -> Unit)? = null
     var onFocusStop: (() -> Unit)? = null
 
-    // Music card (Action Center)
-    var media by mutableStateOf<MediaState?>(null)
-    var onMediaPrevious: (() -> Unit)? = null
-    var onMediaPlayPause: (() -> Unit)? = null
-    var onMediaNext: (() -> Unit)? = null
-}
-
-/** Demo content so you can SEE the exact design before wiring real data (Appearance → Show sample content). */
-internal object FlyoutSamples {
-    val notifications = listOf(
-        FlyoutNotification("s1", "WhatsApp", "Amanda Brady", "Hey! Can you help me out with this problem really quick?", "Yesterday"),
-        FlyoutNotification("s2", "WhatsApp", "Amanda Brady", "Are you free later today?", "Yesterday")
-    )
-    val agenda = listOf(
-        AgendaEvent("e1", "8:15 AM", "45 min", "Design Marketing Sync", "Conference room 16537/AV", recurring = true),
-        AgendaEvent("e2", "9:30 AM", "1 hr", "Planning FY2025", "Conference room 16537/AV", recurring = true, canJoin = true, startsInLabel = "in 5 min"),
-        AgendaEvent("e3", "10:30 AM", "1 hr", "Planning FY2025 marketing", muted = true),
-        AgendaEvent("e4", "12:00 PM", "1 hr", "Dentist", "Redmond Dentistry", muted = true),
-        AgendaEvent("e5", "2:30 PM", "1 hr", "People managers sync")
-    )
-    val media = MediaState("Sample song", "Sample artist", "Music", null, isPlaying = true, progress = 0.35f)
-    const val secondaryClock = "6:01 PM Yesterday"
+    // Optional second line under the date, e.g. another time zone. Hidden while null.
+    var secondaryClockLabel by mutableStateOf<String?>(null)
 }
 
 // ───────────────────────────── Persisted settings ───────────────────────────
@@ -180,8 +159,6 @@ class FlyoutPrefs private constructor(context: Context) {
         private set
     var showMedia by mutableStateOf(sp.getBoolean("showMedia", true))
         private set
-    var showSamples by mutableStateOf(sp.getBoolean("showSamples", false))
-        private set
 
     fun setAccent(id: String) { accentId = id; sp.edit().putString("accent", id).apply() }
     fun updateShowNotifications(v: Boolean) { showNotifications = v; putBool("showNotifications", v) }
@@ -190,7 +167,6 @@ class FlyoutPrefs private constructor(context: Context) {
     fun updateShowFocusBar(v: Boolean) { showFocusBar = v; putBool("showFocusBar", v) }
     fun updateWeekStartsMonday(v: Boolean) { weekStartsMonday = v; putBool("weekStartsMonday", v) }
     fun updateShowMedia(v: Boolean) { showMedia = v; putBool("showMedia", v) }
-    fun updateShowSamples(v: Boolean) { showSamples = v; putBool("showSamples", v) }
 
     private fun putBool(key: String, v: Boolean) { sp.edit().putBoolean(key, v).apply() }
 
@@ -208,19 +184,6 @@ fun rememberFlyoutPrefs(): FlyoutPrefs {
     val context = LocalContext.current
     return remember { FlyoutPrefs.get(context) }
 }
-
-// Effective content = real data from FlyoutHooks, or the demo data when "Show sample content" is on.
-internal fun FlyoutPrefs.visibleNotifications(): List<FlyoutNotification> =
-    FlyoutHooks.notifications.ifEmpty { if (showSamples) FlyoutSamples.notifications else emptyList() }
-
-internal fun FlyoutPrefs.visibleAgenda(): List<AgendaEvent> =
-    FlyoutHooks.agenda.ifEmpty { if (showSamples) FlyoutSamples.agenda else emptyList() }
-
-internal fun FlyoutPrefs.visibleMedia(): MediaState? =
-    FlyoutHooks.media ?: if (showSamples) FlyoutSamples.media else null
-
-internal fun FlyoutPrefs.visibleSecondaryClock(): String? =
-    FlyoutHooks.secondaryClockLabel ?: if (showSamples) FlyoutSamples.secondaryClock else null
 
 // ───────────────────────────── Accent presets ───────────────────────────────
 // "sky"        = Windows blue seen in the calendar screenshots (today circle, Focus)
@@ -520,6 +483,7 @@ fun FlyoutIconButton(
     active: Boolean = false,
     plain: Boolean = false,
     enabled: Boolean = true,
+    badge: Boolean = false,
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(4.dp)
@@ -540,6 +504,16 @@ fun FlyoutIconButton(
         contentAlignment = Alignment.Center
     ) {
         FlyoutGlyphIcon(glyph, if (active) t.onAccent else t.text, size = glyphSize)
+        if (badge) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 4.dp, end = 4.dp)
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(if (active) t.onAccent else t.accent)
+            )
+        }
     }
 }
 
@@ -724,7 +698,6 @@ fun FlyoutAppearanceCard(
                     ToggleRow("Music card", prefs.showMedia, t, m, textScale) { prefs.updateShowMedia(it) }
                 }
             }
-            ToggleRow("Show sample content", prefs.showSamples, t, m, textScale) { prefs.updateShowSamples(it) }
         }
     }
 }

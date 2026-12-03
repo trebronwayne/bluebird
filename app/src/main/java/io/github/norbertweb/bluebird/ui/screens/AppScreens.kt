@@ -2026,19 +2026,23 @@ data class CalEvent(
     val year: Int,
     val isAllDay: Boolean = false,
     val location: String = "",
-    val calendarId: Int = 0
+    val calendarId: Int = 0,
+    val repeat: CalRepeat = CalRepeat.NONE,
+    val reminderMinutes: Int = 15,      // minutes before the start; -1 = no reminder
+    val meetingUrl: String = "",        // shows "Join" on the flyout
+    val chatUrl: String = ""            // shows "Chat" on the flyout
 )
 
 private val CalEvent.date: LocalDate get() = LocalDate.of(year, month + 1, day)
 
-private data class CalCalendar(
+internal data class CalCalendar(
     val id: Int,
     val name: String,
     val color: Color,
     val visible: Boolean = true
 )
 
-private val calendarPalette = listOf(
+internal val calendarPalette = listOf(
     Color(0xFF0F6CBD), Color(0xFF8764B8), Color(0xFF107C10), Color(0xFFCA5010),
     Color(0xFFC239B3), Color(0xFF038387), Color(0xFFC42B1C), Color(0xFFB8860B)
 )
@@ -2051,8 +2055,13 @@ private class CalendarState {
     var miniMonth by mutableStateOf(YearMonth.now())
     var paneOpen by mutableStateOf(true)
     var overlayOpen by mutableStateOf(false)
-    var events by mutableStateOf(listOf<CalEvent>())
-    var calendars by mutableStateOf(listOf(CalCalendar(0, "Calendar", calendarPalette[0])))
+    // Backed by CalendarStore: saved to disk on every change and shared with the calendar flyout.
+    var events: List<CalEvent>
+        get() = CalendarStore.events
+        set(value) { CalendarStore.replaceEvents(value) }
+    var calendars: List<CalCalendar>
+        get() = CalendarStore.calendars
+        set(value) { CalendarStore.replaceCalendars(value) }
     var calendarsExpanded by mutableStateOf(true)
 
     fun shift(direction: Int) {
@@ -2071,7 +2080,11 @@ private class NewEventInput(
     val endTime: String,
     val isAllDay: Boolean,
     val location: String,
-    val calendarId: Int
+    val calendarId: Int,
+    val repeat: CalRepeat,
+    val reminderMinutes: Int,
+    val meetingUrl: String,
+    val chatUrl: String
 )
 
 @Immutable
@@ -2123,7 +2136,7 @@ private fun monthWeeks(ym: YearMonth, firstDow: DayOfWeek): List<List<LocalDate>
 
 private val TIME_REGEX = Regex("^\\s*(\\d{1,2})[:.](\\d{2})\\s*$")
 
-private fun parseMinutes(s: String): Int? {
+internal fun parseMinutes(s: String): Int? {
     val m = TIME_REGEX.matchEntire(s) ?: return null
     val h = m.groupValues[1].toInt()
     val mi = m.groupValues[2].toInt()
@@ -2197,7 +2210,10 @@ fun CalendarScreen(isDark: Boolean) {
         CalEnv(isDark, locale, firstDow, today, is24)
     }
 
-    val state = remember { CalendarState() }
+    val state = remember {
+        CalendarStore.init(context)
+        CalendarState()
+    }
     var showNewEvent by remember { mutableStateOf(false) }
     var showNewCalendar by remember { mutableStateOf(false) }
 
@@ -2206,11 +2222,7 @@ fun CalendarScreen(isDark: Boolean) {
     }
 
     val byDate: Map<LocalDate, List<CalEvent>> = remember(state.events, state.calendars) {
-        val visible = state.calendars.filter { it.visible }.map { it.id }.toSet()
-        state.events
-            .filter { it.calendarId in visible }
-            .sortedWith(compareBy<CalEvent>({ !it.isAllDay }, { parseMinutes(it.time) ?: 540 }))
-            .groupBy { it.date }
+        CalOccurrenceMap(state.events, state.calendars.filter { it.visible }.map { it.id }.toSet())
     }
 
     fun addEvent(input: NewEventInput) {
@@ -2227,7 +2239,11 @@ fun CalendarScreen(isDark: Boolean) {
             year = d.year,
             isAllDay = input.isAllDay,
             location = input.location.trim(),
-            calendarId = cal.id
+            calendarId = cal.id,
+            repeat = input.repeat,
+            reminderMinutes = input.reminderMinutes,
+            meetingUrl = normalizeUrl(input.meetingUrl),
+            chatUrl = normalizeUrl(input.chatUrl)
         )
     }
 
@@ -3584,6 +3600,11 @@ private fun CalNewEventDialog(
     var allDay by remember { mutableStateOf(false) }
     var location by remember { mutableStateOf("") }
     var calendarId by remember { mutableStateOf(calendars.first().id) }
+    var repeat by remember { mutableStateOf(CalRepeat.NONE) }
+    var reminderOn by remember { mutableStateOf(true) }
+    var reminderMinutes by remember { mutableStateOf(15) }
+    var meetingUrl by remember { mutableStateOf("") }
+    var chatUrl by remember { mutableStateOf("") }
 
     val startMinutes = parseMinutes(start)
     val endMinutes = parseMinutes(end)
@@ -3595,7 +3616,14 @@ private fun CalNewEventDialog(
         primaryText = ui("Save"),
         secondaryText = ui("Cancel"),
         primaryEnabled = title.isNotBlank() && timesValid,
-        onPrimary = { onAdd(NewEventInput(title, start, end, allDay, location, calendarId)) },
+        onPrimary = {
+            onAdd(
+                NewEventInput(
+                    title, start, end, allDay, location, calendarId,
+                    repeat, if (reminderOn) reminderMinutes else -1, meetingUrl, chatUrl
+                )
+            )
+        },
         onDismiss = onDismiss
     ) {
         FlText(env.longDate(date), FlType.Caption, p.textTertiary)
@@ -3699,6 +3727,78 @@ private fun CalNewEventDialog(
             isDark = env.isDark,
             modifier = Modifier.fillMaxWidth()
         )
+
+        // Repeat
+        FlText(ui("Repeat"), FlType.Caption, p.textSecondary)
+        CalChoiceRow(
+            options = CalRepeat.values().map { it to ui(it.label) },
+            selected = repeat,
+            isDark = env.isDark,
+            onSelect = { repeat = it }
+        )
+
+        // Reminder (turns into a notification before the event starts)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FlText(ui("Reminder"), FlType.Body, p.text, modifier = Modifier.weight(1f))
+            FlToggle(checked = reminderOn, onCheckedChange = { reminderOn = it }, isDark = env.isDark)
+        }
+        if (reminderOn && !allDay) {
+            CalChoiceRow(
+                options = listOf(5, 10, 15, 30, 60).map { it to (if (it == 60) "1 hr" else "$it min") + " " + ui("before") },
+                selected = reminderMinutes,
+                isDark = env.isDark,
+                onSelect = { reminderMinutes = it }
+            )
+        }
+
+        // Online meeting (shows Join / Chat on the calendar flyout)
+        FlTextBox(
+            value = meetingUrl,
+            onValueChange = { meetingUrl = it },
+            placeholder = ui("Meeting link (optional)"),
+            isDark = env.isDark,
+            modifier = Modifier.fillMaxWidth()
+        )
+        FlTextBox(
+            value = chatUrl,
+            onValueChange = { chatUrl = it },
+            placeholder = ui("Chat link (optional)"),
+            isDark = env.isDark,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+/** A row of pill choices (same look as the calendar chips in this dialog). */
+@Composable
+private fun <T> CalChoiceRow(
+    options: List<Pair<T, String>>,
+    selected: T,
+    isDark: Boolean,
+    onSelect: (T) -> Unit
+) {
+    val p = fl(isDark)
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        options.forEach { (value, label) ->
+            val isSelected = value == selected
+            val chipShape = RoundedCornerShape(16.dp)
+            Box(
+                Modifier
+                    .clip(chipShape)
+                    .border(1.dp, if (isSelected) p.accent else p.controlStroke, chipShape)
+                    .background(if (isSelected) p.accent.copy(alpha = 0.14f) else Color.Transparent)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onSelect(value) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                FlText(label, FlType.Caption, p.text, maxLines = 1)
+            }
+        }
     }
 }
 
