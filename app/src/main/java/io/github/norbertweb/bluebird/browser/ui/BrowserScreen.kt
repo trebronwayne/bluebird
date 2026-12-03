@@ -285,7 +285,8 @@ fun BrowserScreen(isDark1: Boolean) {
                 }
             }
     ) {
-        val size = edgeSizeFor(maxWidth)
+        val boxWidth = maxWidth
+        val size = edgeSizeFor(boxWidth)
         val m = edgeMetrics(size)
         val docked = size == EdgeSize.EXPANDED
         val topOffset = m.tabStripHeight + m.toolbarHeight
@@ -392,7 +393,7 @@ fun BrowserScreen(isDark1: Boolean) {
                     MenuEntry.Divider,
                     MenuEntry.Item(stringResource(R.string.browser_settings), { panel = BrowserPanel.SETTINGS }, icon = FluentIcons.Settings)
                 ),
-                colors = colors, width = minOf(310.dp, maxWidth - 16.dp), onDismiss = { menuOpen = false },
+                colors = colors, width = minOf(310.dp, boxWidth - 16.dp), onDismiss = { menuOpen = false },
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = topOffset - 4.dp, end = 8.dp)
             )
         }
@@ -415,7 +416,7 @@ fun BrowserScreen(isDark1: Boolean) {
                             bookmarks = bookmarks + fresh.map { Bookmark(title = it.title, url = it.url, faviconUrl = it.faviconUrl, faviconColor = it.faviconColor) }; persist()
                         }, icon = FluentIcons.StarBorder)
                     ),
-                    colors = colors, width = minOf(270.dp, maxWidth - 16.dp), onDismiss = { tabMenuFor = null },
+                    colors = colors, width = minOf(270.dp, boxWidth - 16.dp), onDismiss = { tabMenuFor = null },
                     modifier = Modifier.align(Alignment.TopStart).padding(top = m.tabStripHeight, start = 8.dp)
                 )
             }

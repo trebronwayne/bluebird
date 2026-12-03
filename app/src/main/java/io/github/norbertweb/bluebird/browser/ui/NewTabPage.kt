@@ -82,12 +82,14 @@ fun NewTabPage(
     val dark = colors.isDark
     BoxWithConstraints(modifier.fillMaxSize().background(colors.page)) {
         if (showWallpaper) Wallpaper(dark)
-        val compact = maxWidth < 520.dp
+        val boxWidth = maxWidth
+        val boxHeight = maxHeight
+        val compact = boxWidth < 520.dp
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(if (compact) 36.dp else (maxHeight * 0.1f).coerceIn(28.dp, 90.dp)))
+            Spacer(Modifier.height(if (compact) 36.dp else (boxHeight * 0.1f).coerceIn(28.dp, 90.dp)))
             val onWall = showWallpaper
             val brandColor = if (onWall) Color.White else colors.text
             if (engine == SearchEngine.BING) {
@@ -103,7 +105,7 @@ fun NewTabPage(
 
             if (showQuickLinks) {
                 Spacer(Modifier.height(if (compact) 24.dp else 36.dp))
-                val cols = (((maxWidth - 32.dp) / 96.dp).toInt()).coerceIn(2, 5)
+                val cols = (((boxWidth - 32.dp) / 96.dp).toInt()).coerceIn(2, 5)
                 Column(Modifier.widthIn(max = 96.dp * 5).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     quickLinks.take(cols * 2).chunked(cols).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
