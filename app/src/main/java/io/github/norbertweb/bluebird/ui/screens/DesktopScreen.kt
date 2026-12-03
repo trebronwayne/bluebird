@@ -41,7 +41,6 @@ import io.github.norbertweb.bluebird.WallpaperTarget
 import io.github.norbertweb.bluebird.AppLinks
 import io.github.norbertweb.bluebird.PopupSchedule
 import io.github.norbertweb.bluebird.PopupSession
-import io.github.norbertweb.bluebird.PromptKind
 import io.github.norbertweb.bluebird.PowerAction // Imported enum type safely
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -446,13 +445,9 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
             isDark  = isDarkNow
         )
 
-        // ── 13. Scheduled pop-ups (set as default launcher / feedback) + the Settings previews.
+        // ── 13. Scheduled pop-ups (set as default launcher / feedback).
         //    Drawn after the taskbar and every window, so the sheet covers all of it. ──
-        ScheduledPopups(
-            busy = anyOverlay,
-            preview = uiState.promptPreview,
-            onClearPreview = { viewModel.clearPromptPreview() }
-        )
+        ScheduledPopups(busy = anyOverlay)
 
         // ── 14. Windows 11 "Shutting down" / "Restarting" screen. LAST so it covers everything. ──
         io.github.norbertweb.bluebird.ui.components.PowerTransitionOverlay()
@@ -466,14 +461,9 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
  * Decides, once per app launch, whether the "make Bluebird your home screen" sheet or the feedback sheet
  * is due (see PopupSchedule for the rules) and hosts it. Never shows two in one launch, never while a
  * Start / Search / Action Center style panel is open, and never right on top of the start-up tips.
- * [preview] is set from Settings → Accessibility and always wins; previews never touch the schedule.
  */
 @Composable
-private fun ScheduledPopups(
-    busy: Boolean,
-    preview: PromptKind?,
-    onClearPreview: () -> Unit
-) {
+private fun ScheduledPopups(busy: Boolean) {
     val ctx = LocalContext.current
     // 0 = nothing, 1 = default launcher, 2 = feedback. Saveable so a rotation does not lose an open sheet.
     var scheduled by rememberSaveable { mutableStateOf(0) }
@@ -500,39 +490,19 @@ private fun ScheduledPopups(
         }
     }
 
-    val kind: PromptKind? = preview ?: when (scheduled) {
-        1 -> PromptKind.DEFAULT_LAUNCHER
-        2 -> PromptKind.FEEDBACK
-        else -> null
-    }
-    val isPreview = preview != null
-
-    when (kind) {
-        PromptKind.DEFAULT_LAUNCHER -> key(kind, isPreview) {
-            DefaultLauncherPrompt(
-                preview = isPreview,
-                onFinished = { outcome ->
-                    if (isPreview) onClearPreview()
-                    else {
-                        PopupSchedule.recordDefaultOutcome(ctx, outcome, AppLinks.isDefaultLauncher(ctx))
-                        scheduled = 0
-                    }
-                }
-            )
-        }
-        PromptKind.FEEDBACK -> key(kind, isPreview) {
-            FeedbackPrompt(
-                preview = isPreview,
-                onFinished = { outcome ->
-                    if (isPreview) onClearPreview()
-                    else {
-                        PopupSchedule.recordFeedbackOutcome(ctx, outcome)
-                        scheduled = 0
-                    }
-                }
-            )
-        }
-        null -> Unit
+    when (scheduled) {
+        1 -> DefaultLauncherPrompt(
+            onFinished = { outcome ->
+                PopupSchedule.recordDefaultOutcome(ctx, outcome, AppLinks.isDefaultLauncher(ctx))
+                scheduled = 0
+            }
+        )
+        2 -> FeedbackPrompt(
+            onFinished = { outcome ->
+                PopupSchedule.recordFeedbackOutcome(ctx, outcome)
+                scheduled = 0
+            }
+        )
     }
 }
 

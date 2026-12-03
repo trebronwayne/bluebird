@@ -83,11 +83,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fluent.ui.system.icons.FluentIcons
+import io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily
 import fluent.ui.system.icons.filled.Checkmark
 import fluent.ui.system.icons.filled.Home
 import fluent.ui.system.icons.regular.Alert
@@ -444,54 +446,75 @@ internal fun OobeTextField(
     val w = LocalOobe.current
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(4.dp)
+    // ONE explicit style for the typed text, the hint and (through them) the caret: same font as the rest of
+    // Bluebird, a fixed 20 sp line with the glyphs centred in it. Mixing a themed Text with a bare
+    // BasicTextField is what left the caret floating above the line.
+    val fieldStyle = TextStyle(
+        fontFamily = LocalBluebirdFontFamily.current,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        lineHeightStyle = LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Center,
+            trim = LineHeightStyle.Trim.None
+        )
+    )
     Box(
         modifier
             .fillMaxWidth()
-            .heightIn(min = minHeight)
             .clip(shape)
             .background(w.field)
             .border(1.dp, w.fieldBorder, shape)
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
-            verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top
-        ) {
-            Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
-                if (value.isEmpty()) {
-                    Text(
-                        placeholder,
-                        color = w.textTertiary,
-                        fontSize = 14.sp,
-                        maxLines = if (singleLine) 1 else 3
-                    )
-                }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    singleLine = singleLine,
-                    textStyle = TextStyle(color = w.text, fontSize = 14.sp),
-                    cursorBrush = SolidColor(w.accent),
-                    keyboardOptions = keyboardOptions,
-                    keyboardActions = keyboardActions,
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
-                )
-            }
-            if (value.isNotEmpty() && singleLine) {
-                Box(
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = singleLine,
+            textStyle = fieldStyle.copy(color = w.text),
+            cursorBrush = SolidColor(w.accent),
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+            decorationBox = { inner ->
+                Row(
                     Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .clickable(role = Role.Button) { onValueChange("") },
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .heightIn(min = minHeight)
+                        .padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top
                 ) {
-                    Canvas(Modifier.size(11.dp)) {
-                        val sw = 1.4.dp.toPx()
-                        drawLine(w.textSecondary, Offset(0f, 0f), Offset(size.width, size.height), sw, StrokeCap.Round)
-                        drawLine(w.textSecondary, Offset(size.width, 0f), Offset(0f, size.height), sw, StrokeCap.Round)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .padding(vertical = if (singleLine) 0.dp else 12.dp),
+                        contentAlignment = Alignment.TopStart
+                    ) {
+                        if (value.isEmpty()) {
+                            Text(
+                                placeholder,
+                                style = fieldStyle.copy(color = w.textTertiary),
+                                maxLines = if (singleLine) 1 else 3
+                            )
+                        }
+                        inner()
+                    }
+                    if (value.isNotEmpty() && singleLine) {
+                        Box(
+                            Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable(role = Role.Button) { onValueChange("") },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(Modifier.size(11.dp)) {
+                                val sw = 1.4.dp.toPx()
+                                drawLine(w.textSecondary, Offset(0f, 0f), Offset(size.width, size.height), sw, StrokeCap.Round)
+                                drawLine(w.textSecondary, Offset(size.width, 0f), Offset(0f, size.height), sw, StrokeCap.Round)
+                            }
+                        }
                     }
                 }
             }
-        }
+        )
         // Windows text-box underline: thin when idle, accent + thicker when focused.
         Box(
             Modifier

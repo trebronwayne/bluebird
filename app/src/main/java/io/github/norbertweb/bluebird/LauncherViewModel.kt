@@ -233,10 +233,6 @@ data class LauncherUiState(
     // Multiple players can call setMediaPlaying independently (e.g. a background
     // download preview + the main player) via the id-keyed set below.
     val activeMediaPlaybackIds: Set<String> = emptySet(),
-    // Set by Settings → Accessibility → "Show feedback pop-up / Show set-default pop-up" (preview buttons).
-    // DesktopScreen hosts the sheet (so it covers the taskbar) and calls clearPromptPreview() when it closes.
-    // Deliberately NOT persisted to prefs, same reasoning as activeMediaPlaybackIds above.
-    val promptPreview: PromptKind? = null,
     val wallpaper: WallpaperState = WallpaperState(),
     val installedApps: List<AppInfo> = emptyList(),
     val pinnedTaskbarApps: List<AppInfo> = emptyList(),
@@ -633,6 +629,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         _uiState.value = _uiState.value.copy(
             hasCompletedSetup = setupDone,
+            // Resume where the person left off. Without this, becoming the default launcher (Android restarts
+            // the app) or any other process restart dropped setup back to the first page.
+            setupStep         = if (setupDone) SETUP_LAST_STEP
+                                else prefs.getInt("setup_step", 0).coerceIn(0, SETUP_LAST_STEP),
             userProfile       = UserProfile(userName, avatarPath),
             isDarkTheme       = darkTheme,
             accentColor       = accentColor,
@@ -867,7 +867,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun advanceSetupStep() {
         val current = _uiState.value.setupStep
         if (current >= SETUP_LAST_STEP) completeSetup()
-        else _uiState.value = _uiState.value.copy(setupStep = current + 1)
+        else setSetupStep(current + 1)
+    }
+
+    /** Moves the wizard and remembers the page on disk, so setup survives a process restart. */
+    private fun setSetupStep(step: Int) {
+        _uiState.value = _uiState.value.copy(setupStep = step)
+        prefs.edit().putInt("setup_step", step).apply()
     }
 
     /**
@@ -879,7 +885,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun decrementSetupStep() {
         val current = _uiState.value.setupStep
-        if (current > 0) _uiState.value = _uiState.value.copy(setupStep = current - 1)
+        if (current > 0) setSetupStep(current - 1)
     }
 
     fun setUserName(name: String) {
@@ -936,15 +942,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         saveAll()
     }
 
-    /** Settings → Accessibility preview buttons: asks DesktopScreen to show a pop-up right now. */
-    fun showPromptPreview(kind: PromptKind) {
-        _uiState.value = _uiState.value.copy(promptPreview = kind)
-    }
-
-    /** Called by DesktopScreen once a previewed pop-up has closed. */
-    fun clearPromptPreview() {
-        _uiState.value = _uiState.value.copy(promptPreview = null)
-    }
 
     // ─── Apps ────────────────────────────────────────────────────────────────
     @Volatile
