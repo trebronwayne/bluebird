@@ -5,7 +5,7 @@ import java.util.UUID
 const val NEWTAB_URL = "io.github.norbertweb.bluebird://newtab"
 const val BLANK_URL = "about:blank"
 const val MAX_HISTORY_ENTRIES = 500
-const val MAX_TABS = 12
+const val MAX_TABS = 20
 const val MAX_DOWNLOAD_ENTRIES = 50
 
 data class BrowserTab(
@@ -18,7 +18,12 @@ data class BrowserTab(
     var isLoading: Boolean = false,
     var loadProgress: Float = 0f,
     var lastVisited: Long = System.currentTimeMillis(),
-    var scrollY: Int = 0
+    var scrollY: Int = 0,
+    // --- Edge-style additions (not persisted) ---
+    var canGoBack: Boolean = false,
+    var canGoForward: Boolean = false,
+    var desktopMode: Boolean = false,
+    var zoomPercent: Int = 100
 )
 
 data class Bookmark(
@@ -55,16 +60,19 @@ data class DownloadItem(
 )
 
 enum class SearchEngine(val label: String, val queryUrl: String, val homeUrl: String) {
+    BING("Microsoft Bing", "https://www.bing.com/search?q=", "https://www.bing.com"),
     GOOGLE("Google", "https://www.google.com/search?q=", "https://www.google.com"),
-    BING("Bing", "https://www.bing.com/search?q=", "https://www.bing.com"),
     DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?q=", "https://duckduckgo.com"),
     ECOSIA("Ecosia", "https://www.ecosia.org/search?q=", "https://www.ecosia.org"),
     BRAVE("Brave", "https://search.brave.com/search?q=", "https://search.brave.com")
 }
 
-enum class BrowserPanel { NONE, BOOKMARKS, HISTORY, DOWNLOADS, SETTINGS }
+enum class BrowserPanel { NONE, BOOKMARKS, HISTORY, DOWNLOADS, APPS, SETTINGS }
 
 data class BrowserSettings(
-    val searchEngine: SearchEngine = SearchEngine.GOOGLE,
-    val showBookmarksBar: Boolean = true
+    // Bing first, like Edge. Existing users keep whatever they saved.
+    val searchEngine: SearchEngine = SearchEngine.BING,
+    val showBookmarksBar: Boolean = true,
+    val showQuickLinks: Boolean = true,
+    val showWallpaper: Boolean = false
 )

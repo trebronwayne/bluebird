@@ -1,0 +1,218 @@
+package io.github.norbertweb.bluebird.browser.pwa
+
+import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.Message
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.*
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import io.github.norbertweb.bluebird.browser.utils.DownloadHelper
+
+/**
+ * Standalone window for an installed web app. No address bar (standalone), full screen
+ * (fullscreen) or a thin origin bar (minimal-ui). Navigation outside the app's scope opens
+ * in the real browser. Pure Views so it starts instantly and works at any window size.
+ */
+class PwaActivity : ComponentActivity() {
+    private lateinit var app: PwaApp
+    private lateinit var root: LinearLayout
+    private lateinit var holder: FrameLayout
+    private lateinit var web: WebView
+    private lateinit var progress: ProgressBar
+    private lateinit var downloader: DownloadHelper
+    private var popup: WebView? = null
+    private var customView: View? = null
+    private var customCb: WebChromeClient.CustomViewCallback? = null
+    private var fileCb: ValueCallback<Array<Uri>>? = null
+
+    private val fileLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)); fileCb = null
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val id = intent.getStringExtra(PwaInstaller.EXTRA_PWA_ID) ?: intent.data?.host
+        val found = id?.let { PwaRepository(this).find(it) }
+        if (found == null) { finish(); return }
+        app = found
+        downloader = DownloadHelper(applicationContext)
+
+        val theme = app.themeColor ?: app.backgroundColor ?: Color.WHITE
+        val lightBars = ColorUtils.calculateLuminance(theme) > 0.5
+        title = app.name
+        when {
+            app.orientation.startsWith("portrait") -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+            app.orientation.startsWith("landscape") -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
+        }
+        @Suppress("DEPRECATION")
+        setTaskDescription(ActivityManager.TaskDescription(app.name, PwaRepository(this).loadIcon(app), theme or (0xFF shl 24)))
+
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.isAppearanceLightStatusBars = lightBars
+        controller.isAppearanceLightNavigationBars = lightBars
+        val fullscreen = app.display == "fullscreen"
+
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(theme) }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            if (fullscreen) v.setPadding(0, 0, 0, ime.bottom)
+            else v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            WindowInsetsCompat.CONSUMED
+        }
+        if (fullscreen) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+
+        web = WebView(this)
+        holder = FrameLayout(this)
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3), Gravity.TOP)
+        }
+        if (app.display == "minimal-ui") root.addView(buildMiniBar(theme, lightBars))
+        holder.addView(web, FrameLayout.LayoutParams(-1, -1))
+        holder.addView(progress)
+        root.addView(holder, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+
+        configure(web)
+        web.loadUrl(app.startUrl)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    customView != null -> hideCustom()
+                    popup != null -> closePopup()
+                    web.canGoBack() -> web.goBack()
+                    else -> finish()
+                }
+            }
+        })
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun buildMiniBar(theme: Int, light: Boolean): View {
+        val fg = if (light) Color.parseColor("#1B1B1B") else Color.WHITE
+        fun btn(glyph: String, onClick: () -> Unit) = TextView(this).apply {
+            text = glyph; textSize = 20f; setTextColor(fg); gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(40)); setOnClickListener { onClick() }
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(theme)
+            addView(btn("\u2039") { if (web.canGoBack()) web.goBack() })
+            addView(TextView(context).apply {
+                text = "\uD83D\uDD12 ${app.origin.substringAfter("://")}"; setTextColor(fg); textSize = 12f; maxLines = 1
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(btn("\u21BB") { web.reload() })
+            addView(btn("\u2197") { openExternal(Uri.parse(web.url ?: app.startUrl)) })
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configure(w: WebView) {
+        w.setBackgroundColor(app.backgroundColor ?: Color.WHITE)
+        CookieManager.getInstance().apply { setAcceptCookie(true); setAcceptThirdPartyCookies(w, true) }
+        w.settings.apply {
+            javaScriptEnabled = true; domStorageEnabled = true
+            allowFileAccess = false; allowContentAccess = false
+            mediaPlaybackRequiresUserGesture = false
+            setSupportMultipleWindows(true); javaScriptCanOpenWindowsAutomatically = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            safeBrowsingEnabled = true
+            builtInZoomControls = false; displayZoomControls = false
+            useWideViewPort = true; loadWithOverviewMode = true
+            userAgentString = userAgentString.replace("; wv", "")   // sites treat us like Chrome, so PWAs behave
+        }
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url.toString()
+                val http = request.url.scheme.let { it == "http" || it == "https" }
+                if (http && (app.inScope(url) || !request.isForMainFrame)) return false
+                if (http && view === popup) return false      // sign-in popups may roam
+                openExternal(request.url); return true
+            }
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) { if (view === web) progress.visibility = View.VISIBLE }
+            override fun onPageFinished(view: WebView, url: String) { if (view === web) progress.visibility = View.GONE }
+            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: android.net.http.SslError) = handler.cancel()
+        }
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, p: Int) { if (view === web) progress.progress = p }
+            override fun onPermissionRequest(request: PermissionRequest) = request.deny()  // camera/mic permissions are not declared by Bluebird
+            override fun onGeolocationPermissionsShowPrompt(origin: String, cb: GeolocationPermissions.Callback) = cb.invoke(origin, false, false)
+            override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                fileCb?.onReceiveValue(null); fileCb = cb
+                return runCatching { fileLauncher.launch(params.createIntent()); true }.getOrElse { fileCb = null; cb.onReceiveValue(null); false }
+            }
+            override fun onShowCustomView(view: View, cb: CustomViewCallback) {
+                if (customView != null) { cb.onCustomViewHidden(); return }
+                customView = view; customCb = cb
+                view.setBackgroundColor(Color.BLACK)
+                root.addView(view, LinearLayout.LayoutParams(-1, -1))
+                holder.visibility = View.GONE
+            }
+            override fun onHideCustomView() = hideCustom()
+            override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+                val child = WebView(this@PwaActivity)
+                configure(child)
+                popup = child
+                holder.addView(child, FrameLayout.LayoutParams(-1, -1))
+                (resultMsg.obj as WebView.WebViewTransport).webView = child
+                resultMsg.sendToTarget()
+                return true
+            }
+            override fun onCloseWindow(window: WebView) { if (window === popup) closePopup() }
+        }
+        w.setDownloadListener { url, ua, cd, mime, len ->
+            downloader.enqueue(url, ua, cd, mime, len, { _, _ -> }, { })
+        }
+    }
+
+    private fun hideCustom() {
+        customView?.let { root.removeView(it) }
+        customView = null; customCb?.onCustomViewHidden(); customCb = null
+        holder.visibility = View.VISIBLE
+    }
+
+    private fun closePopup() {
+        popup?.let { holder.removeView(it); it.destroy() }
+        popup = null
+    }
+
+    private fun openExternal(uri: Uri) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)) }
+    }
+
+    override fun onResume() { super.onResume(); if (::web.isInitialized) web.onResume() }
+    override fun onPause() { if (::web.isInitialized) web.onPause(); super.onPause() }
+    override fun onDestroy() {
+        if (::downloader.isInitialized) downloader.destroy()
+        if (::web.isInitialized) { closePopup(); (web.parent as? ViewGroup)?.removeView(web); web.destroy() }
+        super.onDestroy()
+    }
+}

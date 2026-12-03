@@ -162,6 +162,11 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.Dp
+import java.util.TimeZone
 
 // ─── Persistence helpers ──────────────────────────────────────────────────────
 
@@ -321,6 +326,113 @@ private fun saveDynamicColorEnabled(context: Context, enabled: Boolean) {
 private fun loadDynamicColorEnabled(context: Context): Boolean =
     context.widgetPrefs().getBoolean("dynamic_color_enabled", true)
 
+// ═════════════════════════════════════════════════════════════════════════════
+//  WINDOWS 11 WIDGETS BOARD — DESIGN SYSTEM
+//  Colors are taken from the Fluent / WinUI 3 theme resources that the real
+//  Windows 11 widgets board uses (dark and light), so cards, tiles, links and
+//  buttons match the reference screenshots.
+// ═════════════════════════════════════════════════════════════════════════════
+
+private object W11 {
+    // ── Text (TextFillColorPrimary / Secondary / Tertiary) ──
+    fun textPrimary(dark: Boolean)   = if (dark) Color(0xFFFFFFFF) else Color(0xE4000000)
+    fun textSecondary(dark: Boolean) = if (dark) Color(0xC5FFFFFF) else Color(0x9E000000)
+    fun textTertiary(dark: Boolean)  = if (dark) Color(0x8BFFFFFF) else Color(0x72000000)
+
+    // ── Accent (dark = SystemAccentColorLight2 #60CDFF, light = #0067C0) ──
+    fun accent(dark: Boolean)   = if (dark) Color(0xFF60CDFF) else Color(0xFF0067C0)
+    fun onAccent(dark: Boolean) = if (dark) Color(0xE6000000) else Color(0xFFFFFFFF)
+    /** Hyperlink text ("Take the quiz", "See more…") */
+    fun link(dark: Boolean)     = if (dark) Color(0xFF60CDFF) else Color(0xFF005FB8)
+
+    // ── Surfaces ──
+    /** Opaque fallback of the frosted board behind the cards. */
+    fun panelSolid(dark: Boolean) = if (dark) Color(0xFF202020) else Color(0xFFEEF1F6)
+    /** Opaque card (Solid style, or when transparency effects are off). */
+    fun cardSolid(dark: Boolean)  = if (dark) Color(0xFF2B2B2B) else Color(0xFFFBFCFE)
+    fun sheetBody(dark: Boolean)  = if (dark) Color(0xFF242424) else Color(0xFFF6F7FA)
+
+    /** 1dp card outline (SurfaceStrokeColor-like). */
+    fun cardStroke(dark: Boolean)  = if (dark) Color(0x17FFFFFF) else Color(0x14000000)
+    fun outlineStroke(dark: Boolean) = if (dark) Color(0x38FFFFFF) else Color(0x33000000)
+
+    /** Inner tile used inside a card (stock rows, "Local Disk" box, clock tile …). */
+    fun tileFill(dark: Boolean)    = if (dark) Color(0x0DFFFFFF) else Color(0xB8FFFFFF)
+    fun tileFillRaised(dark: Boolean) = if (dark) Color(0x1AFFFFFF) else Color(0xFFFFFFFF)
+    fun tileStroke(dark: Boolean)  = if (dark) Color(0x0FFFFFFF) else Color(0x0F000000)
+    fun segmentTrack(dark: Boolean) = if (dark) Color(0x33000000) else Color(0x0F000000)
+
+    fun divider(dark: Boolean)     = if (dark) Color(0x15FFFFFF) else Color(0x0F000000)
+
+    /** Deep-blue tile used by the second World Clock zone. */
+    fun navyTile(dark: Boolean)    = if (dark) Color(0xFF1B2B52) else Color(0xFF1F2F5A)
+}
+
+// ─── Card styles ────────────────────────────────────────────────────────────
+
+private enum class WidgetCardStyle(val label: String, val blurb: String) {
+    ACRYLIC("Acrylic", "Windows 11 look: translucent cards with a thin outline on a frosted board."),
+    FLOATING("Floating", "No boundary: borderless cards floating over the wallpaper, no board behind them."),
+    SOLID("Solid", "Opaque Fluent cards on a frosted board."),
+    OUTLINE("Outline", "Transparent cards defined only by a thin outline.")
+}
+
+private data class WidgetStyleSettings(
+    val cardStyle: WidgetCardStyle = WidgetCardStyle.ACRYLIC,
+    /** Frosted board behind the cards. Floating style turns it off. */
+    val panelBackdrop: Boolean = true,
+    /** 0..1, how opaque translucent cards are. */
+    val cardOpacity: Float = 0.4f,
+    /** 0 = sharp (4dp), 1 = Windows 11 (8dp), 2 = round (14dp). */
+    val cornerLevel: Int = 1,
+    /** 0 = auto (by screen width), otherwise 1..3. */
+    val columns: Int = 0,
+    val compact: Boolean = false,
+    /** false = Windows 11 blue, true = the launcher's own accent. */
+    val launcherAccent: Boolean = false
+)
+
+private fun WidgetStyleSettings.cardCorner(): Dp = when (cornerLevel) { 0 -> 4.dp; 2 -> 14.dp; else -> 8.dp }
+
+private fun loadWidgetStyleSettings(context: Context): WidgetStyleSettings {
+    val p = context.widgetPrefs()
+    val style = try {
+        WidgetCardStyle.valueOf(p.getString("card_style", null) ?: WidgetCardStyle.ACRYLIC.name)
+    } catch (e: Exception) { WidgetCardStyle.ACRYLIC }
+    return WidgetStyleSettings(
+        cardStyle      = style,
+        panelBackdrop  = p.getBoolean("panel_backdrop", true),
+        cardOpacity    = p.getFloat("card_opacity", 0.4f).coerceIn(0f, 1f),
+        cornerLevel    = p.getInt("corner_level", 1).coerceIn(0, 2),
+        columns        = p.getInt("panel_columns", 0).coerceIn(0, 3),
+        compact        = loadCompactDensity(context),
+        launcherAccent = p.getBoolean("launcher_accent", false)
+    )
+}
+
+private fun saveWidgetStyleSettings(context: Context, s: WidgetStyleSettings) {
+    context.widgetPrefs().edit()
+        .putString("card_style", s.cardStyle.name)
+        .putBoolean("panel_backdrop", s.panelBackdrop)
+        .putFloat("card_opacity", s.cardOpacity)
+        .putInt("corner_level", s.cornerLevel)
+        .putInt("panel_columns", s.columns)
+        .putBoolean("launcher_accent", s.launcherAccent)
+        .apply()
+    saveCompactDensity(context, s.compact)
+}
+
+private val LocalWidgetStyle = staticCompositionLocalOf { WidgetStyleSettings() }
+
+/** Set by WidgetContextHost so a card header's "···" button can open the same menu as a long press. */
+private val LocalWidgetMenuOpener = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+// World Clock zones the second tile cycles through when tapped.
+private val CLOCK_ZONES = listOf(
+    "America/New_York", "Europe/London", "Asia/Tokyo", "Asia/Dubai",
+    "Australia/Sydney", "America/Los_Angeles", "UTC"
+)
+
 private enum class TaskPriority(val label: String, val color: Color) {
     NONE("No priority", Color(0xFF9E9E9E)),
     LOW("Low", Color(0xFF66BB6A)),
@@ -371,37 +483,142 @@ private fun stickyColor(hex: String): Color = try {
 /** Shared divider tone used inside widget cards. */
 private fun widgetDividerColor(textColor: Color): Color = textColor.copy(alpha = 0.10f)
 
+/** The "···" card menu glyph, drawn on a Canvas so it needs no icon from the icon set. */
+@Composable
+private fun WidgetMoreGlyph(color: Color) {
+    Canvas(modifier = Modifier.size(width = 14.dp, height = 4.dp)) {
+        val r = 1.25.dp.toPx()
+        listOf(1f / 6f, 3f / 6f, 5f / 6f).forEach { f ->
+            drawCircle(color = color, radius = r, center = Offset(size.width * f, size.height / 2f))
+        }
+    }
+}
+
+/** Two-slider "tune" glyph used for the widget settings button (drawn, no icon dependency). */
+@Composable
+private fun WidgetTuneGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(18.dp)) {
+        val sw = 1.5.dp.toPx()
+        val w = size.width
+        val h = size.height
+        drawLine(color, Offset(w * 0.10f, h * 0.32f), Offset(w * 0.90f, h * 0.32f), sw, StrokeCap.Round)
+        drawLine(color, Offset(w * 0.10f, h * 0.68f), Offset(w * 0.90f, h * 0.68f), sw, StrokeCap.Round)
+        drawCircle(color, 2.6.dp.toPx(), Offset(w * 0.66f, h * 0.32f))
+        drawCircle(color, 2.6.dp.toPx(), Offset(w * 0.34f, h * 0.68f))
+    }
+}
+
+/** Windows 11 card header: small app glyph, title, and the "···" menu button on the right. */
+@Composable
+private fun WidgetHeaderRaw(
+    title: String,
+    textColor: Color,
+    textScale: Float,
+    trailing: (@Composable () -> Unit)? = null,
+    leading: @Composable () -> Unit
+) {
+    val openMenu = LocalWidgetMenuOpener.current
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        leading()
+        Spacer(Modifier.width(8.dp))
+        Text(
+            title,
+            color = textColor,
+            fontSize = (12.5f * textScale).sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        trailing?.invoke()
+        if (openMenu != null) {
+            Box(
+                modifier = Modifier
+                    .offset(x = 6.dp)
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable { openMenu() },
+                contentAlignment = Alignment.Center
+            ) { WidgetMoreGlyph(textColor.copy(alpha = 0.78f)) }
+        }
+    }
+}
+
 @Composable
 private fun WidgetHeader(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     textColor: Color,
-    textScale: Float
+    textScale: Float,
+    iconTint: Color? = null,
+    trailing: (@Composable () -> Unit)? = null
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    WidgetHeaderRaw(title, textColor, textScale, trailing) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint ?: textColor.copy(alpha = 0.78f),
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+/** Inner tile (the slightly lighter rounded box inside a card). */
+@Composable
+private fun WidgetTile(
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+    corner: Dp = 4.dp,
+    padding: Dp = 10.dp,
+    fill: Color = W11.tileFill(isDark),
+    stroke: Color = W11.tileStroke(isDark),
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(corner)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(fill)
+            .border(1.dp, stroke, shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(padding),
+        content = content
+    )
+}
+
+/** Centered hyperlink-style text ("See more moments of the day"). */
+@Composable
+private fun WidgetLink(text: String, isDark: Boolean, textScale: Float, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = textColor.copy(alpha = 0.78f),
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                title,
-                color = textColor,
-                fontSize = (14 * textScale).sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Text(text, color = W11.link(isDark), fontSize = (12 * textScale).sp, fontWeight = FontWeight.Normal)
+    }
+}
+
+/** Accent-filled button ("Boost" in the reference). */
+@Composable
+private fun WidgetAccentButton(text: String, isDark: Boolean, textScale: Float, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 32.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(LocalWidgetAccent.current)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = W11.onAccent(isDark), fontSize = (13 * textScale).sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -581,6 +798,7 @@ private fun WidgetPickerSheet(
     ) {
         Column(
             modifier = Modifier
+                .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
                 .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
@@ -773,7 +991,7 @@ private fun WidgetPickerSheet(
                         .clickable { onPick(selected.widgets[pagerState.currentPage].info) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(stringResource(R.string.add_a_widget), color = Color.White, fontSize = (15 * textScale).sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.add_a_widget), color = W11.onAccent(isDark), fontSize = (15 * textScale).sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -798,7 +1016,7 @@ fun WidgetsPanel(
     // Follows the system's light/dark setting directly instead of the app's
     // own theme toggle, so this panel always matches the rest of Android.
     val isDark     = LocalIsDarkTheme.current
-    val textColor  = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
+    val textColor  = W11.textPrimary(isDark)
     val scope      = rememberCoroutineScope()
     val textScale  = LocalTextScale.current
 
@@ -815,10 +1033,16 @@ fun WidgetsPanel(
         externalIds.associateWith { id -> loadExternalWidgetMeta(context, AppWidgetManager.getInstance(context), id) }
     }
     var pinnedWidgets by remember { mutableStateOf(loadPinnedWidgets(context).filter { it in ALL_WIDGET_IDS || it.startsWith("ext:") }.toSet()) }
-    // Widgets stay on Bluebird's own Fluent accent so system wallpaper colors
-    // cannot unexpectedly recolor the shell's tonal hierarchy.
-    val accentColor = bluebirdColors.AccentBlue
-    val density = WidgetDensity.COMPACT
+    // ── Style settings (card style, columns, density, corners …) — persisted in widget_prefs ──
+    var styleSettings by remember { mutableStateOf(loadWidgetStyleSettings(context)) }
+    var showSettings by remember { mutableStateOf(false) }
+    fun updateStyle(new: WidgetStyleSettings) {
+        styleSettings = new
+        saveWidgetStyleSettings(context, new)
+    }
+    // Windows 11 blue by default (exact reference colors); optionally the launcher's own accent.
+    val accentColor = if (styleSettings.launcherAccent) accent else W11.accent(isDark)
+    val density = if (styleSettings.compact) WidgetDensity.COMPACT else WidgetDensity.COMFORTABLE
 
     // ── AppWidgetHost: lets this panel embed widgets from other installed apps ──
     val appWidgetManager = remember { AppWidgetManager.getInstance(context) }
@@ -986,42 +1210,143 @@ fun WidgetsPanel(
     }
     val effectiveTextScale = textScale * density.textScaleMultiplier
 
+
+    // Greeting + date shown at the top of the board, like the Windows 11 widgets board.
+    val dateText = remember { SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date()) }
+    val greeting = remember { TimeGreetings.pick() }
+
+    // Draws one widget (built-in or hosted) — shared by every column.
+    val renderWidget: @Composable (String) -> Unit = { id ->
+        when {
+            id.startsWith("ext:") -> {
+                val widgetId = id.removePrefix("ext:").toIntOrNull()
+                if (widgetId != null) {
+                    ExternalAppWidget(
+                        widgetId = widgetId,
+                        host = appWidgetHost,
+                        manager = appWidgetManager,
+                        isDark = isDark,
+                        refreshTick = refreshTick + refreshAfterEdit,
+                        onRemove = { removeExternalWidget(widgetId) },
+                        onEdit = { editWidget(widgetId) }
+                    )
+                }
+            }
+            else -> {
+                // Built-in widgets: long-press (or the "···" button) for Pin / Hide.
+                val builtInMenu: @Composable ColumnScope.(() -> Unit) -> Unit = { dismiss ->
+                    BluebirdMenuItem(
+                        text = { Text(if (id in pinnedWidgets) "Unpin from top" else "Pin to top") },
+                        leadingIcon = { Icon(FluentIcon.Pin, null, modifier = Modifier.size(16.dp)) },
+                        onClick = {
+                            dismiss()
+                            pinnedWidgets = if (id in pinnedWidgets) pinnedWidgets - id else pinnedWidgets + id
+                            savePinnedWidgets(context, pinnedWidgets)
+                        }
+                    )
+                    BluebirdMenuItem(
+                        text = { Text(stringResource(R.string.remove), color = Color(0xFFE5484D)) },
+                        leadingIcon = { Icon(FluentIcon.Dismiss, null, tint = Color(0xFFE5484D), modifier = Modifier.size(16.dp)) },
+                        onClick = {
+                            dismiss()
+                            hiddenWidgets = hiddenWidgets + id
+                            saveHiddenWidgets(context, hiddenWidgets)
+                        }
+                    )
+                }
+                WidgetContextHost(menu = builtInMenu) {
+                    when (id) {
+                        "clock"   -> ClockWidget(isDark, context, effectiveTextScale)
+                        "photos"  -> PhotosWidget(isDark, context, effectiveTextScale, onOpenPhoto = onOpenPhoto)
+                        "todo"    -> TodoWidget(isDark, context, effectiveTextScale)
+                        "notes"   -> StickyNotesWidget(isDark, context, effectiveTextScale)
+                        "alarm"   -> AlarmWidget(isDark, context, effectiveTextScale)
+                        "network" -> NetworkSpeedWidget(isDark, effectiveTextScale)
+                    }
+                }
+            }
+        }
+    }
+
     CompositionLocalProvider(
         LocalWidgetAccent provides accentColor,
-        LocalWidgetDensity provides density
+        LocalWidgetDensity provides density,
+        LocalWidgetStyle provides styleSettings
     ) {
-    // Panel width scales with the available window instead of a fixed 380dp,
-    // so widget cards (and any hosted third-party widget) get more breathing
-    // room on larger phones/foldables, clamped to a sane range either way.
+    // ── Adaptive board: 1 column on phones, 2 on large phones/foldables/small tablets,
+    //    3 on big tablets / desktop windows. The user can force 1–3 in the settings. ──
     BoxWithConstraints(modifier.fillMaxHeight()) {
-        val panelWidth = if (maxWidth > 900.dp) (maxWidth * 0.50f).coerceIn(PANEL_MIN_WIDTH, PANEL_MAX_WIDTH) else (maxWidth * 0.92f).coerceIn(PANEL_MIN_WIDTH, PANEL_MAX_WIDTH)
-        AcrylicSurface(
-            modifier = Modifier.width(panelWidth).fillMaxHeight(),
-            isDark = isDark, accent = accent, cornerRadius = PANEL_CORNER,
-            hazeState = hazeState,
-            // Backdrop slightly darker than the cards (like the dialog over its dim scrim).
-            solidBody = if (isDark) Color(0xFF181818) else Color(0xFFEDEDED)
-        ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(density.itemSpacing)
-        ) {
-            // ── Header ────────────────────────────────────────────────────────
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    stringResource(R.string.widgets),
-                    color = textColor,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val gap = density.itemSpacing
+        val sidePad = 16.dp
+        val minColumnWidth = 280.dp
+        val fitCols = ((maxWidth - sidePad * 2 + gap) / (minColumnWidth + gap)).toInt().coerceIn(1, 3)
+        val autoCols = when {
+            maxWidth >= 960.dp -> 3
+            maxWidth >= 620.dp -> 2
+            else -> 1
+        }.coerceAtMost(fitCols)
+        val cols = if (styleSettings.columns == 0) autoCols else styleSettings.columns.coerceAtMost(fitCols)
+        val preferredColumnWidth = when (cols) { 1 -> 400.dp; 2 -> 340.dp; else -> 330.dp }
+        val desiredWidth = preferredColumnWidth * cols + gap * (cols - 1) + sidePad * 2
+        val panelWidth = minOf(maxWidth, desiredWidth)
+        val panelCorner = (styleSettings.cardCorner() + 4.dp)
+
+        // Greedy masonry: every widget goes into the currently shortest column (by rough height),
+        // so columns stay balanced and the reading order stays left → right.
+        val columnLists = remember(visibleWidgetIds, cols) {
+            val heights = IntArray(cols)
+            val lists = List(cols) { mutableListOf<String>() }
+            visibleWidgetIds.forEach { id ->
+                val est = when {
+                    id.startsWith("ext:") -> 240
+                    id == "clock" -> 190
+                    id == "photos" -> 160
+                    id == "todo" -> 280
+                    id == "notes" -> 220
+                    id == "alarm" -> 110
+                    id == "network" -> 120
+                    else -> 180
+                }
+                val target = heights.indices.minByOrNull { heights[it] } ?: 0
+                lists[target].add(id)
+                heights[target] += est + 12
+            }
+            lists
+        }
+
+        val panelContent: @Composable () -> Unit = {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // ── Header (stays fixed while the cards scroll) ──────────────────
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = sidePad, end = 8.dp, top = 14.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            dateText,
+                            color = W11.textSecondary(isDark),
+                            fontSize = (11 * textScale).sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            ui(greeting.text),
+                            color = textColor,
+                            fontSize = (18 * textScale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    // Add widget
+                    IconButton(onClick = { showWidgetPicker = true }, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = FluentIcon.Add,
+                            contentDescription = stringResource(R.string.add_a_widget),
+                            tint = textColor.copy(alpha = 0.78f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     // Refresh — a single determinate spin, not a looping animation.
                     val rotation = remember { Animatable(0f) }
                     IconButton(onClick = {
@@ -1034,110 +1359,97 @@ fun WidgetsPanel(
                                 isRefreshing = false
                             }
                         }
-                    }, modifier = Modifier.size(32.dp)) {
-                        Icon(imageVector = FluentIcon.ArrowSync, contentDescription = stringResource(R.string.refresh_widgets),
-                            tint = textColor.copy(alpha = 0.6f),
-                            modifier = Modifier.size(18.dp).rotate(rotation.value))
+                    }, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = FluentIcon.ArrowSync,
+                            contentDescription = stringResource(R.string.refresh_widgets),
+                            tint = textColor.copy(alpha = 0.78f),
+                            modifier = Modifier.size(18.dp).rotate(rotation.value)
+                        )
                     }
                     // Edit / Done
-                    IconButton(onClick = { editMode = !editMode },
-                        modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = { editMode = !editMode }, modifier = Modifier.size(34.dp)) {
                         Icon(
                             imageVector = if (editMode) FluentIcon.Checkmark else FluentIcon.Edit,
                             contentDescription = if (editMode) stringResource(R.string.done_editing) else stringResource(R.string.edit_widgets),
-                            tint = if (editMode) LocalWidgetAccent.current else textColor.copy(alpha = 0.6f),
+                            tint = if (editMode) accentColor else textColor.copy(alpha = 0.78f),
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                    // Widget settings (card style, columns, density …)
+                    IconButton(onClick = { showSettings = true }, modifier = Modifier.size(34.dp)) {
+                        WidgetTuneGlyph(textColor.copy(alpha = 0.78f))
+                    }
                 }
-            }
 
-            // ── Edit mode: visibility toggles + drag-to-reorder + add widget ──
-            AnimatedVisibility(visible = editMode) {
-                WidgetEditPanel(
-                    order       = widgetOrder,
-                    hidden      = hiddenWidgets,
-                    pinned      = pinnedWidgets,
-                    isDark      = isDark,
-                    textColor   = textColor,
-                    textScale   = textScale,
-                    externalMeta = externalMeta,
-                    onToggle    = { id ->
-                        hiddenWidgets = if (id in hiddenWidgets)
-                            hiddenWidgets - id else hiddenWidgets + id
-                        saveHiddenWidgets(context, hiddenWidgets)
-                    },
-                    onTogglePin = { id ->
-                        pinnedWidgets = if (id in pinnedWidgets)
-                            pinnedWidgets - id else pinnedWidgets + id
-                        savePinnedWidgets(context, pinnedWidgets)
-                    },
-                    onReorder   = { newOrder ->
-                        widgetOrder = newOrder
-                        saveWidgetOrder(context, newOrder)
-                    },
-                    onRemoveExternal = { id -> removeExternalWidget(id) },
-                    onAddWidget = { showWidgetPicker = true }
-                )
-            }
+                // ── Scrolling card area ──────────────────────────────────────────
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = sidePad, end = sidePad, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(gap)
+                ) {
+                    // Edit mode: visibility toggles + drag-to-reorder + add widget
+                    AnimatedVisibility(visible = editMode) {
+                        WidgetEditPanel(
+                            order       = widgetOrder,
+                            hidden      = hiddenWidgets,
+                            pinned      = pinnedWidgets,
+                            isDark      = isDark,
+                            textColor   = textColor,
+                            textScale   = textScale,
+                            externalMeta = externalMeta,
+                            onToggle    = { id ->
+                                hiddenWidgets = if (id in hiddenWidgets)
+                                    hiddenWidgets - id else hiddenWidgets + id
+                                saveHiddenWidgets(context, hiddenWidgets)
+                            },
+                            onTogglePin = { id ->
+                                pinnedWidgets = if (id in pinnedWidgets)
+                                    pinnedWidgets - id else pinnedWidgets + id
+                                savePinnedWidgets(context, pinnedWidgets)
+                            },
+                            onReorder   = { newOrder ->
+                                widgetOrder = newOrder
+                                saveWidgetOrder(context, newOrder)
+                            },
+                            onRemoveExternal = { id -> removeExternalWidget(id) },
+                            onAddWidget = { showWidgetPicker = true }
+                        )
+                    }
 
-            // ── Render widgets in saved order (pinned first) ──────────────────
-            visibleWidgetIds.forEachIndexed { index, id ->
-                key(id) {
-                    when {
-                        id.startsWith("ext:") -> {
-                            val widgetId = id.removePrefix("ext:").toIntOrNull()
-                            if (widgetId != null) {
-                                ExternalAppWidget(
-                                    widgetId = widgetId,
-                                    host = appWidgetHost,
-                                    manager = appWidgetManager,
-                                    isDark = isDark,
-                                    refreshTick = refreshTick + refreshAfterEdit,
-                                    onRemove = { removeExternalWidget(widgetId) },
-                                    onEdit = { editWidget(widgetId) }
-                                )
-                            }
-                        }
-                        else -> {
-                            // Built-in widgets: long-press for Pin / Hide, same menu as the rest.
-                            val builtInMenu: @Composable ColumnScope.(() -> Unit) -> Unit = { dismiss ->
-                                BluebirdMenuItem(
-                                    text = { Text(if (id in pinnedWidgets) "Unpin from top" else "Pin to top") },
-                                    leadingIcon = { Icon(FluentIcon.Pin, null, modifier = Modifier.size(16.dp)) },
-                                    onClick = {
-                                        dismiss()
-                                        pinnedWidgets = if (id in pinnedWidgets) pinnedWidgets - id else pinnedWidgets + id
-                                        savePinnedWidgets(context, pinnedWidgets)
-                                    }
-                                )
-                                BluebirdMenuItem(
-                                    text = { Text(stringResource(R.string.remove), color = Color(0xFFE5484D)) },
-                                    leadingIcon = { Icon(FluentIcon.Dismiss, null, tint = Color(0xFFE5484D), modifier = Modifier.size(16.dp)) },
-                                    onClick = {
-                                        dismiss()
-                                        hiddenWidgets = hiddenWidgets + id
-                                        saveHiddenWidgets(context, hiddenWidgets)
-                                    }
-                                )
-                            }
-                            WidgetContextHost(menu = builtInMenu) {
-                                when (id) {
-                                    "clock"   -> ClockWidget(isDark, context, effectiveTextScale)
-                                    "photos"  -> PhotosWidget(isDark, context, effectiveTextScale, onOpenPhoto = onOpenPhoto)
-                                    "todo"    -> TodoWidget(isDark, context, effectiveTextScale)
-                                    "notes"   -> StickyNotesWidget(isDark, context, effectiveTextScale)
-                                    "alarm"   -> AlarmWidget(isDark, context, effectiveTextScale)
-                                    "network" -> NetworkSpeedWidget(isDark, effectiveTextScale)
-                                }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        columnLists.forEach { ids ->
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(gap)
+                            ) {
+                                ids.forEach { id -> key(id) { renderWidget(id) } }
                             }
                         }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
         }
+
+        if (styleSettings.panelBackdrop) {
+            AcrylicSurface(
+                modifier = Modifier.width(panelWidth).fillMaxHeight(),
+                isDark = isDark, accent = accent, cornerRadius = panelCorner,
+                hazeState = hazeState,
+                solidBody = W11.panelSolid(isDark)
+            ) {
+                panelContent()
+            }
+        } else {
+            // "Floating" layout: no board at all — the cards float straight over the wallpaper.
+            Box(modifier = Modifier.width(panelWidth).fillMaxHeight()) { panelContent() }
         }
 
         if (showWidgetPicker) {
@@ -1149,7 +1461,319 @@ fun WidgetsPanel(
                 onPick = { provider -> addProviderWidget(provider) }
             )
         }
+
+        if (showSettings) {
+            WidgetSettingsSheet(
+                isDark = isDark,
+                settings = styleSettings,
+                textScale = textScale,
+                onChange = { updateStyle(it) },
+                onReset = { updateStyle(WidgetStyleSettings()) },
+                onDismiss = { showSettings = false }
+            )
+        }
     }
+    }
+}
+
+
+// ─────────────────────────────────────────────────────────
+// Widget settings sheet — card style, board, layout, colors
+// ─────────────────────────────────────────────────────────
+
+@Composable
+private fun WidgetSegmented(
+    options: List<String>,
+    selected: Int,
+    isDark: Boolean,
+    textScale: Float,
+    onSelect: (Int) -> Unit
+) {
+    val accent = LocalWidgetAccent.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(W11.segmentTrack(isDark))
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        options.forEachIndexed { i, label ->
+            val sel = i == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (sel) accent else Color.Transparent)
+                    .clickable { onSelect(i) }
+                    .padding(vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    label,
+                    color = if (sel) W11.onAccent(isDark) else W11.textSecondary(isDark),
+                    fontSize = (12 * textScale).sp,
+                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/** Tiny wallpaper + board + two cards, drawn in the given style, so the choice is visible before tapping. */
+@Composable
+private fun WidgetStyleThumb(style: WidgetCardStyle, selected: Boolean, isDark: Boolean) {
+    val accent = LocalWidgetAccent.current
+    val outer = RoundedCornerShape(8.dp)
+    val cardShape = RoundedCornerShape(4.dp)
+    val hasBoard = style != WidgetCardStyle.FLOATING
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .clip(outer)
+            .background(Brush.linearGradient(listOf(Color(0xFF0A3A8C), Color(0xFF1A7FD4), Color(0xFF14286B))))
+            .border(if (selected) 2.dp else 1.dp, if (selected) accent else W11.cardStroke(isDark), outer)
+            .padding(if (hasBoard) 5.dp else 8.dp)
+    ) {
+        val inner: @Composable () -> Unit = {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                repeat(2) {
+                    val cardMod = Modifier.weight(1f).fillMaxHeight()
+                    val styled = when (style) {
+                        WidgetCardStyle.ACRYLIC -> cardMod.clip(cardShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), cardShape)
+                        WidgetCardStyle.FLOATING -> cardMod
+                            .shadow(4.dp, cardShape)
+                            .clip(cardShape)
+                            .background(Color.White.copy(alpha = 0.22f))
+                        WidgetCardStyle.SOLID -> cardMod.clip(cardShape)
+                            .background(Color(0xFF2B2B2B))
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), cardShape)
+                        WidgetCardStyle.OUTLINE -> cardMod.clip(cardShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.55f), cardShape)
+                    }
+                    Box(styled.padding(4.dp)) {
+                        Box(
+                            Modifier.fillMaxWidth(0.6f).height(3.dp)
+                                .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.6f))
+                        )
+                    }
+                }
+            }
+        }
+        if (hasBoard) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color(0xCC1C1C1C))
+                    .padding(4.dp)
+            ) { inner() }
+        } else {
+            inner()
+        }
+    }
+}
+
+@Composable
+private fun WidgetSettingsSheet(
+    isDark: Boolean,
+    settings: WidgetStyleSettings,
+    textScale: Float,
+    onChange: (WidgetStyleSettings) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val textP = W11.textPrimary(isDark)
+    val textS = W11.textSecondary(isDark)
+    val textT = W11.textTertiary(isDark)
+    val accent = LocalWidgetAccent.current
+    val sheetShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+    val groupShape = RoundedCornerShape(8.dp)
+
+    @Composable
+    fun SectionLabel(text: String) {
+        Text(text, color = textS, fontSize = (12 * textScale).sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 4.dp, start = 2.dp))
+    }
+
+    @Composable
+    fun Group(content: @Composable ColumnScope.() -> Unit) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(groupShape)
+                .background(W11.tileFill(isDark))
+                .border(1.dp, W11.tileStroke(isDark), groupShape)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content
+        )
+    }
+
+    @Composable
+    fun Labeled(title: String, content: @Composable () -> Unit) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, color = textP, fontSize = (13 * textScale).sp, fontWeight = FontWeight.Medium)
+            content()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.40f))
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onDismiss() },
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .fillMaxHeight(0.9f)
+                .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
+                .shadow(elevation = 24.dp, shape = sheetShape)
+                .clip(sheetShape)
+                .background(W11.sheetBody(isDark))
+                .border(1.dp, W11.cardStroke(isDark), sheetShape)
+        ) {
+            Box(
+                Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
+                    .size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(textP.copy(alpha = 0.25f))
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Widget settings", color = textP, fontSize = (18 * textScale).sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
+                    Icon(FluentIcon.Dismiss, null, tint = textP.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // ── Card style ──
+                SectionLabel("Card style")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WidgetCardStyle.values().forEach { style ->
+                        val sel = style == settings.cardStyle
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    // Floating = no board behind the cards; every other style keeps the board.
+                                    onChange(settings.copy(cardStyle = style, panelBackdrop = style != WidgetCardStyle.FLOATING))
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            WidgetStyleThumb(style, sel, isDark)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                style.label,
+                                color = if (sel) accent else textS,
+                                fontSize = (11.5f * textScale).sp,
+                                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                Text(settings.cardStyle.blurb, color = textT, fontSize = (11.5f * textScale).sp)
+
+                // ── Board & layout ──
+                SectionLabel("Board & layout")
+                Group {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Board background", color = textP, fontSize = (13 * textScale).sp, fontWeight = FontWeight.Medium)
+                            Text("Frosted panel behind the cards", color = textT, fontSize = (11.5f * textScale).sp)
+                        }
+                        Switch(
+                            checked = settings.panelBackdrop,
+                            onCheckedChange = { onChange(settings.copy(panelBackdrop = it)) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = W11.onAccent(isDark),
+                                checkedTrackColor = accent,
+                                checkedBorderColor = Color.Transparent,
+                                uncheckedThumbColor = textS,
+                                uncheckedTrackColor = Color.Transparent,
+                                uncheckedBorderColor = textS
+                            )
+                        )
+                    }
+                    HorizontalDivider(color = W11.divider(isDark), thickness = 0.5.dp)
+                    Labeled("Columns") {
+                        WidgetSegmented(listOf("Auto", "1", "2", "3"), settings.columns, isDark, textScale) {
+                            onChange(settings.copy(columns = it))
+                        }
+                    }
+                    Labeled("Density") {
+                        WidgetSegmented(listOf("Comfortable", "Compact"), if (settings.compact) 1 else 0, isDark, textScale) {
+                            onChange(settings.copy(compact = it == 1))
+                        }
+                    }
+                    Labeled("Corners") {
+                        WidgetSegmented(listOf("Sharp", "Windows 11", "Round"), settings.cornerLevel, isDark, textScale) {
+                            onChange(settings.copy(cornerLevel = it))
+                        }
+                    }
+                }
+
+                // ── Colors ──
+                SectionLabel("Colors")
+                Group {
+                    Labeled("Card opacity  ${(settings.cardOpacity * 100).roundToInt()}%") {
+                        Slider(
+                            value = settings.cardOpacity,
+                            onValueChange = { onChange(settings.copy(cardOpacity = it)) },
+                            colors = SliderDefaults.colors(
+                                thumbColor = accent,
+                                activeTrackColor = accent,
+                                inactiveTrackColor = W11.divider(isDark)
+                            )
+                        )
+                        Text("Applies to translucent cards while transparency effects are on.",
+                            color = textT, fontSize = (11 * textScale).sp)
+                    }
+                    Labeled("Accent color") {
+                        WidgetSegmented(listOf("Windows blue", "Launcher accent"), if (settings.launcherAccent) 1 else 0, isDark, textScale) {
+                            onChange(settings.copy(launcherAccent = it == 1))
+                        }
+                    }
+                }
+
+                // ── Reset ──
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(4.dp))
+                        .border(1.dp, W11.outlineStroke(isDark), RoundedCornerShape(4.dp))
+                        .clickable { onReset() }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Restore Windows 11 defaults", color = textP, fontSize = (13 * textScale).sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
     }
 }
 
@@ -1186,7 +1810,10 @@ private fun Modifier.widgetLongPress(onLongPress: (Offset) -> Unit): Modifier = 
     }
 }
 
-/** Wraps a widget so a long press opens a small Windows 11 style menu next to the finger. */
+/**
+ * Wraps a widget so a long press — or the "···" button in its header — opens a small
+ * Windows 11 style menu.
+ */
 @Composable
 private fun WidgetContextHost(
     menu: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
@@ -1195,13 +1822,19 @@ private fun WidgetContextHost(
     val density = LocalDensity.current
     var showMenu by remember { mutableStateOf(false) }
     var touch by remember { mutableStateOf(Offset.Zero) }
+    var widthPx by remember { mutableStateOf(0) }
     var heightPx by remember { mutableStateOf(0) }
+    // The header's "···" button opens the menu near the card's top-right corner.
+    val opener: () -> Unit = {
+        touch = Offset((widthPx - with(density) { 28.dp.toPx() }).coerceAtLeast(0f), with(density) { 28.dp.toPx() })
+        showMenu = true
+    }
     Box(
         Modifier
-            .onSizeChanged { heightPx = it.height }
+            .onSizeChanged { widthPx = it.width; heightPx = it.height }
             .widgetLongPress { pos -> touch = pos; showMenu = true }
     ) {
-        content()
+        CompositionLocalProvider(LocalWidgetMenuOpener provides opener) { content() }
         // The menu is anchored to this Box's bottom-left, so shift it up to where the finger is.
         val offset = with(density) { DpOffset(touch.x.toDp(), (touch.y - heightPx).toDp()) }
         BluebirdDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, offset = offset) {
@@ -1211,8 +1844,8 @@ private fun WidgetContextHost(
 }
 
 // ─────────────────────────────────────────────────────────
-// External app widget host — renders a widget picked from another app,
-// wrapped in the same card language as the built-in widgets, with a long-press menu:
+// External app widget host — renders a widget picked from another app inside the same
+// Windows 11 card frame as the built-in widgets (app icon + name + "···" in the header), with a menu:
 //   Resize (Small / Medium / Large, only if the widget allows vertical resizing)
 //   Edit   (only if the widget has a settings screen it lets hosts reopen — weather, calendar...)
 //   Remove
@@ -1229,7 +1862,7 @@ private fun ExternalAppWidget(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val textColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
+    val textColor = W11.textPrimary(isDark)
     val danger = Color(0xFFE5484D)
     val info = remember(widgetId, refreshTick) { runCatching { manager.getAppWidgetInfo(widgetId) }.getOrNull() }
 
@@ -1243,16 +1876,14 @@ private fun ExternalAppWidget(
                 onClick = { dismiss(); onRemove() }
             )
         }) {
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(WIDGET_CORNER))
-                    .background(textColor.copy(alpha = 0.06f)).padding(16.dp)
-            ) {
-                Text("This widget is no longer available. Long-press to remove it.", color = textColor.copy(alpha = 0.6f), fontSize = 12.sp)
+            WidgetCard(isDark) {
+                Text("This widget is no longer available. Long-press to remove it.", color = W11.textSecondary(isDark), fontSize = 12.sp)
             }
         }
         return
     }
 
+    val meta = remember(widgetId, refreshTick) { loadExternalWidgetMeta(context, manager, widgetId) }
     var size by remember(widgetId) { mutableStateOf(loadWidgetSize(context, widgetId)) }
     val canResize = (info.resizeMode and android.appwidget.AppWidgetProviderInfo.RESIZE_VERTICAL) != 0
     val canEdit = info.configure != null && (
@@ -1298,42 +1929,57 @@ private fun ExternalAppWidget(
             onClick = { dismiss(); onRemove() }
         )
     }) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(heightDp.dp)
-                .onSizeChanged { slotWidthPx = it.width }
-                .clip(RoundedCornerShape(WIDGET_CORNER))
-        ) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    // A misbehaving provider can throw while its view is built. Show a note in
-                    // its place; never let one widget take the whole launcher down.
-                    try {
-                        host.createView(ctx, widgetId, info).apply { setPadding(0, 0, 0, 0) }
-                    } catch (e: Throwable) {
-                        android.widget.TextView(ctx).apply {
-                            text = "This widget can't be shown."
-                            setTextColor(textColor.copy(alpha = 0.6f).toArgb())
-                            gravity = android.view.Gravity.CENTER
-                        }
-                    }
-                },
-                update = { view ->
-                    // RemoteViews only pick the right layout once they know how much room they
-                    // have, so tell the widget its real size (in dp) whenever it changes.
-                    if (slotWidthPx > 0 && view is android.appwidget.AppWidgetHostView) {
-                        val widthDp = with(density) { slotWidthPx.toDp().value.toInt() }
-                        runCatching { view.updateAppWidgetSize(Bundle(), widthDp, heightDp, widthDp, heightDp) }
+        // Card frame with zero padding: the header gets its own padding, the hosted view fills the rest.
+        WidgetSurface(isDark = isDark, contentPadding = 0.dp) {
+            Box(Modifier.padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 2.dp)) {
+                WidgetHeaderRaw(meta.label, textColor, LocalTextScale.current) {
+                    if (meta.icon != null) {
+                        Image(
+                            bitmap = meta.icon.asImageBitmap(),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp).clip(RoundedCornerShape(4.dp))
+                        )
+                    } else {
+                        Icon(FluentIcon.Apps, null, tint = textColor.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
                     }
                 }
-            )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(heightDp.dp)
+                    .onSizeChanged { slotWidthPx = it.width }
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        // A misbehaving provider can throw while its view is built. Show a note in
+                        // its place; never let one widget take the whole launcher down.
+                        try {
+                            host.createView(ctx, widgetId, info).apply { setPadding(0, 0, 0, 0) }
+                        } catch (e: Throwable) {
+                            android.widget.TextView(ctx).apply {
+                                text = "This widget can't be shown."
+                                setTextColor(textColor.copy(alpha = 0.6f).toArgb())
+                                gravity = android.view.Gravity.CENTER
+                            }
+                        }
+                    },
+                    update = { view ->
+                        // RemoteViews only pick the right layout once they know how much room they
+                        // have, so tell the widget its real size (in dp) whenever it changes.
+                        if (slotWidthPx > 0 && view is android.appwidget.AppWidgetHostView) {
+                            val widthDp = with(density) { slotWidthPx.toDp().value.toInt() }
+                            runCatching { view.updateAppWidgetSize(Bundle(), widthDp, heightDp, widthDp, heightDp) }
+                        }
+                    }
+                )
+            }
         }
     }
 }
 
-// ─── Edit Panel ───────────────────────────────────────────────────────────────
+// ─── Edit Panel (Windows 11 "Customize widgets" style) ───────────────────────
 
 @Composable
 private fun WidgetEditPanel(
@@ -1350,332 +1996,300 @@ private fun WidgetEditPanel(
     onRemoveExternal: (Int) -> Unit,
     onAddWidget: () -> Unit,
 ) {
-    val bg     = if (isDark) bluebirdColors.WidgetBg else bluebirdColors.WidgetBgLight
-    val border = if (isDark) DS.borderDark else DS.borderLight
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val accent = LocalWidgetAccent.current
+    val rowShape = RoundedCornerShape(6.dp)
+    val gapPx = with(density) { 4.dp.toPx() }
 
     // ── Manual drag-to-reorder state ──
-    // Rows report their measured height; while dragging we track how far the
-    // pointer has moved and swap the dragged row past a neighbor once it
-    // crosses that neighbor's midpoint — the same interaction used by most
-    // native "rearrange your home screen" pickers. A light haptic tick fires
-    // on pickup and again on every swap, mirroring how the system home
-    // screen's own rearrange mode feels.
+    // Rows report their measured height; while dragging we track how far the pointer has moved
+    // and swap the dragged row past a neighbor once it crosses that neighbor's midpoint.
     var localOrder by remember(order) { mutableStateOf(order) }
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val rowHeightPx = remember { mutableStateOf(1f) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(elevation = 6.dp, shape = RoundedCornerShape(WIDGET_CORNER), ambientColor = Color.Black.copy(alpha = if (isDark) 0.3f else 0.05f), spotColor = Color.Black.copy(alpha = if (isDark) 0.3f else 0.05f))
-            .clip(RoundedCornerShape(WIDGET_CORNER))
-            .background(bg)
-            .border(1.dp, border, RoundedCornerShape(WIDGET_CORNER))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
+    WidgetSurface(isDark = isDark, contentPadding = 12.dp) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 stringResource(R.string.edit_widgets),
-                color      = LocalWidgetAccent.current,
-                fontSize   = (13 * textScale).sp,
+                color = textColor,
+                fontSize = (14 * textScale).sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 stringResource(R.string.hold_the_grip_to_drag),
-                color      = textColor.copy(alpha = 0.4f),
-                fontSize   = (10 * textScale).sp,
+                color = W11.textTertiary(isDark),
+                fontSize = (10 * textScale).sp,
                 fontWeight = FontWeight.Medium
             )
         }
 
-        localOrder.forEachIndexed { index, id ->
-            key(id) {
-                val isExternal = id.startsWith("ext:")
-                val externalId = if (isExternal) id.removePrefix("ext:").toIntOrNull() else null
-                val meta = externalId?.let { externalMeta[it] }
-                val label = meta?.label ?: ui(WIDGET_LABELS[id] ?: id)
-                val visible = id !in hidden
-                val isPinned = id in pinned
-                val isDragged = id == draggingId
-                val accent = widgetAccentColor(id)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            localOrder.forEachIndexed { index, id ->
+                key(id) {
+                    val isExternal = id.startsWith("ext:")
+                    val externalId = if (isExternal) id.removePrefix("ext:").toIntOrNull() else null
+                    val meta = externalId?.let { externalMeta[it] }
+                    val label = meta?.label ?: ui(WIDGET_LABELS[id] ?: id)
+                    val visible = id !in hidden
+                    val isPinned = id in pinned
+                    val isDragged = id == draggingId
+                    val rowAccent = widgetAccentColor(id)
 
-                // ── FLIP-style reflow: when a swap moves this row to a new
-                // index, it should visibly slide into its new slot instead
-                // of teleporting there — the difference between a settings
-                // list and something that feels physically grabbable.
-                val flipOffset = remember { Animatable(0f) }
-                var lastIndex by remember { mutableStateOf(index) }
-                LaunchedEffect(index) {
-                    if (!isDragged && lastIndex != index) {
-                        val delta = (lastIndex - index) * rowHeightPx.value
-                        lastIndex = index
-                        flipOffset.snapTo(delta)
-                        flipOffset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
-                    } else {
-                        lastIndex = index
-                    }
-                }
-
-                // A held row lifts: elevation and a faint accent glow ramp up,
-                // and it very slightly scales up — the same "picked up off
-                // the table" cue as iOS/Android's own home-screen edit mode.
-                val liftT by animateFloatAsState(if (isDragged) 1f else 0f, animationSpec = spring(stiffness = Spring.StiffnessMedium), label = "liftT")
-
-                // While *any* row is being dragged, every other (non-dragged,
-                // non-hidden-behind-drag) row gets a subtle iOS-style jiggle
-                // so edit mode reads as "alive" rather than static — but it
-                // pauses on the row you're actually holding.
-                val jiggle = rememberInfiniteTransition(label = "jiggle$id")
-                val jiggleAngle by jiggle.animateFloat(
-                    initialValue = -1.4f, targetValue = 1.4f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(180 + (index % 3) * 40, easing = FastOutSlowInEasing),
-                        repeatMode = RepeatMode.Reverse
-                    ), label = "jiggleAngle"
-                )
-
-                // Each row's own accent tints its background very faintly and
-                // its border more visibly — the "polished colors" pass, so
-                // every widget reads as its own distinct card rather than a
-                // uniform gray list, while staying calm enough not to fight
-                // the switch/label content.
-                val baseBg = if (isDark) bluebirdColors.WidgetBgLight.copy(alpha = 0.05f) else Color.White
-                val rowBg = androidx.compose.ui.graphics.lerp(baseBg, accent, if (isDark) 0.10f else 0.055f)
-                val restBorder = accent.copy(alpha = if (isDark) 0.30f else 0.22f)
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onGloballyPositioned { rowHeightPx.value = it.size.height.toFloat() + 10f }
-                        .zIndex(if (isDragged) 1f else 0f)
-                        .graphicsLayer {
-                            translationY = if (isDragged) dragOffset else flipOffset.value
-                            val scale = 1f + liftT * 0.04f
-                            scaleX = scale; scaleY = scale
-                            rotationZ = if (isDragged) 0f else if (draggingId != null) 0f else jiggleAngle
+                    // FLIP-style reflow: when a swap moves this row to a new index it slides
+                    // into its slot instead of teleporting.
+                    val flipOffset = remember { Animatable(0f) }
+                    var lastIndex by remember { mutableStateOf(index) }
+                    LaunchedEffect(index) {
+                        if (!isDragged && lastIndex != index) {
+                            val delta = (lastIndex - index) * rowHeightPx.value
+                            lastIndex = index
+                            flipOffset.snapTo(delta)
+                            flipOffset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
+                        } else {
+                            lastIndex = index
                         }
-                        .shadow(
-                            elevation = (3f + liftT * 16f).dp,
-                            shape = RoundedCornerShape(18.dp),
-                            ambientColor = accent.copy(alpha = 0.35f),
-                            spotColor = accent.copy(alpha = 0.35f)
-                        )
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(rowBg)
-                        .border(
-                            if (isDragged) 1.6.dp else 1.dp,
-                            androidx.compose.ui.graphics.lerp(restBorder, accent, liftT),
-                            RoundedCornerShape(18.dp)
-                        )
-                        .padding(vertical = 14.dp, horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    // Grip handle: bigger, with a dot grid rather than a
-                    // bare icon — gives the drag target real weight.
-                    Box(
+                    }
+                    val liftT by animateFloatAsState(if (isDragged) 1f else 0f, animationSpec = spring(stiffness = Spring.StiffnessMedium), label = "liftT")
+
+                    Row(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(if (isDragged) accent.copy(alpha = 0.20f) else textColor.copy(alpha = 0.05f))
-                            // Keyed on the row's own stable id, NOT on
-                            // localOrder — detectDragGesturesAfterLongPress
-                            // already loops forever internally to handle one
-                            // drag after another. Keying this on localOrder
-                            // (which mutates on every swap) tore the gesture
-                            // coroutine down and rebuilt it mid-drag, which
-                            // cancelled the drag you were actively doing the
-                            // instant it crossed the first swap threshold.
-                            .pointerInput(id) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = {
-                                        draggingId = id; dragOffset = 0f
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    },
-                                    onDragEnd = { draggingId = null; dragOffset = 0f; onReorder(localOrder) },
-                                    onDragCancel = { draggingId = null; dragOffset = 0f },
-                                    onDrag = { change, delta ->
-                                        change.consume()
-                                        dragOffset += delta.y
-                                        val rowH = rowHeightPx.value.coerceAtLeast(1f)
-                                        val currentIdx = localOrder.indexOf(id)
-                                        val targetIdx = (currentIdx + (dragOffset / rowH).roundToInt())
-                                            .coerceIn(0, localOrder.lastIndex)
-                                        if (targetIdx != currentIdx) {
-                                            localOrder = localOrder.toMutableList().apply {
-                                                add(targetIdx, removeAt(currentIdx))
-                                            }
-                                            dragOffset -= (targetIdx - currentIdx) * rowH
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        }
-                                    }
-                                )
-                            },
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .onGloballyPositioned { rowHeightPx.value = it.size.height.toFloat() + gapPx }
+                            .zIndex(if (isDragged) 1f else 0f)
+                            .graphicsLayer {
+                                translationY = if (isDragged) dragOffset else flipOffset.value
+                                val scale = 1f + liftT * 0.02f
+                                scaleX = scale; scaleY = scale
+                            }
+                            .shadow(
+                                elevation = (liftT * 12f).dp,
+                                shape = rowShape,
+                                ambientColor = Color.Black.copy(alpha = 0.35f),
+                                spotColor = Color.Black.copy(alpha = 0.35f)
+                            )
+                            .clip(rowShape)
+                            .background(if (isDragged) W11.tileFillRaised(isDark) else W11.tileFill(isDark))
+                            .border(1.dp, if (isDragged) accent.copy(alpha = 0.7f) else W11.tileStroke(isDark), rowShape)
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        val dotColor = if (isDragged) accent else textColor.copy(alpha = 0.4f)
-                        Canvas(modifier = Modifier.size(18.dp, 20.dp)) {
-                            val r = 1.8.dp.toPx()
-                            val colXs = listOf(size.width * 0.28f, size.width * 0.72f)
-                            val rowYs = listOf(size.height * 0.12f, size.height * 0.5f, size.height * 0.88f)
-                            for (cx in colXs) for (cy in rowYs) {
-                                drawCircle(color = dotColor, radius = r, center = Offset(cx, cy))
+                        // Drag grip (dot grid)
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                // Keyed on the row's own stable id, NOT on localOrder — keying on the
+                                // mutating list tore the gesture down on the first swap.
+                                .pointerInput(id) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            draggingId = id; dragOffset = 0f
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        },
+                                        onDragEnd = { draggingId = null; dragOffset = 0f; onReorder(localOrder) },
+                                        onDragCancel = { draggingId = null; dragOffset = 0f },
+                                        onDrag = { change, delta ->
+                                            change.consume()
+                                            dragOffset += delta.y
+                                            val rowH = rowHeightPx.value.coerceAtLeast(1f)
+                                            val currentIdx = localOrder.indexOf(id)
+                                            val targetIdx = (currentIdx + (dragOffset / rowH).roundToInt())
+                                                .coerceIn(0, localOrder.lastIndex)
+                                            if (targetIdx != currentIdx) {
+                                                localOrder = localOrder.toMutableList().apply {
+                                                    add(targetIdx, removeAt(currentIdx))
+                                                }
+                                                dragOffset -= (targetIdx - currentIdx) * rowH
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        }
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val dotColor = if (isDragged) accent else textColor.copy(alpha = 0.45f)
+                            Canvas(modifier = Modifier.size(14.dp, 18.dp)) {
+                                val r = 1.5.dp.toPx()
+                                val colXs = listOf(size.width * 0.28f, size.width * 0.72f)
+                                val rowYs = listOf(size.height * 0.12f, size.height * 0.5f, size.height * 0.88f)
+                                for (cx in colXs) for (cy in rowYs) {
+                                    drawCircle(color = dotColor, radius = r, center = Offset(cx, cy))
+                                }
                             }
                         }
-                    }
 
-                    // Identity avatar: the real app icon for a hosted
-                    // third-party widget, or a colored initial swatch for a
-                    // built-in one — this is what makes "App widget" become
-                    // recognizable at a glance instead of anonymous.
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(accent.copy(alpha = if (isDark) 0.28f else 0.18f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (meta?.icon != null) {
-                            Image(
-                                bitmap = meta.icon.asImageBitmap(),
-                                contentDescription = null,
-                                modifier = Modifier.size(26.dp).clip(RoundedCornerShape(7.dp))
-                            )
-                        } else {
-                            Text(
-                                label.take(1).uppercase(Locale.getDefault()),
-                                color = accent,
-                                fontSize = (15 * textScale).sp,
-                                fontWeight = FontWeight.Bold
+                        // Identity: the real app icon for a hosted widget, a tinted initial for a built-in one.
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(rowAccent.copy(alpha = if (isDark) 0.25f else 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (meta?.icon != null) {
+                                Image(
+                                    bitmap = meta.icon.asImageBitmap(),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp).clip(RoundedCornerShape(5.dp))
+                                )
+                            } else {
+                                Text(
+                                    label.take(1).uppercase(Locale.getDefault()),
+                                    color = rowAccent,
+                                    fontSize = (13 * textScale).sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Text(
+                            label, color = textColor,
+                            fontSize = (13.5f * textScale).sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { onTogglePin(id) }, modifier = Modifier.size(30.dp)) {
+                            Icon(
+                                imageVector = FluentIcon.Pin,
+                                contentDescription = if (isPinned) stringResource(R.string.unpin_widget) else stringResource(R.string.pin_widget_to_top),
+                                tint = if (isPinned) accent else textColor.copy(alpha = 0.35f),
+                                modifier = Modifier.size(17.dp)
                             )
                         }
-                    }
-
-                    Switch(
-                        checked  = visible,
-                        onCheckedChange = { onToggle(id) },
-                        colors   = SwitchDefaults.colors(checkedThumbColor = accent),
-                        modifier = Modifier.size(40.dp, 23.dp)
-                    )
-                    Text(
-                        label, color = textColor,
-                        fontSize = (15 * textScale).sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = { onTogglePin(id) }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = FluentIcon.Pin,
-                            contentDescription = if (isPinned) stringResource(R.string.unpin_widget) else stringResource(R.string.pin_widget_to_top),
-                            tint = if (isPinned) accent else textColor.copy(alpha = 0.3f),
-                            modifier = Modifier.size(19.dp)
+                        if (isExternal) {
+                            IconButton(
+                                onClick = { externalId?.let(onRemoveExternal) },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(imageVector = FluentIcon.Delete, contentDescription = stringResource(R.string.remove_widget),
+                                    tint = bluebirdColors.Error.copy(alpha = 0.8f), modifier = Modifier.size(17.dp))
+                            }
+                        }
+                        Switch(
+                            checked = visible,
+                            onCheckedChange = { onToggle(id) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = W11.onAccent(isDark),
+                                checkedTrackColor = accent,
+                                checkedBorderColor = Color.Transparent,
+                                uncheckedThumbColor = W11.textSecondary(isDark),
+                                uncheckedTrackColor = Color.Transparent,
+                                uncheckedBorderColor = W11.textSecondary(isDark)
+                            ),
+                            modifier = Modifier.graphicsLayer { scaleX = 0.8f; scaleY = 0.8f }
                         )
                     }
-                    if (isExternal) {
-                        IconButton(
-                            onClick = { externalId?.let(onRemoveExternal) },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(imageVector = FluentIcon.Delete, contentDescription = stringResource(R.string.remove_widget),
-                                tint = bluebirdColors.Error.copy(alpha = 0.75f), modifier = Modifier.size(19.dp))
-                        }
-                    }
                 }
-                Spacer(Modifier.height(8.dp))
             }
         }
 
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 8.dp),
-            color = widgetDividerColor(textColor), thickness = 0.5.dp
-        )
-
         // ── Add a widget from any installed app ──
-        // Styled to match every other surface in the panel (WIDGET_CORNER +
-        // shadow + border) instead of the old flat 11dp tinted row, which
-        // read as a generic settings list item rather than a card action.
+        Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(
-                    elevation = 2.dp,
-                    shape = RoundedCornerShape(WIDGET_CORNER),
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.25f else 0.05f),
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.25f else 0.05f)
-                )
-                .clip(RoundedCornerShape(WIDGET_CORNER))
-                .background(LocalWidgetAccent.current.copy(alpha = 0.08f))
-                .border(1.dp, LocalWidgetAccent.current.copy(alpha = 0.25f), RoundedCornerShape(WIDGET_CORNER))
+                .clip(rowShape)
+                .background(accent.copy(alpha = 0.12f))
+                .border(1.dp, accent.copy(alpha = 0.35f), rowShape)
                 .clickable { onAddWidget() }
-                .padding(vertical = 12.dp, horizontal = 12.dp),
+                .padding(vertical = 10.dp, horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(LocalWidgetAccent.current.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(imageVector = FluentIcon.Add, contentDescription = null,
-                    tint = LocalWidgetAccent.current, modifier = Modifier.size(15.dp))
-            }
+            Icon(imageVector = FluentIcon.Add, contentDescription = null, tint = W11.link(isDark), modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 stringResource(R.string.add_widget_from_an_app),
-                color = LocalWidgetAccent.current,
+                color = W11.link(isDark),
                 fontSize = (13 * textScale).sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
-
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 8.dp),
-            color = widgetDividerColor(textColor), thickness = 0.5.dp
-        )
     }
 }
 
-// Shared corner radius for every widget-panel surface (cards, edit sheet,
-// external widget frames) so the whole panel reads as one consistent shape
-// language instead of the previous 12–14dp mismatch.
-private val WIDGET_CORNER = 7.dp
+// Shared corner radius fallback (the live value comes from the corner setting — see cardCorner()).
+private val WIDGET_CORNER = 8.dp
 
-// Outer panel shape/sizing. The panel used to be a hard 380dp with a square
-// (0dp) outer boundary — square against the rest of a UI that's otherwise
-// built entirely out of rounded cards reads as an unstyled leftover, and
-// 380dp starts feeling tight once a hosted third-party widget is in the mix.
-// PANEL_CORNER is intentionally a bit larger than WIDGET_CORNER: the outer
-// silhouette of a docked panel reads better slightly more rounded than the
-// cards sitting inside it (same relationship as a phone's home-screen widget
-// tray vs. the widgets inside it).
-private val PANEL_CORNER = 12.dp
-private val PANEL_MIN_WIDTH = 420.dp
-private val PANEL_MAX_WIDTH = 640.dp
-
-// Fixed Bluebird Fluent accent shared by the widget shell.
+// Fixed Bluebird Fluent accent shared by the widget shell (overridden by the panel from the settings).
 private val LocalWidgetAccent = staticCompositionLocalOf { bluebirdColors.AccentBlue }
 
-// ── Compact/comfortable density, same CompositionLocal approach. Comfortable
-// matches the original spacing; compact tightens card padding for people who
-// want more widgets visible at once.
+// ── Compact/comfortable density, same CompositionLocal approach. Comfortable matches the
+// Windows 11 widgets board (16dp card padding); compact tightens it so more widgets fit.
 private enum class WidgetDensity { COMFORTABLE, COMPACT }
 private val LocalWidgetDensity = staticCompositionLocalOf { WidgetDensity.COMFORTABLE }
-private val WidgetDensity.cardPadding get() = if (this == WidgetDensity.COMPACT) 12.dp else 18.dp
-private val WidgetDensity.itemSpacing get() = if (this == WidgetDensity.COMPACT) 10.dp else 14.dp
+private val WidgetDensity.cardPadding get() = if (this == WidgetDensity.COMPACT) 12.dp else 16.dp
+private val WidgetDensity.itemSpacing get() = if (this == WidgetDensity.COMPACT) 8.dp else 12.dp
 
 /** True density-scale multiplier applied on top of the user's accessibility text scale. */
-private val WidgetDensity.textScaleMultiplier get() = if (this == WidgetDensity.COMPACT) 0.92f else 1f
+private val WidgetDensity.textScaleMultiplier get() = if (this == WidgetDensity.COMPACT) 0.94f else 1f
 
-// ─── Shared card wrapper ──────────────────────────────────────────────────────
+// ─── Shared card surface ──────────────────────────────────────────────────────
+// One place decides what a card looks like for the chosen style:
+//   ACRYLIC  – translucent white/black layer + 1dp outline (the Windows 11 board look)
+//   FLOATING – borderless, soft shadow, blurs the wallpaper by itself (no board behind)
+//   SOLID    – opaque Fluent layer + outline
+//   OUTLINE  – transparent with a stronger outline
+@Composable
+private fun WidgetSurface(
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+    contentPadding: Dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val st = LocalWidgetStyle.current
+    val shape = RoundedCornerShape(st.cardCorner())
+    val translucent = LocalTransparencyEnabled.current
+    val blurActive = menuBlurActive()
+    val level = st.cardOpacity
+    val floating = st.cardStyle == WidgetCardStyle.FLOATING
+
+    val glass = if (isDark) Color.White.copy(alpha = 0.03f + 0.12f * level)
+                else Color.White.copy(alpha = 0.50f + 0.45f * level)
+    val floatingGlass = if (isDark) Color(0xFF202020).copy(alpha = 0.45f + 0.45f * level)
+                        else Color.White.copy(alpha = 0.55f + 0.40f * level)
+    val fill = when (st.cardStyle) {
+        WidgetCardStyle.ACRYLIC  -> if (translucent) glass else W11.cardSolid(isDark)
+        WidgetCardStyle.FLOATING -> if (translucent) (if (blurActive) floatingGlass.copy(alpha = floatingGlass.alpha * 0.6f) else floatingGlass) else W11.cardSolid(isDark)
+        WidgetCardStyle.SOLID    -> W11.cardSolid(isDark)
+        WidgetCardStyle.OUTLINE  -> Color.Transparent
+    }
+    val borderColor = when (st.cardStyle) {
+        WidgetCardStyle.FLOATING -> Color.Transparent
+        WidgetCardStyle.OUTLINE  -> W11.outlineStroke(isDark)
+        else                     -> W11.cardStroke(isDark)
+    }
+    // Cards sitting on the frosted board don't blur on their own (the board already does);
+    // cards floating straight over the wallpaper do, when blur is enabled.
+    val ownBlur = blurActive && (floating || !st.panelBackdrop)
+    val haze: Modifier = if (ownBlur) Modifier.cardHaze(isDark, shape) else Modifier
+    val shadowMod: Modifier = if (floating) Modifier.shadow(
+        elevation = 10.dp, shape = shape,
+        ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.12f),
+        spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.12f)
+    ) else Modifier
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(shadowMod)
+            .clip(shape)
+            .then(haze)
+            .background(fill)
+            .then(if (borderColor != Color.Transparent) Modifier.border(1.dp, borderColor, shape) else Modifier)
+    ) {
+        Column(modifier = Modifier.padding(contentPadding), content = content)
+    }
+}
 
 @Composable
 private fun WidgetCard(
@@ -1683,118 +2297,119 @@ private fun WidgetCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(8.dp)
-    val border = if (!LocalTransparencyEnabled.current && isDark) Color.Transparent else shellCardBorder(isDark)
-    val density = LocalWidgetDensity.current
-    // Add-app-dialog surface: flat solid with blur off; a very light real blur behind it with blur on.
-    val surfaceColor = if (menuBlurActive()) Color.Transparent else shellSolidBody(isDark)
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .cardHaze(isDark, shape)
-            .background(surfaceColor)
-            .border(1.dp, border, shape)
-    ) {
-        Column(modifier = Modifier.padding(density.cardPadding), content = content)
-    }
+    WidgetSurface(isDark, modifier, LocalWidgetDensity.current.cardPadding, content)
 }
 
 /**
- * A small "Show more / Show less" affordance for widgets whose list is
- * capped by default (Markets, News, …). Keeps the panel scannable while
- * still letting the full data be reached without a separate screen.
+ * "Show more / Show less" as a Windows 11 hyperlink, for widgets whose list is capped by
+ * default (Markets, News, …).
  */
 @Composable
 private fun ExpandToggle(expanded: Boolean, textScale: Float, onToggle: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onToggle)
-            .padding(top = 6.dp, bottom = 2.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            if (expanded) stringResource(R.string.show_less) else stringResource(R.string.show_more),
-            color = LocalWidgetAccent.current,
-            fontSize = (11 * textScale).sp,
-            fontWeight = FontWeight.Medium
-        )
-        Icon(
-            imageVector = if (expanded) FluentIcon.ChevronUp else FluentIcon.ChevronDown,
-            contentDescription = null,
-            tint = LocalWidgetAccent.current,
-            modifier = Modifier.size(14.dp).padding(start = 2.dp)
-        )
-    }
+    val dark = LocalIsDarkTheme.current
+    WidgetLink(
+        text = if (expanded) stringResource(R.string.show_less) else stringResource(R.string.show_more),
+        isDark = dark,
+        textScale = textScale,
+        modifier = Modifier.padding(top = 4.dp),
+        onClick = onToggle
+    )
 }
 
 // ─────────────────────────────────────────────────────────
-// 1. Clock Widget (NEW)
+// 1. World Clock Widget — local time + a second zone (tap the blue tile to change it)
 // ─────────────────────────────────────────────────────────
 @Composable
 private fun ClockWidget(isDark: Boolean, context: Context, textScale: Float) {
-    val textColor  = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
+    val textColor  = W11.textPrimary(isDark)
+    val secondary  = W11.textSecondary(isDark)
+    val tertiary   = W11.textTertiary(isDark)
     val windowRuntime = LocalWindowRuntime.current
 
-    // A hidden widget does not need second-by-second Compose invalidations.
-    // Keep the clock correct when restored, but sleep cheaply while minimized.
+    // Wake once a minute, right on the minute boundary (the card shows no seconds, and a hidden
+    // widget sleeps even longer).
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(windowRuntime.isMinimized) {
         while (isActive) {
             now = System.currentTimeMillis()
-            delay(if (windowRuntime.isMinimized) 5000 else 1000)
+            delay(if (windowRuntime.isMinimized) 60_000L else (60_000L - now % 60_000L + 25L))
         }
     }
 
-    val localTime = remember(now) {
-        SimpleDateFormat("h:mm:ss a", Locale.getDefault()).format(Date(now))
+    var zoneId by remember {
+        mutableStateOf(context.widgetPrefs().getString("clock_zone", CLOCK_ZONES[0]) ?: CLOCK_ZONES[0])
     }
-    val localDate = remember(now) {
-        SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date(now))
+    val minute = now / 60_000L
+    val localTz = remember { TimeZone.getDefault() }
+    val otherTz = remember(zoneId) { TimeZone.getTimeZone(zoneId) }
+
+    fun zoneLabel(tz: TimeZone, id: String): String {
+        val city = if (id == "UTC") "UTC" else id.substringAfter('/').replace('_', ' ')
+        val abbr = tz.getDisplayName(tz.inDaylightTime(Date(now)), TimeZone.SHORT, Locale.getDefault())
+        return "$city ($abbr)"
     }
 
-    // A friendly greeting for the time of day. Picked once per hour so it does not flicker every second.
-    val hourOfDay = remember(now / 60_000L) { Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY) }
-    val greeting = remember(hourOfDay) { TimeGreetings.pick() }
+    val localTime = remember(minute) { SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(now)) }
+    val otherTime = remember(minute, zoneId) {
+        SimpleDateFormat("hh:mm", Locale.getDefault()).apply { timeZone = otherTz }.format(Date(now))
+    }
+    val localAbbr = remember(minute) { localTz.getDisplayName(localTz.inDaylightTime(Date(now)), TimeZone.SHORT, Locale.getDefault()) }
+    val dayWord = remember(minute, zoneId) {
+        fun dayKey(tz: TimeZone): Int {
+            val c = Calendar.getInstance(tz).apply { timeInMillis = now }
+            return c.get(Calendar.YEAR) * 400 + c.get(Calendar.DAY_OF_YEAR)
+        }
+        val diff = dayKey(otherTz) - dayKey(localTz)
+        when {
+            diff == 0 -> "Today"
+            diff == 1 || diff < -300 -> "Tomorrow"
+            else -> "Yesterday"
+        }
+    }
+    val offsetText = remember(minute, zoneId) {
+        val hours = (otherTz.getOffset(now) - localTz.getOffset(now)) / 3_600_000.0
+        val abs = kotlin.math.abs(hours)
+        val num = if (abs % 1.0 == 0.0) abs.toInt().toString() else "%.1f".format(abs)
+        val unit = if (abs == 1.0) "hour" else "hours"
+        when {
+            hours > 0 -> "+$num $unit"
+            hours < 0 -> "-$num $unit"
+            else -> "Same time"
+        }
+    }
 
     WidgetCard(isDark) {
-        // Large local clock
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            // A strong, slightly larger greeting with a soft blue-to-violet gradient (readable in light and dark).
-            Text(
-                ui(greeting.text),
-                style = androidx.compose.ui.text.TextStyle(
-                    brush = androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(
-                            if (isDark) Color(0xFF7CB7FF) else Color(0xFF1F6FEB),
-                            if (isDark) Color(0xFFC39BFF) else Color(0xFF7A3FE0)
-                        )
-                    ),
-                    fontSize      = (18 * textScale).sp,
-                    fontWeight    = FontWeight.ExtraBold,
-                    letterSpacing = 0.2.sp
-                )
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                localTime,
-                fontSize   = (38 * textScale).sp,
-                fontWeight = FontWeight.Light,
-                color      = textColor,
-                letterSpacing = 2.sp
-            )
-            Text(
-                localDate,
-                fontSize = (12 * textScale).sp,
-                color    = textColor.copy(alpha = 0.6f)
-            )
+        WidgetHeader("World Clock", FluentIcon.Alarm, textColor, textScale, iconTint = Color(0xFFFFB900))
+        Spacer(Modifier.height(10.dp))
+
+        // Local time tile
+        WidgetTile(isDark, Modifier.fillMaxWidth(), padding = 12.dp) {
+            Text("Local ($localAbbr)", color = tertiary, fontSize = (11 * textScale).sp)
+            Text(localTime, color = textColor, fontSize = (30 * textScale).sp, fontWeight = FontWeight.Normal, maxLines = 1)
         }
+        Spacer(Modifier.height(6.dp))
 
-
+        // Second zone — deep-blue tile like the reference; tap to cycle through zones
+        WidgetTile(
+            isDark, Modifier.fillMaxWidth(), padding = 12.dp,
+            fill = W11.navyTile(isDark), stroke = Color.White.copy(alpha = 0.08f),
+            onClick = {
+                val next = CLOCK_ZONES[(CLOCK_ZONES.indexOf(zoneId) + 1).mod(CLOCK_ZONES.size)]
+                zoneId = next
+                context.widgetPrefs().edit().putString("clock_zone", next).apply()
+            }
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(zoneLabel(otherTz, zoneId), color = Color.White.copy(alpha = 0.85f), fontSize = (11 * textScale).sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(dayWord, color = Color.White.copy(alpha = 0.85f), fontSize = (11 * textScale).sp)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                Text(otherTime, color = Color.White, fontSize = (30 * textScale).sp, fontWeight = FontWeight.Normal, maxLines = 1)
+                Text(offsetText, color = Color.White.copy(alpha = 0.7f), fontSize = (11 * textScale).sp,
+                    modifier = Modifier.padding(bottom = 6.dp))
+            }
+        }
     }
 }
 
@@ -2441,10 +3056,10 @@ private fun PhotosWidget(
     }
 
     WidgetCard(isDark) {
-        WidgetHeader(stringResource(R.string.photos_2), FluentIcon.Image, textColor, textScale)
+        WidgetHeader(stringResource(R.string.photos_2), FluentIcon.Image, textColor, textScale, iconTint = Color(0xFF4CC2FF))
         Spacer(Modifier.height(10.dp))
         when {
-            !hasPermission -> TextButton(onClick = {
+            !hasPermission -> WidgetAccentButton(stringResource(R.string.grant_photo_access), isDark, textScale) {
                 val perms = when {
                     Build.VERSION.SDK_INT >= 34 -> arrayOf(
                         Manifest.permission.READ_MEDIA_IMAGES,
@@ -2454,17 +3069,52 @@ private fun PhotosWidget(
                     else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
                 }
                 permLauncher.launch(perms)
-            }) {
-                Text(stringResource(R.string.grant_photo_access), fontSize = (12 * textScale).sp)
             }
-            photos.isEmpty() -> Text(stringResource(R.string.no_recent_photos), color = textColor.copy(alpha = 0.5f), fontSize = (12 * textScale).sp, fontWeight = FontWeight.Medium)
-            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(photos) { uri ->
+            photos.isEmpty() -> Text(stringResource(R.string.no_recent_photos), color = W11.textSecondary(isDark), fontSize = (12 * textScale).sp, fontWeight = FontWeight.Medium)
+            else -> PhotoMosaic(photos, onOpenPhoto)
+        }
+    }
+}
+
+/** Windows 11 Photos style collage: one big picture + two stacked, then a strip of the rest. */
+@Composable
+private fun PhotoMosaic(photos: List<Uri>, onOpen: (Uri) -> Unit) {
+    val shape = RoundedCornerShape(4.dp)
+    val gap = 4.dp
+    val crop = androidx.compose.ui.layout.ContentScale.Crop
+    if (photos.size < 3) {
+        Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            photos.forEach { uri ->
+                AsyncImage(
+                    model = uri, contentDescription = null, contentScale = crop,
+                    modifier = Modifier.weight(1f).fillMaxHeight().clip(shape).clickable { onOpen(uri) }
+                )
+            }
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().height(140.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            AsyncImage(
+                model = photos[0], contentDescription = null, contentScale = crop,
+                modifier = Modifier.weight(1.5f).fillMaxHeight().clip(shape).clickable { onOpen(photos[0]) }
+            )
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                AsyncImage(
+                    model = photos[1], contentDescription = null, contentScale = crop,
+                    modifier = Modifier.weight(1f).fillMaxWidth().clip(shape).clickable { onOpen(photos[1]) }
+                )
+                AsyncImage(
+                    model = photos[2], contentDescription = null, contentScale = crop,
+                    modifier = Modifier.weight(1f).fillMaxWidth().clip(shape).clickable { onOpen(photos[2]) }
+                )
+            }
+        }
+        if (photos.size > 3) {
+            Spacer(Modifier.height(gap))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                items(photos.drop(3)) { uri ->
                     AsyncImage(
-                        model = uri, contentDescription = null,
-                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
-                            .clickable { onOpenPhoto(uri) }
+                        model = uri, contentDescription = null, contentScale = crop,
+                        modifier = Modifier.size(56.dp).clip(shape).clickable { onOpen(uri) }
                     )
                 }
             }
@@ -2589,8 +3239,10 @@ private fun TodoWidget(isDark: Boolean, context: Context, textScale: Float) {
     }
 
     WidgetCard(isDark) {
+        WidgetHeader(stringResource(R.string.to_do), FluentIcon.Checkmark, textColor, textScale, iconTint = Color(0xFF4F9DFF))
+        Spacer(Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.to_do), color = textColor, fontSize = (15 * textScale).sp, fontWeight = FontWeight.SemiBold)
+            Text(ui("My Day"), color = textColor, fontSize = (15 * textScale).sp, fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val done = tasks.count { it.done }
                 if (tasks.isNotEmpty()) {
@@ -2679,7 +3331,7 @@ private fun TodoWidget(isDark: Boolean, context: Context, textScale: Float) {
                 // Delete bg
                 if (offsetX < -30f) {
                     Box(
-                        modifier = Modifier.matchParentSize().clip(RoundedCornerShape(10.dp))
+                        modifier = Modifier.matchParentSize().clip(RoundedCornerShape(4.dp))
                             .background(bluebirdColors.Error.copy(alpha = (-offsetX / 200f).coerceIn(0f, 1f))),
                         contentAlignment = Alignment.CenterEnd
                     ) { Icon(imageVector = FluentIcon.Delete, contentDescription = null, tint = Color.White, modifier = Modifier.padding(end = 12.dp).size(16.dp)) }
@@ -2688,8 +3340,8 @@ private fun TodoWidget(isDark: Boolean, context: Context, textScale: Float) {
                     modifier = Modifier
                         .offset { IntOffset(offsetX.toInt(), 0) }
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (task.done) Color.Transparent else (if (isDark) Color.White.copy(alpha = 0.03f) else Color.Black.copy(alpha = 0.02f)))
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (task.done) Color.Transparent else W11.tileFill(isDark))
                         .pointerInput(task.id) {
                             detectHorizontalDragGestures(
                                 onDragEnd = { if (offsetX < -160f) dismissed = true else offsetX = 0f },
@@ -2717,7 +3369,7 @@ private fun TodoWidget(isDark: Boolean, context: Context, textScale: Float) {
                     Checkbox(
                         checked = task.done,
                         onCheckedChange = { checked -> save(tasks.map { if (it.id == task.id) it.copy(done = checked) else it }) },
-                        colors   = CheckboxDefaults.colors(checkedColor = LocalWidgetAccent.current, checkmarkColor = Color.White),
+                        colors   = CheckboxDefaults.colors(checkedColor = LocalWidgetAccent.current, checkmarkColor = W11.onAccent(isDark)),
                         modifier = Modifier.size(21.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -2824,7 +3476,7 @@ private fun TodoWidget(isDark: Boolean, context: Context, textScale: Float) {
                     modifier = Modifier.weight(1f).focusRequester(focusRequester), singleLine = true,
                     placeholder = { Text(stringResource(R.string.new_task), fontSize = (12 * textScale).sp) },
                     textStyle = androidx.compose.ui.text.TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, fontSize = (13 * textScale).sp, color = textColor),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(4.dp),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
                         submitNewTask(); showAddField = false
@@ -2907,7 +3559,7 @@ private fun StickyNotesWidget(isDark: Boolean, context: Context, textScale: Floa
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .background(stickyColor(newNoteColor))
                     .padding(10.dp)
             ) {
@@ -2965,9 +3617,9 @@ private fun StickyNotesWidget(isDark: Boolean, context: Context, textScale: Floa
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(LocalWidgetAccent.current.copy(alpha = 0.08f))
-                    .border(1.dp, LocalWidgetAccent.current.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(W11.tileFill(isDark))
+                    .border(1.dp, W11.tileStroke(isDark), RoundedCornerShape(4.dp))
                     .clickable { showAdd = true }
                     .padding(vertical = 9.dp),
                 horizontalArrangement = Arrangement.Center,
@@ -3025,30 +3677,34 @@ private fun StickyNoteCard(
 }
 
 // ─────────────────────────────────────────────────────────
-// 12. Upcoming Alarm Widget — NEW
+// 12. Upcoming Alarm Widget
 // ─────────────────────────────────────────────────────────
 @Composable
 private fun AlarmWidget(isDark: Boolean, context: Context, textScale: Float) {
-    val textColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
+    val textColor = W11.textPrimary(isDark)
 
-    val nextAlarm = remember {
+    val triggerMs = remember {
         try {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            am.nextAlarmClock?.triggerTime?.let { triggerMs ->
-                SimpleDateFormat("h:mm a, EEE MMM d", Locale.getDefault()).format(Date(triggerMs))
-            }
+            am.nextAlarmClock?.triggerTime
         } catch (e: Exception) { null }
     }
 
     WidgetCard(isDark) {
-        WidgetHeader(stringResource(R.string.next_alarm), FluentIcon.Alarm, textColor, textScale)
+        WidgetHeader(stringResource(R.string.next_alarm), FluentIcon.Alarm, textColor, textScale, iconTint = Color(0xFFFFB900))
         Spacer(Modifier.height(10.dp))
-        if (nextAlarm == null) {
-            Text(stringResource(R.string.no_alarm_set), color = textColor.copy(alpha = 0.5f), fontSize = (12 * textScale).sp, fontWeight = FontWeight.Medium)
+        if (triggerMs == null) {
+            Text(stringResource(R.string.no_alarm_set), color = W11.textSecondary(isDark), fontSize = (12 * textScale).sp, fontWeight = FontWeight.Medium)
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(imageVector = FluentIcon.Alarm, contentDescription = null, tint = LocalWidgetAccent.current, modifier = Modifier.size(20.dp))
-                Text(nextAlarm, color = textColor, fontSize = (14 * textScale).sp, fontWeight = FontWeight.Medium)
+            WidgetTile(isDark, Modifier.fillMaxWidth(), padding = 12.dp) {
+                Text(
+                    SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(triggerMs)),
+                    color = textColor, fontSize = (28 * textScale).sp, fontWeight = FontWeight.Normal
+                )
+                Text(
+                    SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date(triggerMs)),
+                    color = W11.textSecondary(isDark), fontSize = (12 * textScale).sp
+                )
             }
         }
     }
@@ -3081,25 +3737,32 @@ private fun NetworkSpeedWidget(isDark: Boolean, textScale: Float) {
     }
 
     WidgetCard(isDark) {
-        WidgetHeader(stringResource(R.string.network_speed), FluentIcon.TopSpeed, textColor, textScale)
+        WidgetHeader(stringResource(R.string.network_speed), FluentIcon.TopSpeed, textColor, textScale, iconTint = LocalWidgetAccent.current)
         Spacer(Modifier.height(10.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(imageVector = FluentIcon.ArrowDownload, contentDescription = null, tint = LocalWidgetAccent.current, modifier = Modifier.size(14.dp))
-                    Text(stringResource(R.string.download), color = textColor.copy(alpha = 0.55f), fontSize = (10 * textScale).sp, fontWeight = FontWeight.Medium)
-                }
-                Text(rxSpeed, color = textColor, fontSize = (15 * textScale).sp, fontWeight = FontWeight.SemiBold)
-            }
-            Box(modifier = Modifier.width(1.dp).height(36.dp).background(widgetDividerColor(textColor)))
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(imageVector = FluentIcon.ArrowUpload, contentDescription = null, tint = bluebirdColors.Success, modifier = Modifier.size(14.dp))
-                    Text(stringResource(R.string.upload), color = textColor.copy(alpha = 0.55f), fontSize = (10 * textScale).sp, fontWeight = FontWeight.Medium)
-                }
-                Text(txSpeed, color = textColor, fontSize = (15 * textScale).sp, fontWeight = FontWeight.SemiBold)
-            }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SpeedTile(Modifier.weight(1f), isDark, textScale, stringResource(R.string.download), FluentIcon.ArrowDownload, LocalWidgetAccent.current, rxSpeed)
+            SpeedTile(Modifier.weight(1f), isDark, textScale, stringResource(R.string.upload), FluentIcon.ArrowUpload, bluebirdColors.Success, txSpeed)
         }
+    }
+}
+
+@Composable
+private fun SpeedTile(
+    modifier: Modifier,
+    isDark: Boolean,
+    textScale: Float,
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    value: String
+) {
+    WidgetTile(isDark, modifier, padding = 10.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
+            Text(label, color = W11.textTertiary(isDark), fontSize = (10.5f * textScale).sp, fontWeight = FontWeight.Medium)
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(value, color = W11.textPrimary(isDark), fontSize = (16 * textScale).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
