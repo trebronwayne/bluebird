@@ -48,6 +48,11 @@ fun WebAppViewerScreen(
     isDark: Boolean,
     app: InstalledBpkApp
 ) {
+    // Chrome-installed web apps run in this same window type (see WebAppLauncher).
+    if (app.id.startsWith("webapk:")) {
+        io.github.norbertweb.bluebird.webapps.WebApkWindowScreen(isDark, app.id.removePrefix("webapk:"))
+        return
+    }
     val background = if (isDark) Color(0xFF111111) else Color(0xFFF7F7F7)
     val text = if (isDark) Color(0xFFEDEDED) else Color(0xFF1A1A1A)
     var isLoading by remember(app.id) { mutableStateOf(true) }

@@ -1,6 +1,7 @@
 package io.github.norbertweb.bluebird
 
 import com.trebronwayne.aubree.AubreeState
+import io.github.norbertweb.bluebird.webapps.WebAppLauncher
 import android.app.Application
 import android.app.WallpaperManager
 import android.content.BroadcastReceiver
@@ -2079,6 +2080,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             launchBpkApp(appId)
             return
         }
+        // Chrome-installed web apps (WebAPKs) open in a Bluebird window or freeform window, and any app
+        // can open freeform, depending on Settings > Web apps & freeform.
+        if (WebAppLauncher.launch(context, this, appInfo.packageName, appInfo.name)) {
+            RecentAppsStore.record(context, "app:${appInfo.packageName}", appInfo.name)
+            val recentHandled = _uiState.value.recentApps.toMutableList()
+            recentHandled.removeAll { it.packageName == appInfo.packageName }
+            recentHandled.add(0, appInfo)
+            _uiState.value = _uiState.value.copy(recentApps = recentHandled.take(10))
+            saveAll()
+            return
+        }
         try {
             val intent = context.packageManager.getLaunchIntentForPackage(appInfo.packageName)
             intent?.let { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); context.startActivity(it) }
@@ -2089,6 +2101,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _uiState.value = _uiState.value.copy(recentApps = recent.take(10))
             saveAll()
         } catch (e: Exception) { e.printStackTrace() }
+    }
+
+    /** Opens an installed package by name (desktop icons only store the package). */
+    fun openPackage(context: Context, packageName: String) {
+        val known = _uiState.value.installedApps.firstOrNull { it.packageName == packageName }
+        val label = known?.name ?: runCatching {
+            context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(packageName, 0)).toString()
+        }.getOrDefault(packageName)
+        openApp(context, known ?: AppInfo(name = label, packageName = packageName))
     }
 
     fun openFileWithSystem(context: Context, filePath: String) {

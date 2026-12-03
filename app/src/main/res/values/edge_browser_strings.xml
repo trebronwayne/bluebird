@@ -31,4 +31,5 @@
     <string name="edge_new_tab_page" translatable="false">New tab page</string>
     <string name="edge_quick_links" translatable="false">Show quick links</string>
     <string name="edge_wallpaper" translatable="false">Show wallpaper</string>
+    <string name="edge_install_chrome" translatable="false">Install with Chrome (real app)</string>
 </resources>

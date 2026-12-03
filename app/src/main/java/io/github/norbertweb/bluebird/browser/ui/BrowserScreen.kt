@@ -46,9 +46,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val ZOOM_STEPS = listOf(50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200)
-private const val DESKTOP_UA =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0"
-
 /**
  * Bluebird Browser, styled after Microsoft Edge on Windows 11 (dark + light).
  * Same entry point as before: BrowserScreen(isDark).
@@ -104,14 +101,17 @@ fun BrowserScreen(isDark1: Boolean) {
         if (resolved == NEWTAB_URL) return
         errorFor = null
         if (resolved == activeTab.url && !isNtp) wv()?.reload()
-        else updateTab(activeId) { copy(url = resolved, displayUrl = UrlUtils.displayUrl(resolved), lastVisited = System.currentTimeMillis()) }
+        else updateTab(activeId) {
+            copy(url = resolved, displayUrl = UrlUtils.displayUrl(resolved), lastVisited = System.currentTimeMillis(),
+                loadRequest = resolved, loadNonce = loadNonce + 1)
+        }
         address = UrlUtils.displayUrl(resolved)
         addressFocused = false
         persist()
     }
     fun newTab(url: String = NEWTAB_URL) {
         if (tabs.size >= MAX_TABS) return
-        val tab = BrowserTab(url = url, displayUrl = UrlUtils.displayUrl(url))
+        val tab = BrowserTab(url = url, displayUrl = UrlUtils.displayUrl(url), loadRequest = url.takeIf { it.startsWith("http", true) }, loadNonce = 1)
         tabs = tabs + tab; activeId = tab.id; address = UrlUtils.displayUrl(url); panel = BrowserPanel.NONE; persist()
     }
     fun closeTabById(id: String) {
@@ -184,7 +184,12 @@ fun BrowserScreen(isDark1: Boolean) {
                 if (errorFor?.first == tabId) errorFor = null
                 if (tabId == activeId) address = UrlUtils.displayUrl(url)
             }
-            override fun onProgress(tabId: String, percent: Int) { updateTab(tabId) { copy(loadProgress = percent / 100f) } }
+            override fun onProgress(tabId: String, percent: Int) {
+                val now = percent / 100f
+                val before = tabs.firstOrNull { it.id == tabId }?.loadProgress ?: 0f
+                // Recomposing the whole browser for every 1% was a source of visible flicker.
+                if (percent >= 100 || kotlin.math.abs(now - before) >= 0.08f) updateTab(tabId) { copy(loadProgress = now) }
+            }
             override fun onPageFinished(tabId: String, url: String, title: String?) {
                 updateTab(tabId) {
                     copy(isLoading = false, loadProgress = 1f, url = url, displayUrl = UrlUtils.displayUrl(url),
@@ -235,11 +240,6 @@ fun BrowserScreen(isDark1: Boolean) {
     LaunchedEffect(activeId) { if (!addressFocused) address = UrlUtils.displayUrl(activeTab.url); closeFind(); candidate = null }
     // zoom + desktop-site are per tab and re-applied when the tab becomes active
     LaunchedEffect(activeId, activeTab.zoomPercent, isNtp) { wv()?.settings?.textZoom = activeTab.zoomPercent }
-    LaunchedEffect(activeId, activeTab.desktopMode, isNtp) {
-        val w = wv() ?: return@LaunchedEffect
-        val want = if (activeTab.desktopMode) DESKTOP_UA else null
-        if (w.settings.userAgentString != (want ?: WebViewDefaultUa.of(w))) { w.settings.userAgentString = want; w.reload() }
-    }
     // after a page settles, peek (cheaply, inside the page) for a web-app manifest to show the "App available" icon
     LaunchedEffect(activeId, activeTab.url, activeTab.isLoading) {
         probe = null
@@ -321,7 +321,10 @@ fun BrowserScreen(isDark1: Boolean) {
                         )
                     } else {
                         key(activeTab.id) {
-                            BrowserWebView(tabId = activeTab.id, url = activeTab.url, store = store, events = events, modifier = Modifier.fillMaxSize(), onReady = {})
+                            BrowserWebView(
+                                tabId = activeTab.id, initialUrl = activeTab.url, loadRequest = activeTab.loadRequest, loadNonce = activeTab.loadNonce,
+                                desktopMode = activeTab.desktopMode, store = store, events = events, modifier = Modifier.fillMaxSize(), onReady = {}
+                            )
                         }
                     }
                     errorFor?.takeIf { it.first == activeTab.id }?.let { (_, msg) ->
@@ -385,6 +388,11 @@ fun BrowserScreen(isDark1: Boolean) {
                     MenuEntry.Item(stringResource(R.string.browser_downloads), { panel = BrowserPanel.DOWNLOADS }, icon = FluentIcons.Download, shortcut = "Ctrl+J"),
                     MenuEntry.Item(stringResource(R.string.edge_apps), { panel = BrowserPanel.APPS }, glyph = EdgeGlyph.APPS_GRID),
                     MenuEntry.Item(stringResource(R.string.edge_install_site), { startInstall() }, glyph = EdgeGlyph.APPS_GRID, enabled = web && installedHere == null, indent = true),
+                    MenuEntry.Item(stringResource(R.string.edge_install_chrome), {
+                        val i = Intent(Intent.ACTION_VIEW, Uri.parse(activeTab.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(Intent(i).setPackage("com.android.chrome")) }
+                            .recoverCatching { context.startActivity(i) }
+                    }, glyph = EdgeGlyph.APPS_GRID, enabled = web, indent = true),
                     MenuEntry.Divider,
                     MenuEntry.Item(stringResource(R.string.edge_print), { print() }, icon = FluentIcons.Print, shortcut = "Ctrl+P", enabled = web),
                     MenuEntry.Item(stringResource(R.string.edge_share), { share() }, icon = FluentIcons.Share, enabled = web),
@@ -436,12 +444,6 @@ fun BrowserScreen(isDark1: Boolean) {
             }
         }
     }
-}
-
-/** Reads a WebView's stock user-agent without having overridden it. */
-private object WebViewDefaultUa {
-    private var cached: String? = null
-    fun of(w: WebView): String = cached ?: android.webkit.WebSettings.getDefaultUserAgent(w.context).also { cached = it }
 }
 
 private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =

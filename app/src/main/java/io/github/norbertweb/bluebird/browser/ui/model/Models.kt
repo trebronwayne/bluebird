@@ -23,7 +23,10 @@ data class BrowserTab(
     var canGoBack: Boolean = false,
     var canGoForward: Boolean = false,
     var desktopMode: Boolean = false,
-    var zoomPercent: Int = 100
+    var zoomPercent: Int = 100,
+    /** Set ONLY by user navigation (address bar, links we open). The page's own URL changes never touch it. */
+    var loadRequest: String? = null,
+    var loadNonce: Int = 0
 )
 
 data class Bookmark(

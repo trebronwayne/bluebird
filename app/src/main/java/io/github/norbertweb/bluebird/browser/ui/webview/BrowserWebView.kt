@@ -31,11 +31,33 @@ interface WebTabEvents {
     fun onFileChooser(cb: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean
 }
 
+const val DESKTOP_UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0"
+
+/**
+ * Chrome-style "Desktop site": besides the user-agent, force a wide layout viewport and hide the
+ * "mobile" signals that responsive sites read from JavaScript.
+ */
+private const val DESKTOP_JS = """(function(){try{
+ var c='width=1280';var m=document.querySelector('meta[name=viewport]');
+ if(m){if(m.getAttribute('content')!==c)m.setAttribute('content',c);}
+ else if(document.head){m=document.createElement('meta');m.name='viewport';m.content=c;document.head.appendChild(m);}
+ if(!window.__bbDesktop){window.__bbDesktop=1;
+  try{Object.defineProperty(navigator,'userAgentData',{get:function(){return undefined}});}catch(e){}
+  try{Object.defineProperty(navigator,'maxTouchPoints',{get:function(){return 0}});}catch(e){}
+  try{Object.defineProperty(navigator,'platform',{get:function(){return 'Win32'}});}catch(e){}
+ }}catch(e){}})();"""
+
 /** Keeps one live WebView per tab so switching tabs keeps scroll position, forms and video state. */
 class WebViewStore {
     private val views = HashMap<String, WebView>()
+    /** Tabs whose WebView already had its first load (or was created by window.open and loads itself). */
+    internal val started = HashSet<String>()
+    internal val lastNonce = HashMap<String, Int>()
+    internal val desktop = HashMap<String, Boolean>()
     fun get(id: String): WebView? = views[id]
     fun has(id: String) = views.containsKey(id)
+    fun markStarted(id: String) { started.add(id) }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun getOrCreate(context: android.content.Context, tabId: String, events: () -> WebTabEvents): WebView =
@@ -68,9 +90,14 @@ class WebViewStore {
                     }
                     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                         events().onPageStarted(tabId, url); events().onNavState(tabId, view.canGoBack(), view.canGoForward())
+                        if (desktop[tabId] == true) view.evaluateJavascript(DESKTOP_JS, null)
+                    }
+                    override fun onPageCommitVisible(view: WebView, url: String) {
+                        if (desktop[tabId] == true) view.evaluateJavascript(DESKTOP_JS, null)
                     }
                     override fun onPageFinished(view: WebView, url: String) {
                         events().onPageFinished(tabId, url, view.title); events().onNavState(tabId, view.canGoBack(), view.canGoForward())
+                        if (desktop[tabId] == true) view.evaluateJavascript(DESKTOP_JS, null)
                     }
                     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                         events().onUrl(tabId, url); events().onNavState(tabId, view.canGoBack(), view.canGoForward())
@@ -95,6 +122,7 @@ class WebViewStore {
                     override fun onHideCustomView() = events().onHideCustomView()
                     override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
                         val newId = events().onNewWindow() ?: return false
+                        markStarted(newId)
                         val child = getOrCreate(view.context, newId, events)
                         (resultMsg.obj as WebView.WebViewTransport).webView = child
                         resultMsg.sendToTarget()
@@ -110,11 +138,21 @@ class WebViewStore {
     fun destroyAll() { views.keys.toList().forEach(::destroy) }
 }
 
-/** Shows (and pauses/resumes) the WebView that belongs to one tab. */
+/**
+ * Shows (and pauses/resumes) the WebView that belongs to one tab.
+ *
+ * Loading is driven by an explicit request ([loadRequest] + [loadNonce]) and NEVER by the page's own
+ * URL. The previous version re-loaded whenever the tab's URL differed from webView.url, but while a
+ * navigation is pending webView.url still holds the OLD page, so every link click or SPA route change
+ * restarted the load - that was the random flashing.
+ */
 @Composable
 fun BrowserWebView(
     tabId: String,
-    url: String,
+    initialUrl: String,
+    loadRequest: String?,
+    loadNonce: Int,
+    desktopMode: Boolean,
     store: WebViewStore,
     events: WebTabEvents,
     modifier: Modifier = Modifier,
@@ -124,9 +162,19 @@ fun BrowserWebView(
     val latest = rememberUpdatedState(events)
     val webView = remember(tabId) { store.getOrCreate(context, tabId) { latest.value } }
 
-    LaunchedEffect(tabId, url) {
-        // New tabs opened by window.open() have no URL yet; the engine loads them itself.
-        if (url.startsWith("http", true) && webView.url != url) webView.loadUrl(url)
+    LaunchedEffect(tabId, loadNonce, desktopMode) {
+        val first = store.started.add(tabId)
+        val previousDesktop = store.desktop.put(tabId, desktopMode) ?: false
+        // User agent first, so the very first request already carries it.
+        webView.settings.userAgentString = if (desktopMode) DESKTOP_UA else null
+        webView.settings.useWideViewPort = true
+        webView.settings.loadWithOverviewMode = true
+        when {
+            first -> (loadRequest ?: initialUrl).takeIf { it.startsWith("http", true) }?.let { webView.loadUrl(it) }
+            store.lastNonce[tabId] != loadNonce -> loadRequest?.takeIf { it.startsWith("http", true) }?.let { webView.loadUrl(it) }
+            previousDesktop != desktopMode -> webView.reload()
+        }
+        store.lastNonce[tabId] = loadNonce
     }
     DisposableEffect(tabId) {
         webView.onResume(); onReady(webView)

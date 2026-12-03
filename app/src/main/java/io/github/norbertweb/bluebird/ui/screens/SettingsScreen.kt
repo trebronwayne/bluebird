@@ -228,6 +228,7 @@ private enum class SettingsCategory(val label: String, val icon: CategoryIcon, v
     NETWORK         ("Network & internet",  CategoryIcon.Vector(FluentIcons.Regular.WiFi1),         Color(0xFF2AA7E8)),
     APPEARANCE      ("Personalization",     CategoryIcon.Vector(FluentIcons.Regular.PaintBrush),    Color(0xFFE8943A)),
     BPK_APPS        ("Apps",                CategoryIcon.Vector(FluentIcons.Regular.Apps),          Color(0xFF5B90D8)),
+    WEB_APPS        ("Web apps & freeform", CategoryIcon.Vector(FluentIcons.Regular.Desktop),       Color(0xFF3AA6A0)),
     ACCOUNTS        ("Accounts",            CategoryIcon.Vector(FluentIcons.Regular.Person),        Color(0xFF2DB88C)),
     LANGUAGE        ("Time & language",     CategoryIcon.Vector(FluentIcons.Regular.Globe),         Color(0xFF3C9DE3)),
     GAMING          ("Gaming",              CategoryIcon.Vector(FluentIcons.Regular.Games),         Color(0xFFA7ADB5)),
@@ -257,6 +258,7 @@ private fun SettingsCategory.summary(): String = when (this) {
     SettingsCategory.NETWORK          -> "Wi-Fi, mobile network, VPN"
     SettingsCategory.APPEARANCE       -> "Background, colors, themes, taskbar"
     SettingsCategory.BPK_APPS         -> "Build and install BPK apps"
+    SettingsCategory.WEB_APPS         -> "Chrome web apps, freeform windows"
     SettingsCategory.ACCOUNTS         -> "Your name, picture and sign-in"
     SettingsCategory.LANGUAGE         -> "Display language and region"
     SettingsCategory.GAMING           -> "Game Mode and captures"
@@ -661,6 +663,7 @@ private fun SettingsPage(
                     SettingsCategory.NETWORK          -> NetworkInternetPage(a)
                     SettingsCategory.APPEARANCE       -> AppearanceSettings(a)
                     SettingsCategory.BPK_APPS         -> BpkAppsSettings(a)
+                    SettingsCategory.WEB_APPS         -> WebAppsSettings(a)
                     SettingsCategory.ACCOUNTS         -> AccountsSettings(a)
                     SettingsCategory.LANGUAGE         -> LanguageSettings(a)
                     SettingsCategory.GAMING           -> GamingPage(a)

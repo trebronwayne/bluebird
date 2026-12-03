@@ -1069,12 +1069,8 @@ fun openDesktopItem(
             } else if (item.builtInScreen != null) {
                 viewModel.openWindow(item.builtInScreen)
             } else {
-                item.packageName?.let { pkg ->
-                    try {
-                        val intent = context.packageManager.getLaunchIntentForPackage(pkg)
-                        if (intent != null) context.startActivity(intent)
-                    } catch (_: Exception) {}
-                }
+                // Goes through the shared launcher so web apps / freeform settings apply to desktop icons too.
+                item.packageName?.let { pkg -> viewModel.openPackage(context, pkg) }
             }
         }
         DesktopItemType.WEB_APP_SHORTCUT -> {
