@@ -221,7 +221,7 @@ fun ActionCenter(
                     FlyoutGlyph.MusicNote,
                     if (prefs.showMedia) "Hide music card" else "Show music card",
                     t, size = 32.dp, glyphSize = 16.dp, plain = true, active = prefs.showMedia,
-                    onClick = { prefs.setShowMedia(!prefs.showMedia) }
+                    onClick = { prefs.updateShowMedia(!prefs.showMedia) }
                 )
                 Spacer(Modifier.width(4.dp))
                 // Appearance (accent color + options)

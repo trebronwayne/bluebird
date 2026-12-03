@@ -184,13 +184,13 @@ class FlyoutPrefs private constructor(context: Context) {
         private set
 
     fun setAccent(id: String) { accentId = id; sp.edit().putString("accent", id).apply() }
-    fun setShowNotifications(v: Boolean) { showNotifications = v; putBool("showNotifications", v) }
-    fun setShowAgenda(v: Boolean) { showAgenda = v; putBool("showAgenda", v) }
-    fun setShowClockHeader(v: Boolean) { showClockHeader = v; putBool("showClockHeader", v) }
-    fun setShowFocusBar(v: Boolean) { showFocusBar = v; putBool("showFocusBar", v) }
-    fun setWeekStartsMonday(v: Boolean) { weekStartsMonday = v; putBool("weekStartsMonday", v) }
-    fun setShowMedia(v: Boolean) { showMedia = v; putBool("showMedia", v) }
-    fun setShowSamples(v: Boolean) { showSamples = v; putBool("showSamples", v) }
+    fun updateShowNotifications(v: Boolean) { showNotifications = v; putBool("showNotifications", v) }
+    fun updateShowAgenda(v: Boolean) { showAgenda = v; putBool("showAgenda", v) }
+    fun updateShowClockHeader(v: Boolean) { showClockHeader = v; putBool("showClockHeader", v) }
+    fun updateShowFocusBar(v: Boolean) { showFocusBar = v; putBool("showFocusBar", v) }
+    fun updateWeekStartsMonday(v: Boolean) { weekStartsMonday = v; putBool("weekStartsMonday", v) }
+    fun updateShowMedia(v: Boolean) { showMedia = v; putBool("showMedia", v) }
+    fun updateShowSamples(v: Boolean) { showSamples = v; putBool("showSamples", v) }
 
     private fun putBool(key: String, v: Boolean) { sp.edit().putBoolean(key, v).apply() }
 
@@ -714,17 +714,17 @@ fun FlyoutAppearanceCard(
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
             when (kind) {
                 FlyoutKind.Calendar -> {
-                    ToggleRow("Notifications card", prefs.showNotifications, t, m, textScale) { prefs.setShowNotifications(it) }
-                    ToggleRow("Agenda", prefs.showAgenda, t, m, textScale) { prefs.setShowAgenda(it) }
-                    ToggleRow("Large clock in header", prefs.showClockHeader, t, m, textScale) { prefs.setShowClockHeader(it) }
-                    ToggleRow("Focus timer", prefs.showFocusBar, t, m, textScale) { prefs.setShowFocusBar(it) }
-                    ToggleRow("Week starts on Monday", prefs.weekStartsMonday, t, m, textScale) { prefs.setWeekStartsMonday(it) }
+                    ToggleRow("Notifications card", prefs.showNotifications, t, m, textScale) { prefs.updateShowNotifications(it) }
+                    ToggleRow("Agenda", prefs.showAgenda, t, m, textScale) { prefs.updateShowAgenda(it) }
+                    ToggleRow("Large clock in header", prefs.showClockHeader, t, m, textScale) { prefs.updateShowClockHeader(it) }
+                    ToggleRow("Focus timer", prefs.showFocusBar, t, m, textScale) { prefs.updateShowFocusBar(it) }
+                    ToggleRow("Week starts on Monday", prefs.weekStartsMonday, t, m, textScale) { prefs.updateWeekStartsMonday(it) }
                 }
                 FlyoutKind.ActionCenter -> {
-                    ToggleRow("Music card", prefs.showMedia, t, m, textScale) { prefs.setShowMedia(it) }
+                    ToggleRow("Music card", prefs.showMedia, t, m, textScale) { prefs.updateShowMedia(it) }
                 }
             }
-            ToggleRow("Show sample content", prefs.showSamples, t, m, textScale) { prefs.setShowSamples(it) }
+            ToggleRow("Show sample content", prefs.showSamples, t, m, textScale) { prefs.updateShowSamples(it) }
         }
     }
 }

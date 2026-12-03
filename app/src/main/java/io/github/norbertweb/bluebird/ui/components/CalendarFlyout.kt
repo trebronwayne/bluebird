@@ -129,7 +129,7 @@ fun CalendarFlyout(
                 gridExpanded = gridExpanded,
                 onToggleGrid = { gridExpanded = !gridExpanded },
                 notificationsShown = prefs.showNotifications,
-                onToggleNotifications = { prefs.setShowNotifications(!prefs.showNotifications) },
+                onToggleNotifications = { prefs.updateShowNotifications(!prefs.showNotifications) },
                 appearanceOpen = showAppearance,
                 onToggleAppearance = { showAppearance = !showAppearance }
             )
