@@ -19,6 +19,7 @@ import androidx.compose.material3.RadioButton
 import io.github.norbertweb.bluebird.BackgroundJobs
 import io.github.norbertweb.bluebird.FeedbackOutbox
 import io.github.norbertweb.bluebird.UpdateCheckResult
+import io.github.norbertweb.bluebird.PromptKind
 import io.github.norbertweb.bluebird.UpdateChecker
 import io.github.norbertweb.bluebird.UpdateNotifier
 import io.github.norbertweb.bluebird.UpdatePrefs
@@ -664,7 +665,7 @@ private fun SettingsPage(
                     SettingsCategory.ACCOUNTS         -> AccountsSettings(a)
                     SettingsCategory.LANGUAGE         -> LanguageSettings(a)
                     SettingsCategory.GAMING           -> GamingPage(a)
-                    SettingsCategory.ACCESSIBILITY    -> AccessibilityPage(a)
+                    SettingsCategory.ACCESSIBILITY    -> { AccessibilityPage(a); PopupPreviewSettings(a) }
                     SettingsCategory.PRIVACY_SECURITY -> PrivacySecuritySettings(a)
                     SettingsCategory.FEEDBACK_UPDATES -> FeedbackUpdatesSettings(a)
                     SettingsCategory.ABOUT            -> AboutSettings(a)
@@ -2119,6 +2120,30 @@ private fun SystemSettings(a: ScreenArgs) {
             DesktopPreferences(ctx).notificationSound = soundOn
             if (soundOn) NotificationSound.play(ctx) // a quick preview
         }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ACCESSIBILITY — pop-up previews (temporary: remove once you have seen both sheets)
+// ─────────────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun PopupPreviewSettings(a: ScreenArgs) {
+    val vm = a.vm ?: return
+    SettingsGroup(ui("Pop-ups (preview)"), a) {
+        SNav(
+            FluentIcons.Regular.Edit,
+            ui("Show feedback pop-up"),
+            ui("Preview the feedback sheet. Nothing is sent."),
+            a = a
+        ) { vm.showPromptPreview(PromptKind.FEEDBACK) }
+        Divider(color = divColor(a), modifier = Modifier.padding(horizontal = 12.dp))
+        SNav(
+            FluentIcons.Regular.Home,
+            ui("Show set-default-launcher pop-up"),
+            ui("Preview the home screen sheet. Real pop-ups never appear once Bluebird is your default launcher."),
+            a = a
+        ) { vm.showPromptPreview(PromptKind.DEFAULT_LAUNCHER) }
     }
 }
 

@@ -233,12 +233,10 @@ data class LauncherUiState(
     // Multiple players can call setMediaPlaying independently (e.g. a background
     // download preview + the main player) via the id-keyed set below.
     val activeMediaPlaybackIds: Set<String> = emptySet(),
-    // True for exactly one composition of the desktop right after setup finishes —
-    // DesktopScreen shows the "set as default launcher" prompt while this is true,
-    // then calls dismissDefaultLauncherPrompt() to clear it. Deliberately NOT
-    // persisted to prefs (same reasoning as activeMediaPlaybackIds above): it
-    // should never resume "stuck on" from a saved state on a later launch.
-    val showDefaultLauncherPrompt: Boolean = false,
+    // Set by Settings → Accessibility → "Show feedback pop-up / Show set-default pop-up" (preview buttons).
+    // DesktopScreen hosts the sheet (so it covers the taskbar) and calls clearPromptPreview() when it closes.
+    // Deliberately NOT persisted to prefs, same reasoning as activeMediaPlaybackIds above.
+    val promptPreview: PromptKind? = null,
     val wallpaper: WallpaperState = WallpaperState(),
     val installedApps: List<AppInfo> = emptyList(),
     val pinnedTaskbarApps: List<AppInfo> = emptyList(),
@@ -430,6 +428,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             runCatching { File(application.cacheDir, "shortcut_targets").deleteRecursively() }
         }
         loadPersistedData()
+        // Counts this launch and records the first-seen date for the pop-up scheduler (PopupSchedule).
+        PopupSchedule.registerSession(application)
         applyDiagnosticsCollectionSetting(_uiState.value.usageDiagnostics)
         // Installed apps are loaded lazily after the first desktop frame.
         // This keeps PackageManager/icon decoding out of the critical launch path.
@@ -870,8 +870,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         else _uiState.value = _uiState.value.copy(setupStep = current + 1)
     }
 
-    /** Index of the final setup step: 0 Language · 1 Welcome · 2 Permissions · 3 Name · 4 Photo. */
-    companion object { const val SETUP_LAST_STEP = 4 }
+    /**
+     * Index of the final setup step:
+     * 0 Language · 1 Welcome · 2 Permissions · 3 Name · 4 Photo · 5 Home screen · 6 Updates · 7 All set.
+     */
+    companion object { const val SETUP_LAST_STEP = 7 }
 
 
     fun decrementSetupStep() {
@@ -928,17 +931,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun completeSetup() {
         _uiState.value = _uiState.value.copy(
             hasCompletedSetup = true,
-            setupStep = SETUP_LAST_STEP,
-            showDefaultLauncherPrompt = true
+            setupStep = SETUP_LAST_STEP
         )
         saveAll()
     }
 
-    /** Called by DesktopScreen once the "set as default launcher" prompt has been
-     *  shown and the user has made a choice (or dismissed it), so it doesn't
-     *  reappear on the next recomposition. */
-    fun dismissDefaultLauncherPrompt() {
-        _uiState.value = _uiState.value.copy(showDefaultLauncherPrompt = false)
+    /** Settings → Accessibility preview buttons: asks DesktopScreen to show a pop-up right now. */
+    fun showPromptPreview(kind: PromptKind) {
+        _uiState.value = _uiState.value.copy(promptPreview = kind)
+    }
+
+    /** Called by DesktopScreen once a previewed pop-up has closed. */
+    fun clearPromptPreview() {
+        _uiState.value = _uiState.value.copy(promptPreview = null)
     }
 
     // ─── Apps ────────────────────────────────────────────────────────────────

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +38,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import io.github.norbertweb.bluebird.LauncherViewModel
 import io.github.norbertweb.bluebird.WallpaperTarget
+import io.github.norbertweb.bluebird.AppLinks
+import io.github.norbertweb.bluebird.PopupSchedule
+import io.github.norbertweb.bluebird.PopupSession
+import io.github.norbertweb.bluebird.PromptKind
 import io.github.norbertweb.bluebird.PowerAction // Imported enum type safely
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -441,18 +446,93 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
             isDark  = isDarkNow
         )
 
-        // ── 13. "Set as default launcher" prompt — shown once, right after setup
-        //    finishes, now that the desktop itself is what's on screen (not the
-        //    setup flow). See DefaultLauncherPrompt.kt for why it lives here. ──
-        if (uiState.showDefaultLauncherPrompt) {
-            DefaultLauncherPrompt(onDismiss = { viewModel.dismissDefaultLauncherPrompt() })
-        }
+        // ── 13. Scheduled pop-ups (set as default launcher / feedback) + the Settings previews.
+        //    Drawn after the taskbar and every window, so the sheet covers all of it. ──
+        ScheduledPopups(
+            busy = anyOverlay,
+            preview = uiState.promptPreview,
+            onClearPreview = { viewModel.clearPromptPreview() }
+        )
 
         // ── 14. Windows 11 "Shutting down" / "Restarting" screen. LAST so it covers everything. ──
         io.github.norbertweb.bluebird.ui.components.PowerTransitionOverlay()
 
         // Context menus: drawn inside this window so they get the same real blur as Start / Search.
         io.github.norbertweb.bluebird.ui.components.MenuHostLayer()
+    }
+}
+
+/**
+ * Decides, once per app launch, whether the "make Bluebird your home screen" sheet or the feedback sheet
+ * is due (see PopupSchedule for the rules) and hosts it. Never shows two in one launch, never while a
+ * Start / Search / Action Center style panel is open, and never right on top of the start-up tips.
+ * [preview] is set from Settings → Accessibility and always wins; previews never touch the schedule.
+ */
+@Composable
+private fun ScheduledPopups(
+    busy: Boolean,
+    preview: PromptKind?,
+    onClearPreview: () -> Unit
+) {
+    val ctx = LocalContext.current
+    // 0 = nothing, 1 = default launcher, 2 = feedback. Saveable so a rotation does not lose an open sheet.
+    var scheduled by rememberSaveable { mutableStateOf(0) }
+    val busyNow by rememberUpdatedState(busy)
+
+    LaunchedEffect(Unit) {
+        if (PopupSession.promptShown || scheduled != 0) return@LaunchedEffect
+        // Tips appear at ~2.5 s and the BPK reminder at ~8.5 s: wait until those are out of the way.
+        kotlinx.coroutines.delay(14_000)
+        while (busyNow) kotlinx.coroutines.delay(3_000)
+        if (PopupSession.promptShown) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        when {
+            PopupSchedule.shouldShowDefaultLauncher(ctx, AppLinks.isDefaultLauncher(ctx), now) -> {
+                PopupSession.promptShown = true
+                PopupSchedule.markDefaultShown(ctx, now)
+                scheduled = 1
+            }
+            PopupSchedule.shouldShowFeedback(ctx, now) -> {
+                PopupSession.promptShown = true
+                PopupSchedule.markFeedbackShown(ctx, now)
+                scheduled = 2
+            }
+        }
+    }
+
+    val kind: PromptKind? = preview ?: when (scheduled) {
+        1 -> PromptKind.DEFAULT_LAUNCHER
+        2 -> PromptKind.FEEDBACK
+        else -> null
+    }
+    val isPreview = preview != null
+
+    when (kind) {
+        PromptKind.DEFAULT_LAUNCHER -> key(kind, isPreview) {
+            DefaultLauncherPrompt(
+                preview = isPreview,
+                onFinished = { outcome ->
+                    if (isPreview) onClearPreview()
+                    else {
+                        PopupSchedule.recordDefaultOutcome(ctx, outcome, AppLinks.isDefaultLauncher(ctx))
+                        scheduled = 0
+                    }
+                }
+            )
+        }
+        PromptKind.FEEDBACK -> key(kind, isPreview) {
+            FeedbackPrompt(
+                preview = isPreview,
+                onFinished = { outcome ->
+                    if (isPreview) onClearPreview()
+                    else {
+                        PopupSchedule.recordFeedbackOutcome(ctx, outcome)
+                        scheduled = 0
+                    }
+                }
+            )
+        }
+        null -> Unit
     }
 }
 
