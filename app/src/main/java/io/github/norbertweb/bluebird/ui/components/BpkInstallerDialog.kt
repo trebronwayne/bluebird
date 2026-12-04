@@ -3,7 +3,9 @@ package io.github.norbertweb.bluebird.ui.components
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
+import android.os.SystemClock
 import android.os.Looper
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -30,11 +32,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,19 +52,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -77,6 +81,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.zip.ZipFile
+import kotlin.math.ceil
 
 data class BpkInstallActions(
     val addToStart: Boolean = true,
@@ -113,29 +119,24 @@ private object InstallerPalette {
 }
 
 /**
- * How much room the installer really has. The window is user-resizable and varies per device, so the
- * pages adapt instead of assuming the 524×343 reference: when SHORT the whole page scrolls (buttons
- * included) so nothing is cut off; when NARROW the checkbox and the buttons stack.
+ * The installer window has ONE fixed size per app (see [bpkInstallerWindowSize]) and is not resizable, like the
+ * Windows 11 App Installer. Pages therefore never scroll: each page is laid out to fit, and anything that could
+ * still overflow is clipped or truncated. Only NARROW (a phone narrower than the window) restacks the buttons.
  */
-private class InstallerFit(val narrow: Boolean, val short: Boolean)
-private val LocalInstallerFit = compositionLocalOf { InstallerFit(narrow = false, short = false) }
+private class InstallerFit(val narrow: Boolean)
+private val LocalInstallerFit = compositionLocalOf { InstallerFit(narrow = false) }
 
-/** Whole-page scrolling when there isn't enough height. */
-@Composable
-private fun scrollIfShort(): Modifier =
-    if (LocalInstallerFit.current.short) Modifier.verticalScroll(rememberScrollState()) else Modifier
+/** The content block: fills the space above the button rows and is clipped, never scrolled. */
+private fun ColumnScope.contentModifier(): Modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()
 
-/** The scrolling content block: fills the space above the button rows, or just flows when the page itself scrolls. */
+/** Pushes the buttons to the bottom of the fixed window. */
 @Composable
-private fun ColumnScope.contentScrollModifier(): Modifier =
-    if (LocalInstallerFit.current.short) Modifier.fillMaxWidth()
-    else Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+private fun ColumnScope.FlexSpacer() { Spacer(Modifier.weight(1f)) }
 
-/** Pushes the buttons to the bottom when there is room; a plain gap when the page scrolls. */
-@Composable
-private fun ColumnScope.FlexSpacer() {
-    if (LocalInstallerFit.current.short) Spacer(Modifier.height(18.dp)) else Spacer(Modifier.weight(1f))
-}
+private val PACE_POINTS = listOf(
+    0.00f to 0.02f, 0.10f to 0.12f, 0.40f to 0.45f, 0.48f to 0.47f, 0.62f to 0.66f,
+    0.70f to 0.72f, 0.74f to 0.74f, 0.90f to 0.93f, 1.00f to 1.00f
+)
 
 internal enum class InstallPhase { LOADING, INVALID, READY, INSTALLING, DONE, FAILED }
 
@@ -179,6 +180,7 @@ internal class BpkInstallerController(
         private set
 
     var installPath by mutableStateOf("")
+    private var installSecondsOverride: Int? = null
     var options by mutableStateOf(BpkInstallActions(addToStart = false))
 
     /** True once a custom installer used installSelfManaged(): it shows its own finish page. */
@@ -210,14 +212,15 @@ internal class BpkInstallerController(
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val s = manager.stage(packageFile)
-                    Triple(s, directorySize(s.stageDir), readBranding(s.stageDir))
+                    Triple(s, directorySize(s.stageDir), readInstallerMeta(s.stageDir))
                 }
             }
             result.onSuccess { (s, bytes, brand) ->
                 staged = s
                 installedBytes = bytes
-                brand.first?.let { accent = it }
-                brand.second?.let { tile = it }
+                brand.accent?.let { accent = it }
+                brand.tile?.let { tile = it }
+                installSecondsOverride = brand.installSeconds
                 installPath = defaultPath(s.manifest)
                 phase = InstallPhase.READY
                 emitState()
@@ -263,6 +266,21 @@ internal class BpkInstallerController(
         }
     }
 
+    /**
+     * How long the progress screen runs. The real copy takes well under a second, which feels like a phone,
+     * not a PC, so the screen is paced on purpose (5–15 s). A package can pin it with "installSeconds" in
+     * metadata/installer.json. Otherwise it depends on the app: developer test packages are short (5 s);
+     * everything else grows with its size and with the number of capabilities it asks for.
+     */
+    fun installDurationMs(): Long {
+        installSecondsOverride?.let { return it.coerceIn(3, 30) * 1000L }
+        val m = manifest
+        if (m?.id?.startsWith("dev.bluebird.bpk") == true) return 5_000L
+        val megabytes = installedBytes / 1_048_576.0
+        val seconds = 6.0 + (m?.permissions?.size ?: 0) * 1.5 + (megabytes * 2.0).coerceAtMost(4.0)
+        return (seconds.coerceIn(5.0, 15.0) * 1000).toLong()
+    }
+
     fun install(selfManagedMode: Boolean = false) {
         if (phase == InstallPhase.INSTALLING || phase == InstallPhase.DONE) return
         val base = staged ?: return
@@ -276,6 +294,19 @@ internal class BpkInstallerController(
         phase = InstallPhase.INSTALLING
         emitState()
         val target = File(installPath.trim())
+        val startedAt = SystemClock.elapsedRealtime()
+        val minMs = installDurationMs()
+
+        // Pacing: the bar and the stage text follow a clock, not the (near-instant) file copy.
+        // It never reaches 100% by itself: only a finished install AND an elapsed clock complete the page.
+        scope.launch {
+            while (phase == InstallPhase.INSTALLING) {
+                val f = ((SystemClock.elapsedRealtime() - startedAt).toFloat() / minMs).coerceIn(0f, 1f)
+                applyPace(pace(f))
+                delay(120)
+            }
+        }
+
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -283,18 +314,22 @@ internal class BpkInstallerController(
                     // After a failure the folder is gone, so rebuild it before trying again.
                     val usable = if (base.stageDir.isDirectory) base else manager.stage(packageFile)
                     if (usable !== base) staged = usable
-                    manager.install(usable, target) { stage, value -> onStage(stage, value) }
+                    manager.install(usable, target) { _, _ -> /* real progress is ignored: pacing drives the UI */ }
                 }
             }
-            result.onSuccess {
-                installed = it
+            val failure = result.exceptionOrNull()
+            if (failure == null) {
+                val remaining = minMs - (SystemClock.elapsedRealtime() - startedAt)
+                if (remaining > 0) delay(remaining)
+                installed = result.getOrNull()
                 progress = 1f
                 stageKey = "done"
                 stageLabel = appContext.getString(R.string.bpk_install_complete)
                 phase = InstallPhase.DONE
                 emitState()
-            }.onFailure {
-                error = it.message ?: appContext.getString(R.string.bpk_install_failed)
+            } else {
+                // Failures are shown immediately; there is nothing to wait for.
+                error = failure.message ?: appContext.getString(R.string.bpk_install_failed)
                 progress = 0f
                 stageKey = "failed"
                 stageLabel = appContext.getString(R.string.bpk_install_failed)
@@ -311,22 +346,32 @@ internal class BpkInstallerController(
         emitState()
     }
 
-    private fun onStage(stage: BpkInstallStage, value: Float) {
-        val (key, label, base, span) = when (stage) {
-            BpkInstallStage.COPYING -> StageInfo("copying", R.string.bpk_stage_copying, 0.05f, 0.55f)
-            BpkInstallStage.OPTIMIZING -> StageInfo("optimizing", R.string.bpk_stage_optimizing, 0.60f, 0.14f)
-            BpkInstallStage.CREATING_LAUNCHER -> StageInfo("launcher", R.string.bpk_stage_launcher, 0.76f, 0.10f)
-            BpkInstallStage.CACHING_PACKAGE -> StageInfo("cache", R.string.bpk_stage_cache, 0.87f, 0.06f)
-            BpkInstallStage.REGISTERING -> StageInfo("register", R.string.bpk_stage_register, 0.94f, 0.06f)
+    /** Time (0..1) to displayed progress, with a couple of small stalls so it behaves like a real installer. */
+    private fun pace(f: Float): Float {
+        for (i in 1 until PACE_POINTS.size) {
+            val (x1, y1) = PACE_POINTS[i]
+            if (f <= x1) {
+                val (x0, y0) = PACE_POINTS[i - 1]
+                return y0 + (y1 - y0) * ((f - x0) / (x1 - x0)).coerceIn(0f, 1f)
+            }
+        }
+        return 1f
+    }
+
+    private fun applyPace(p: Float) {
+        val (key, label) = when {
+            p < 0.60f -> "copying" to R.string.bpk_stage_copying
+            p < 0.74f -> "optimizing" to R.string.bpk_stage_optimizing
+            p < 0.86f -> "launcher" to R.string.bpk_stage_launcher
+            p < 0.93f -> "cache" to R.string.bpk_stage_cache
+            else -> "register" to R.string.bpk_stage_register
         }
         val changedStage = key != stageKey
         stageKey = key
-        stageLabel = appContext.getString(label)
-        progress = (base + span * value).coerceIn(0f, 1f)
-        if (changedStage || progress - lastEmitted >= 0.01f) emitState()
+        if (changedStage) stageLabel = appContext.getString(label)
+        progress = p.coerceIn(0f, 0.99f)
+        if (changedStage || progress - lastEmitted >= 0.005f) emitState()
     }
-
-    private data class StageInfo(val key: String, val label: Int, val base: Float, val span: Float)
 
     fun phaseName(): String = when (phase) {
         InstallPhase.LOADING -> "loading"
@@ -355,15 +400,19 @@ internal class BpkInstallerController(
         if (phase != InstallPhase.INSTALLING) staged?.stageDir?.deleteRecursively()
     }
 
-    // Optional branding: metadata/installer.json  { "accent": "#496925", "tile": "#5d822f" }
-    private fun readBranding(stageDir: File): Pair<Color?, Color?> = runCatching {
+    private class InstallerMeta(val accent: Color?, val tile: Color?, val installSeconds: Int?)
+
+    // Optional metadata/installer.json:
+    //   { "accent": "#496925", "tile": "#5d822f", "installSeconds": 9, "width": 524, "height": 428 }
+    // (width/height are read by [bpkInstallerWindowSize] before the window opens.)
+    private fun readInstallerMeta(stageDir: File): InstallerMeta = runCatching {
         val f = File(stageDir, "metadata/installer.json")
-        if (!f.isFile || f.length() > 16 * 1024) return@runCatching Pair(null, null)
+        if (!f.isFile || f.length() > 16 * 1024) return@runCatching InstallerMeta(null, null, null)
         val o = JSONObject(f.readText())
         fun color(key: String): Color? = o.optString(key).takeIf { it.isNotBlank() }
             ?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() }
-        Pair(color("accent"), color("tile"))
-    }.getOrDefault(Pair(null, null))
+        InstallerMeta(color("accent"), color("tile"), o.optInt("installSeconds", -1).takeIf { it > 0 })
+    }.getOrDefault(InstallerMeta(null, null, null))
 
     private fun directorySize(dir: File): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 }
@@ -413,7 +462,7 @@ fun BpkInstallerDialog(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(bg)) {
-        val fit = InstallerFit(narrow = maxWidth < 440.dp, short = maxHeight < 440.dp)
+        val fit = InstallerFit(narrow = maxWidth < 440.dp)
         CompositionLocalProvider(LocalInstallerFit provides fit) {
         when {
             c.phase == InstallPhase.LOADING -> Column(
@@ -489,16 +538,17 @@ private fun PromptPage(
     val link = if (isDark) InstallerPalette.linkDark else InstallerPalette.linkLight
     val caps = m.permissions
 
-    Column(Modifier.fillMaxSize().then(scrollIfShort())) {
+    Column(Modifier.fillMaxSize()) {
         Column(
-            modifier = contentScrollModifier()
+            modifier = contentModifier()
                 .padding(start = 21.dp, end = 21.dp, top = 16.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         ctx.getString(R.string.bpk2_install_title, m.name),
-                        color = text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold
+                        color = text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -515,13 +565,16 @@ private fun PromptPage(
             if (caps.isEmpty()) {
                 Text("• " + ctx.getString(R.string.bpk2_no_capabilities), color = sec, fontSize = 12.sp, lineHeight = 15.sp)
             } else {
-                caps.forEach { cap ->
+                caps.take(4).forEach { cap ->
                     Text("• " + bpkCapabilityLabel(ctx, cap), color = sec, fontSize = 12.sp, lineHeight = 15.sp)
+                }
+                if (caps.size > 4) {
+                    Text("• +${caps.size - 4} more", color = sec, fontSize = 12.sp, lineHeight = 15.sp)
                 }
             }
             if (m.description.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
-                Text(m.description, color = sec, fontSize = 12.sp, lineHeight = 15.sp)
+                Text(m.description, color = sec, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -591,9 +644,9 @@ private fun CustomizePage(
     val fieldBg = if (isDark) Color(0xFF2D2D2D) else Color.White
     val stroke = if (isDark) Color(0x29FFFFFF) else Color(0x24000000)
 
-    Column(Modifier.fillMaxSize().then(scrollIfShort())) {
+    Column(Modifier.fillMaxSize()) {
         Column(
-            modifier = contentScrollModifier()
+            modifier = contentModifier()
                 .padding(start = 21.dp, end = 21.dp, top = 16.dp)
         ) {
             Text(ctx.getString(R.string.bpk2_customize_title), color = text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
@@ -620,13 +673,12 @@ private fun CustomizePage(
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(fieldBg).border(1.dp, stroke, RoundedCornerShape(4.dp))
                 ) {
-                    c.folders().forEach { f ->
+                    c.folders().take(4).forEach { f ->
                         Column(
                             Modifier.fillMaxWidth().clickable { c.installPath = f.target; browsing = false }
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
                             Text(f.name, color = text, fontSize = 12.sp)
-                            Text(f.path, color = sec, fontSize = 10.sp)
                         }
                     }
                 }
@@ -636,9 +688,11 @@ private fun CustomizePage(
                 Text(problem, color = if (isDark) InstallerPalette.errorDark else InstallerPalette.error, fontSize = 12.sp)
             }
             Spacer(Modifier.height(12.dp))
-            W11ToggleRow(ctx.getString(R.string.bpk_add_start_menu), c.options.addToStart, c.accent, text, sec, isDark) { c.options = c.options.copy(addToStart = it) }
-            W11ToggleRow(ctx.getString(R.string.bpk_pin_taskbar), c.options.pinToTaskbar, c.accent, text, sec, isDark) { c.options = c.options.copy(pinToTaskbar = it) }
-            W11ToggleRow(ctx.getString(R.string.bpk_desktop_shortcut), c.options.createDesktopShortcut, c.accent, text, sec, isDark) { c.options = c.options.copy(createDesktopShortcut = it) }
+            if (!browsing) {
+                W11ToggleRow(ctx.getString(R.string.bpk_add_start_menu), c.options.addToStart, c.accent, text, sec, isDark) { c.options = c.options.copy(addToStart = it) }
+                W11ToggleRow(ctx.getString(R.string.bpk_pin_taskbar), c.options.pinToTaskbar, c.accent, text, sec, isDark) { c.options = c.options.copy(pinToTaskbar = it) }
+                W11ToggleRow(ctx.getString(R.string.bpk_desktop_shortcut), c.options.createDesktopShortcut, c.accent, text, sec, isDark) { c.options = c.options.copy(createDesktopShortcut = it) }
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 21.dp, end = 21.dp, top = 8.dp, bottom = 22.dp),
@@ -665,7 +719,7 @@ private fun ProgressPage(c: BpkInstallerController, isDark: Boolean, icon: Bitma
     }
     val clock = String.format(java.util.Locale.US, "%02d:%02d", elapsed / 60, elapsed % 60)
 
-    Column(Modifier.fillMaxSize().then(scrollIfShort()).padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
+    Column(Modifier.fillMaxSize().padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(ctx.getString(R.string.bpk2_installing_title, m.name), color = text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
@@ -703,9 +757,9 @@ private fun DonePage(
     val m = c.manifest ?: return
     val text = textColor(isDark)
     val sec = secColor(isDark)
-    Column(Modifier.fillMaxSize().then(scrollIfShort())) {
+    Column(Modifier.fillMaxSize()) {
         Column(
-            modifier = contentScrollModifier()
+            modifier = contentModifier()
                 .padding(start = 21.dp, end = 21.dp, top = 16.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -737,10 +791,10 @@ private fun DonePage(
 private fun FailedPage(c: BpkInstallerController, isDark: Boolean, onClose: () -> Unit, onRetry: () -> Unit) {
     val ctx = LocalContext.current
     val text = textColor(isDark)
-    Column(Modifier.fillMaxSize().then(scrollIfShort()).padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
+    Column(Modifier.fillMaxSize().padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
         Text(ctx.getString(R.string.bpk2_failed_title, c.manifest?.name.orEmpty()), color = text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        Text(c.error.orEmpty(), color = if (isDark) InstallerPalette.errorDark else InstallerPalette.error, fontSize = 12.sp, lineHeight = 15.sp)
+        Text(c.error.orEmpty(), color = if (isDark) InstallerPalette.errorDark else InstallerPalette.error, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
         FlexSpacer()
         Row(Modifier.fillMaxWidth().padding(bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
             W11Button(ctx.getString(R.string.bpk2_try_again), c.accent) { onRetry() }
@@ -753,10 +807,10 @@ private fun FailedPage(c: BpkInstallerController, isDark: Boolean, onClose: () -
 private fun InvalidPackagePage(c: BpkInstallerController, isDark: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val text = textColor(isDark)
-    Column(Modifier.fillMaxSize().then(scrollIfShort()).padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
+    Column(Modifier.fillMaxSize().padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
         Text(ctx.getString(R.string.bpk_install_invalid_title), color = text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        Text(c.error.orEmpty(), color = secColor(isDark), fontSize = 12.sp, lineHeight = 15.sp)
+        Text(c.error.orEmpty(), color = secColor(isDark), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
         FlexSpacer()
         Row(Modifier.fillMaxWidth().padding(bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
             W11Button(ctx.getString(R.string.bpk_retry), c.accent) { c.load() }
@@ -778,11 +832,11 @@ private fun DetailsPage(c: BpkInstallerController, isDark: Boolean, onBack: () -
     @Composable fun row(label: String, value: String) {
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
             Text(label, color = sec, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.width(100.dp))
-            Text(value, color = text, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.weight(1f))
+            Text(value, color = text, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
     }
-    Column(Modifier.fillMaxSize().then(scrollIfShort())) {
-        Column(contentScrollModifier().padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
+    Column(Modifier.fillMaxSize()) {
+        Column(contentModifier().padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
             Text(ctx.getString(R.string.bpk2_details_title), color = text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
             row(ctx.getString(R.string.bpk2_detail_name), m.name)
@@ -941,6 +995,11 @@ private fun CustomInstallerHost(
                         settings.blockNetworkLoads = true
                         settings.setSupportZoom(false)
                         settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                        // Fixed-size installer window: nothing scrolls, and no white flash before the page paints.
+                        setBackgroundColor((if (isDark) InstallerPalette.bgDark else InstallerPalette.bgLight).toArgb())
+                        isVerticalScrollBarEnabled = false
+                        isHorizontalScrollBarEnabled = false
+                        overScrollMode = View.OVER_SCROLL_NEVER
                         webChromeClient = WebChromeClient()
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
@@ -1074,4 +1133,49 @@ private class BpkInstallerJavascriptBridge(
     @JavascriptInterface fun finish() { if (c.phase == InstallPhase.DONE) onFinish() }
 
     @JavascriptInterface fun cancel() { if (c.phase != InstallPhase.INSTALLING) onCancel() }
+}
+
+/* ------------------------------------------------------------------------------------------ *
+ *  Fixed installer window size
+ * ------------------------------------------------------------------------------------------ */
+
+/**
+ * The ONE size of the installer window for [packageFile]. Call it before the window opens and give the window
+ * exactly this size with resizing switched off (Windows installers are never resizable). Keep it inside the
+ * screen: `size.width.coerceAtMost(screenWidth)`.
+ *
+ *  - Packages with a custom installer/ carry their measured size in metadata/installer.json {"width":…, "height":…}.
+ *  - Packages without it (the built-in Windows 11 screens, and the old dev.* packages) get a height computed from
+ *    what the pages show: title lines, up to 4 capabilities (+ "n more"), up to 3 description lines.
+ *
+ * It only reads two small entries of the .bpk; nothing is extracted.
+ */
+fun bpkInstallerWindowSize(packageFile: File): DpSize {
+    val fallback = DpSize(524.dp, 343.dp)
+    return runCatching {
+        ZipFile(packageFile).use { zip ->
+            fun text(name: String): String? = zip.getEntry(name)?.takeIf { it.size in 1L..65536L }
+                ?.let { e -> zip.getInputStream(e).bufferedReader().use { it.readText() } }
+
+            val meta = text("metadata/installer.json")?.let { runCatching { JSONObject(it) }.getOrNull() }
+            val w = meta?.optInt("width", 0) ?: 0
+            val h = meta?.optInt("height", 0) ?: 0
+            if (w >= 320 && h >= 220) return@use DpSize(w.dp, h.dp)
+            // Custom installer without a declared size: be generous rather than clip it.
+            if (zip.getEntry("installer/index.html") != null) return@use DpSize(524.dp, 428.dp)
+
+            val m = text("manifest.json")?.let { JSONObject(it) } ?: return@use fallback
+            val name = m.optString("name")
+            val desc = m.optString("description")
+            val caps = m.optJSONArray("permissions")?.length() ?: 0
+            val capLines = if (caps == 0) 1 else minOf(caps, 4) + (if (caps > 4) 1 else 0)
+            val titleLines = if (name.length > 24) 2 else 1
+            val descLines = if (desc.isBlank()) 0 else minOf(3, ceil(desc.length / 70.0).toInt())
+            // Install prompt page: padding + title + kind/publisher/version + capabilities + description + buttons + info band
+            val prompt = 16 + 28 * titleLines + 6 + 45 + 15 + 15 + 15 * capLines +
+                (if (descLines > 0) 10 + 15 * descLines else 0) + 12 + 55 + 56
+            val height = maxOf(343, prompt).let { ((it + 3) / 4) * 4 }
+            DpSize(524.dp, height.dp)
+        }
+    }.getOrDefault(fallback)
 }

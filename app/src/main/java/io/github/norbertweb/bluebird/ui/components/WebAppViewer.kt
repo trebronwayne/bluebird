@@ -27,6 +27,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,11 +36,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -64,6 +67,11 @@ fun WebAppViewerScreen(
     val background = if (isDark) Color(0xFF111111) else Color(0xFFF7F7F7)
     val text = if (isDark) Color(0xFFEDEDED) else Color(0xFF1A1A1A)
     var isLoading by remember(app.id) { mutableStateOf(true) }
+    // Local pages load in a few ms; showing the bar at once makes it flash. Only show it if loading drags on.
+    var showLoadingBar by remember(app.id) { mutableStateOf(false) }
+    LaunchedEffect(isLoading) {
+        if (isLoading) { delay(350); showLoadingBar = true } else showLoadingBar = false
+    }
     var webViewRef by remember(app.id) { mutableStateOf<WebView?>(null) }
 
     // ---- Runtime permission prompts (Windows/Android style) -------------------------------
@@ -147,6 +155,7 @@ fun WebAppViewerScreen(
                     val logger = BpkAppLogger(ctx)
                     val permissions = BpkPermissionManager(ctx)
                     WebView(ctx).apply {
+                        setBackgroundColor(background.toArgb())
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
@@ -157,7 +166,7 @@ fun WebAppViewerScreen(
                             allowUniversalAccessFromFileURLs = false
                             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             cacheMode = WebSettings.LOAD_DEFAULT
-                            loadWithOverviewMode = true
+                            loadWithOverviewMode = false
                             useWideViewPort = true
                             builtInZoomControls = false
                             displayZoomControls = false
@@ -280,7 +289,7 @@ fun WebAppViewerScreen(
                     }
                 )
             }
-            if (isLoading) {
+            if (isLoading && showLoadingBar) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopStart),
                     color = Color.Unspecified
