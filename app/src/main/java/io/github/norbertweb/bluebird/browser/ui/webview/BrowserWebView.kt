@@ -72,7 +72,9 @@ class WebViewStore {
                     allowFileAccess = false
                     allowContentAccess = false
                     setSupportMultipleWindows(true)     // window.open / target=_blank / sign-in popups become tabs
-                    javaScriptCanOpenWindowsAutomatically = true
+                    // Only a real tap may open a new window. Pages (ads, trackers) that call window.open on their
+                    // own used to create and switch to a new tab behind your back, which looked like random flashing.
+                    javaScriptCanOpenWindowsAutomatically = false
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     mediaPlaybackRequiresUserGesture = true
                     safeBrowsingEnabled = true
@@ -121,6 +123,7 @@ class WebViewStore {
                     override fun onShowCustomView(view: View, cb: CustomViewCallback) = events().onShowCustomView(view, cb)
                     override fun onHideCustomView() = events().onHideCustomView()
                     override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+                        if (!isUserGesture) return false
                         val newId = events().onNewWindow() ?: return false
                         markStarted(newId)
                         val child = getOrCreate(view.context, newId, events)
@@ -165,10 +168,9 @@ fun BrowserWebView(
     LaunchedEffect(tabId, loadNonce, desktopMode) {
         val first = store.started.add(tabId)
         val previousDesktop = store.desktop.put(tabId, desktopMode) ?: false
-        // User agent first, so the very first request already carries it.
-        webView.settings.userAgentString = if (desktopMode) DESKTOP_UA else null
-        webView.settings.useWideViewPort = true
-        webView.settings.loadWithOverviewMode = true
+        // User agent first, so the very first request already carries it. Untouched when nothing changed:
+        // re-writing WebView settings can trigger a relayout.
+        if (first || previousDesktop != desktopMode) webView.settings.userAgentString = if (desktopMode) DESKTOP_UA else null
         when {
             first -> (loadRequest ?: initialUrl).takeIf { it.startsWith("http", true) }?.let { webView.loadUrl(it) }
             store.lastNonce[tabId] != loadNonce -> loadRequest?.takeIf { it.startsWith("http", true) }?.let { webView.loadUrl(it) }

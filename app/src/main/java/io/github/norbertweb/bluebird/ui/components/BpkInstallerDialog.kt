@@ -18,6 +18,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,8 +38,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -106,6 +110,31 @@ private object InstallerPalette {
     val shieldEdge = Color(0xFFD9A21B)
     val error = Color(0xFFC42B1C)
     val errorDark = Color(0xFFFF99A4)
+}
+
+/**
+ * How much room the installer really has. The window is user-resizable and varies per device, so the
+ * pages adapt instead of assuming the 524×343 reference: when SHORT the whole page scrolls (buttons
+ * included) so nothing is cut off; when NARROW the checkbox and the buttons stack.
+ */
+private class InstallerFit(val narrow: Boolean, val short: Boolean)
+private val LocalInstallerFit = compositionLocalOf { InstallerFit(narrow = false, short = false) }
+
+/** Whole-page scrolling when there isn't enough height. */
+@Composable
+private fun scrollIfShort(): Modifier =
+    if (LocalInstallerFit.current.short) Modifier.verticalScroll(rememberScrollState()) else Modifier
+
+/** The scrolling content block: fills the space above the button rows, or just flows when the page itself scrolls. */
+@Composable
+private fun ColumnScope.contentScrollModifier(): Modifier =
+    if (LocalInstallerFit.current.short) Modifier.fillMaxWidth()
+    else Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+
+/** Pushes the buttons to the bottom when there is room; a plain gap when the page scrolls. */
+@Composable
+private fun ColumnScope.FlexSpacer() {
+    if (LocalInstallerFit.current.short) Spacer(Modifier.height(18.dp)) else Spacer(Modifier.weight(1f))
 }
 
 internal enum class InstallPhase { LOADING, INVALID, READY, INSTALLING, DONE, FAILED }
@@ -383,7 +412,9 @@ fun BpkInstallerDialog(
         onDismiss()
     }
 
-    Box(Modifier.fillMaxSize().background(bg)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(bg)) {
+        val fit = InstallerFit(narrow = maxWidth < 440.dp, short = maxHeight < 440.dp)
+        CompositionLocalProvider(LocalInstallerFit provides fit) {
         when {
             c.phase == InstallPhase.LOADING -> Column(
                 Modifier.fillMaxSize().padding(22.dp),
@@ -400,6 +431,7 @@ fun BpkInstallerDialog(
             c.hasCustomInstaller -> CustomInstallerHost(c, isDark, icon, onDismiss, finish)
 
             else -> NativeInstallerFlow(c, isDark, icon, onDismiss, finish)
+        }
         }
     }
 }
@@ -457,9 +489,9 @@ private fun PromptPage(
     val link = if (isDark) InstallerPalette.linkDark else InstallerPalette.linkLight
     val caps = m.permissions
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().then(scrollIfShort())) {
         Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+            modifier = contentScrollModifier()
                 .padding(start = 21.dp, end = 21.dp, top = 16.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -494,7 +526,21 @@ private fun PromptPage(
         }
 
         // controls row: checkbox left, Install / Cancel right (95×25, 12 gap, 22 below)
-        Row(
+        if (LocalInstallerFit.current.narrow) {
+            // Narrow window: checkbox on its own line, buttons below it (side by side they squeezed the label).
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(start = 21.dp, end = 21.dp, top = 8.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                W11Check(ctx.getString(R.string.bpk_add_start_menu), c.options.addToStart, c.accent, text, sec) {
+                    c.options = c.options.copy(addToStart = it)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                    W11Button(ctx.getString(R.string.bpk_install), c.accent) { onInstall() }
+                    W11Button(ctx.getString(R.string.bpk_cancel), c.accent) { onCancel() }
+                }
+            }
+        } else Row(
             modifier = Modifier.fillMaxWidth().padding(start = 21.dp, end = 21.dp, top = 8.dp, bottom = 22.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -545,9 +591,9 @@ private fun CustomizePage(
     val fieldBg = if (isDark) Color(0xFF2D2D2D) else Color.White
     val stroke = if (isDark) Color(0x29FFFFFF) else Color(0x24000000)
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().then(scrollIfShort())) {
         Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+            modifier = contentScrollModifier()
                 .padding(start = 21.dp, end = 21.dp, top = 16.dp)
         ) {
             Text(ctx.getString(R.string.bpk2_customize_title), color = text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
@@ -619,7 +665,7 @@ private fun ProgressPage(c: BpkInstallerController, isDark: Boolean, icon: Bitma
     }
     val clock = String.format(java.util.Locale.US, "%02d:%02d", elapsed / 60, elapsed % 60)
 
-    Column(Modifier.fillMaxSize().padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
+    Column(Modifier.fillMaxSize().then(scrollIfShort()).padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(ctx.getString(R.string.bpk2_installing_title, m.name), color = text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
@@ -628,7 +674,7 @@ private fun ProgressPage(c: BpkInstallerController, isDark: Boolean, icon: Bitma
             }
             Tile(icon, c.tile)
         }
-        Spacer(Modifier.weight(1f))
+        FlexSpacer()
         val track = if (isDark) InstallerPalette.trackDark else InstallerPalette.trackLight
         val trackBorder = if (isDark) InstallerPalette.trackBorderDark else InstallerPalette.trackBorderLight
         Box(Modifier.fillMaxWidth().height(15.dp).background(track).border(1.dp, trackBorder)) {
@@ -657,9 +703,9 @@ private fun DonePage(
     val m = c.manifest ?: return
     val text = textColor(isDark)
     val sec = secColor(isDark)
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().then(scrollIfShort())) {
         Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+            modifier = contentScrollModifier()
                 .padding(start = 21.dp, end = 21.dp, top = 16.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -691,11 +737,11 @@ private fun DonePage(
 private fun FailedPage(c: BpkInstallerController, isDark: Boolean, onClose: () -> Unit, onRetry: () -> Unit) {
     val ctx = LocalContext.current
     val text = textColor(isDark)
-    Column(Modifier.fillMaxSize().padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
+    Column(Modifier.fillMaxSize().then(scrollIfShort()).padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
         Text(ctx.getString(R.string.bpk2_failed_title, c.manifest?.name.orEmpty()), color = text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         Text(c.error.orEmpty(), color = if (isDark) InstallerPalette.errorDark else InstallerPalette.error, fontSize = 12.sp, lineHeight = 15.sp)
-        Spacer(Modifier.weight(1f))
+        FlexSpacer()
         Row(Modifier.fillMaxWidth().padding(bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
             W11Button(ctx.getString(R.string.bpk2_try_again), c.accent) { onRetry() }
             W11Button(ctx.getString(R.string.bpk_close), c.accent) { onClose() }
@@ -707,11 +753,11 @@ private fun FailedPage(c: BpkInstallerController, isDark: Boolean, onClose: () -
 private fun InvalidPackagePage(c: BpkInstallerController, isDark: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val text = textColor(isDark)
-    Column(Modifier.fillMaxSize().padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
+    Column(Modifier.fillMaxSize().then(scrollIfShort()).padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
         Text(ctx.getString(R.string.bpk_install_invalid_title), color = text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         Text(c.error.orEmpty(), color = secColor(isDark), fontSize = 12.sp, lineHeight = 15.sp)
-        Spacer(Modifier.weight(1f))
+        FlexSpacer()
         Row(Modifier.fillMaxWidth().padding(bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
             W11Button(ctx.getString(R.string.bpk_retry), c.accent) { c.load() }
             W11Button(ctx.getString(R.string.bpk_close), c.accent) { onClose() }
@@ -735,8 +781,8 @@ private fun DetailsPage(c: BpkInstallerController, isDark: Boolean, onBack: () -
             Text(value, color = text, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.weight(1f))
         }
     }
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
+    Column(Modifier.fillMaxSize().then(scrollIfShort())) {
+        Column(contentScrollModifier().padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
             Text(ctx.getString(R.string.bpk2_details_title), color = text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
             row(ctx.getString(R.string.bpk2_detail_name), m.name)

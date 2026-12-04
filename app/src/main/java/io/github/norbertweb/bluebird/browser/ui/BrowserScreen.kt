@@ -95,7 +95,13 @@ fun BrowserScreen(isDark1: Boolean) {
 
     // ───────── state helpers ─────────
     fun persist() { repo.saveTabs(tabs, activeId); repo.saveBookmarks(bookmarks); repo.saveHistory(history); repo.saveSettings(settings) }
-    fun updateTab(id: String, change: BrowserTab.() -> BrowserTab) { tabs = tabs.map { if (it.id == id) it.change() else it } }
+    fun updateTab(id: String, change: BrowserTab.() -> BrowserTab) {
+        // Many WebView callbacks (title, favicon, navigation state) repeat the same values. Only publish a new
+        // list when something really changed, so the browser is not recomposed for nothing.
+        var changed = false
+        val next = tabs.map { t -> if (t.id == id) t.change().also { if (it != t) changed = true } else t }
+        if (changed) tabs = next
+    }
 
     fun navigate(raw: String) {
         val resolved = UrlUtils.resolveUrl(raw, settings.searchEngine)
@@ -247,7 +253,9 @@ fun BrowserScreen(isDark1: Boolean) {
     }
     LaunchedEffect(activeId) { if (!addressFocused) address = UrlUtils.displayUrl(activeTab.url); closeFind(); candidate = null }
     // zoom + desktop-site are per tab and re-applied when the tab becomes active
-    LaunchedEffect(activeId, activeTab.zoomPercent, isNtp) { wv()?.settings?.textZoom = activeTab.zoomPercent }
+    LaunchedEffect(activeId, activeTab.zoomPercent, isNtp) {
+        wv()?.settings?.let { if (it.textZoom != activeTab.zoomPercent) it.textZoom = activeTab.zoomPercent }
+    }
     // after a page settles, peek (cheaply, inside the page) for a web-app manifest to show the "App available" icon
     LaunchedEffect(activeId, activeTab.url, activeTab.isLoading) {
         probe = null
