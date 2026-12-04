@@ -81,12 +81,12 @@ data class BpkInstallActions(
 )
 
 /**
- * Windows 11 "App Installer" palette.
+ * Windows 11 "App Installer" palette (named InstallerPalette so it never clashes with the private W11 in WidgetsPanel.kt).
  * Every value below was measured from the reference screenshot (524×343 window):
  * page #F3F3F3 · button #496925 with #436615 / #365C00 borders · tile #5D822F ·
  * progress fill #05B024 on #E6E6E6 with a #CECECE border · secondary text #616161.
  */
-private object W11 {
+private object InstallerPalette {
     val bgLight = Color(0xFFF3F3F3)
     val bgDark = Color(0xFF202020)
     val secLight = Color(0xFF616161)
@@ -144,9 +144,9 @@ internal class BpkInstallerController(
         private set
     var installedBytes by mutableStateOf(0L)
         private set
-    var accent by mutableStateOf(W11.button)
+    var accent by mutableStateOf(InstallerPalette.button)
         private set
-    var tile by mutableStateOf(W11.tile)
+    var tile by mutableStateOf(InstallerPalette.tile)
         private set
 
     var installPath by mutableStateOf("")
@@ -377,7 +377,7 @@ fun BpkInstallerDialog(
     DisposableEffect(controller) { onDispose { controller.release() } }
 
     val c = controller
-    val bg = if (isDark) W11.bgDark else W11.bgLight
+    val bg = if (isDark) InstallerPalette.bgDark else InstallerPalette.bgLight
     val finish: () -> Unit = {
         c.installed?.let { onInstalled(it, c.options) }
         onDismiss()
@@ -405,7 +405,7 @@ fun BpkInstallerDialog(
 }
 
 private fun textColor(isDark: Boolean) = if (isDark) Color.White else Color.Black
-private fun secColor(isDark: Boolean) = if (isDark) W11.secDark else W11.secLight
+private fun secColor(isDark: Boolean) = if (isDark) InstallerPalette.secDark else InstallerPalette.secLight
 
 /* ------------------------------------------------------------------------------------------ *
  *  Built-in screens — Windows 11 App Installer
@@ -454,7 +454,7 @@ private fun PromptPage(
     val m = c.manifest ?: return
     val text = textColor(isDark)
     val sec = secColor(isDark)
-    val link = if (isDark) W11.linkDark else W11.linkLight
+    val link = if (isDark) InstallerPalette.linkDark else InstallerPalette.linkLight
     val caps = m.permissions
 
     Column(Modifier.fillMaxSize()) {
@@ -564,7 +564,7 @@ private fun CustomizePage(
                     textStyle = TextStyle(color = text, fontSize = 12.sp),
                     cursorBrush = SolidColor(text),
                     modifier = Modifier.weight(1f).height(28.dp).clip(RoundedCornerShape(4.dp)).background(fieldBg)
-                        .border(1.dp, if (problem != null) (if (isDark) W11.errorDark else W11.error) else stroke, RoundedCornerShape(4.dp))
+                        .border(1.dp, if (problem != null) (if (isDark) InstallerPalette.errorDark else InstallerPalette.error) else stroke, RoundedCornerShape(4.dp))
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 )
                 W11Button(ctx.getString(R.string.bpk_browse), c.accent, width = 80.dp, height = 28.dp) { browsing = !browsing }
@@ -587,7 +587,7 @@ private fun CustomizePage(
             }
             if (problem != null) {
                 Spacer(Modifier.height(8.dp))
-                Text(problem, color = if (isDark) W11.errorDark else W11.error, fontSize = 12.sp)
+                Text(problem, color = if (isDark) InstallerPalette.errorDark else InstallerPalette.error, fontSize = 12.sp)
             }
             Spacer(Modifier.height(12.dp))
             W11ToggleRow(ctx.getString(R.string.bpk_add_start_menu), c.options.addToStart, c.accent, text, sec, isDark) { c.options = c.options.copy(addToStart = it) }
@@ -629,10 +629,10 @@ private fun ProgressPage(c: BpkInstallerController, isDark: Boolean, icon: Bitma
             Tile(icon, c.tile)
         }
         Spacer(Modifier.weight(1f))
-        val track = if (isDark) W11.trackDark else W11.trackLight
-        val trackBorder = if (isDark) W11.trackBorderDark else W11.trackBorderLight
+        val track = if (isDark) InstallerPalette.trackDark else InstallerPalette.trackLight
+        val trackBorder = if (isDark) InstallerPalette.trackBorderDark else InstallerPalette.trackBorderLight
         Box(Modifier.fillMaxWidth().height(15.dp).background(track).border(1.dp, trackBorder)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(animated.coerceIn(0f, 1f)).background(W11.progressFill))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(animated.coerceIn(0f, 1f)).background(InstallerPalette.progressFill))
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(c.stageLabel, color = text, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.weight(1f))
@@ -694,7 +694,7 @@ private fun FailedPage(c: BpkInstallerController, isDark: Boolean, onClose: () -
     Column(Modifier.fillMaxSize().padding(start = 21.dp, end = 21.dp, top = 16.dp)) {
         Text(ctx.getString(R.string.bpk2_failed_title, c.manifest?.name.orEmpty()), color = text, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        Text(c.error.orEmpty(), color = if (isDark) W11.errorDark else W11.error, fontSize = 12.sp, lineHeight = 15.sp)
+        Text(c.error.orEmpty(), color = if (isDark) InstallerPalette.errorDark else InstallerPalette.error, fontSize = 12.sp, lineHeight = 15.sp)
         Spacer(Modifier.weight(1f))
         Row(Modifier.fillMaxWidth().padding(bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
             W11Button(ctx.getString(R.string.bpk2_try_again), c.accent) { onRetry() }
@@ -770,7 +770,7 @@ private fun W11Button(
     Box(
         modifier = Modifier.width(width).height(height).alpha(if (enabled) 1f else 0.45f)
             .clip(shape).background(accent)
-            .border(1.dp, Brush.verticalGradient(listOf(W11.buttonBorder, W11.buttonBorderBottom)), shape)
+            .border(1.dp, Brush.verticalGradient(listOf(InstallerPalette.buttonBorder, InstallerPalette.buttonBorderBottom)), shape)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) { Text(label, color = Color.White, fontSize = 12.sp) }
@@ -836,8 +836,8 @@ private fun Shield() {
             lineTo(w * 0.94f, h * 0.17f)
             close()
         }
-        drawPath(p, W11.shield)
-        drawPath(p, W11.shieldEdge, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f))
+        drawPath(p, InstallerPalette.shield)
+        drawPath(p, InstallerPalette.shieldEdge, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f))
         drawRoundRect(
             Color(0xFF222222), topLeft = Offset(w * 0.45f, h * 0.25f),
             size = androidx.compose.ui.geometry.Size(w * 0.10f, h * 0.33f),
@@ -930,12 +930,12 @@ private fun CustomInstallerHost(
             )
         }
         if (legacyDone) {
-            Box(Modifier.fillMaxSize().background(if (isDark) W11.bgDark else W11.bgLight)) {
+            Box(Modifier.fillMaxSize().background(if (isDark) InstallerPalette.bgDark else InstallerPalette.bgLight)) {
                 DonePage(c, isDark, icon, showPlacement = true, onFinish = onFinish)
             }
         }
         if (legacyFailed) {
-            Box(Modifier.fillMaxSize().background(if (isDark) W11.bgDark else W11.bgLight)) {
+            Box(Modifier.fillMaxSize().background(if (isDark) InstallerPalette.bgDark else InstallerPalette.bgLight)) {
                 FailedPage(c, isDark, onClose = onDismiss, onRetry = { c.install(false) })
             }
         }

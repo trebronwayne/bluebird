@@ -897,7 +897,9 @@ private fun loadDesktopFileInfoRaw(file: File, context: android.content.Context)
                 pkg.isNotBlank() -> {
                     val cacheKey = "app:$pkg"
                     DesktopIconCache.get(cacheKey) ?: try {
-                        DesktopIconCache.put(cacheKey, drawableToBitmap(context.packageManager.getApplicationIcon(pkg)))
+                        DesktopIconCache.put(cacheKey,
+                            if (pkg.startsWith("pwa:")) io.github.norbertweb.bluebird.webapps.WebAppIcons.forPwaKey(context, pkg)!!
+                            else drawableToBitmap(context.packageManager.getApplicationIcon(pkg)))
                     } catch (_: Exception) { null }
                 }
                 // Reuse the target's already-generated bitmap (for example an image thumbnail).
