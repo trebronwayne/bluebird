@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- New strings for the redesigned BPK installer and the runtime permission prompt.
+     Kept in a separate file so existing translations of strings.xml are untouched.
+     Other locales fall back to these English values until translated. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- Installer: Windows 11 "App Installer" layout -->
+    <string name="bpk2_install_title">Install %1$s?</string>
+    <string name="bpk2_kind">Bluebird App</string>
+    <string name="bpk2_publisher">Publisher: %1$s</string>
+    <string name="bpk2_version">Version: %1$s</string>
+    <string name="bpk2_capabilities">Capabilities:</string>
+    <string name="bpk2_no_capabilities">Runs in Bluebird’s sandbox without extra permissions</string>
+    <string name="bpk2_trust_warning">Bluebird apps run in a sandbox, but you should only install packages from sources you trust. </string>
+    <string name="bpk2_learn_more">Learn more</string>
+    <string name="bpk2_customize_title">Customize installation</string>
+    <string name="bpk2_customize_sub">Choose where %1$s is installed and where it appears.</string>
+    <string name="bpk2_customize">Customize</string>
+    <string name="bpk2_back">Back</string>
+    <string name="bpk2_installing_title">Installing %1$s</string>
+    <string name="bpk2_busy">Setup is busy for %1$s…</string>
+    <string name="bpk2_ready_title">%1$s is ready</string>
+    <string name="bpk2_ready_sub">The app was installed successfully.</string>
+    <string name="bpk2_failed_title">Couldn’t install %1$s</string>
+    <string name="bpk2_try_again">Try again</string>
+    <string name="bpk2_details_title">Package details</string>
+    <string name="bpk2_detail_name">Name</string>
+    <string name="bpk2_detail_id">Identifier</string>
+    <string name="bpk2_detail_file">Package file</string>
+    <string name="bpk2_detail_size">Size</string>
+    <string name="bpk2_detail_location">Install location</string>
+    <string name="bpk2_detail_sha">SHA-256</string>
+    <string name="bpk2_path_empty">Enter an install location.</string>
+    <string name="bpk2_path_outside">The install location must be inside Bluebird Storage.</string>
+    <string name="bpk2_path_root">You can’t install into the Bluebird Storage root folder.</string>
+    <string name="bpk2_path_invalid">That install location isn’t valid.</string>
+
+    <!-- Capability names (shown as "Capabilities" in the installer and in Settings) -->
+    <string name="bpk2_cap_logs">Write diagnostic logs</string>
+    <string name="bpk2_cap_app_storage">Save its own data in Bluebird Storage</string>
+    <string name="bpk2_cap_internet">Connect to the Internet</string>
+    <string name="bpk2_cap_media_picker">Open photos, videos and music that you choose</string>
+    <string name="bpk2_cap_file_picker">Open files that you choose</string>
+    <string name="bpk2_cap_video_playback">Play video</string>
+    <string name="bpk2_cap_audio_playback">Play audio</string>
+    <string name="bpk2_cap_brightness_control">Change the screen brightness</string>
+
+    <!-- Runtime permission prompt -->
+    <string name="bpk2_perm_title">%1$s needs your permission</string>
+    <string name="bpk2_perm_q_logs">Allow %1$s to write diagnostic logs?</string>
+    <string name="bpk2_perm_q_app_storage">Allow %1$s to save its data in Bluebird Storage?</string>
+    <string name="bpk2_perm_q_internet">Allow %1$s to connect to the Internet?</string>
+    <string name="bpk2_perm_q_media_picker">Allow %1$s to open photos, videos and music that you choose?</string>
+    <string name="bpk2_perm_q_file_picker">Allow %1$s to open files that you choose?</string>
+    <string name="bpk2_perm_q_video_playback">Allow %1$s to play video?</string>
+    <string name="bpk2_perm_q_audio_playback">Allow %1$s to play audio?</string>
+    <string name="bpk2_perm_q_brightness_control">Allow %1$s to change the screen brightness?</string>
+    <string name="bpk2_perm_hint">You can change this later in Settings → BPK apps.</string>
+    <string name="bpk2_perm_allow">Allow</string>
+    <string name="bpk2_perm_deny">Don’t allow</string>
+    <string name="bpk2_perm_blocked">Permission is turned off for this app. Turn it on in Settings → BPK apps.</string>
+</resources>

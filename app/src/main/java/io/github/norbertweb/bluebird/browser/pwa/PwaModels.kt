@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.content.pm.ShortcutManager
 import androidx.core.content.pm.ShortcutManagerCompat
+import io.github.norbertweb.bluebird.webapps.WebAppsRegistry
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -76,6 +77,7 @@ class PwaRepository(private val context: Context) {
     fun upsert(app: PwaApp, icon: Bitmap) {
         File(iconDir, app.iconFile).outputStream().use { icon.compress(Bitmap.CompressFormat.PNG, 100, it) }
         write(all().filterNot { it.id == app.id } + app)
+        WebAppsRegistry.notifyChanged()        // Start / taskbar / desktop lists pick the new app up
     }
 
     @Synchronized
@@ -86,6 +88,7 @@ class PwaRepository(private val context: Context) {
             ShortcutManagerCompat.removeDynamicShortcuts(context, listOf("pwa_${app.id}"))
             ShortcutManagerCompat.disableShortcuts(context, listOf("pwa_${app.id}"), "App was uninstalled")
         }
+        WebAppsRegistry.notifyChanged()
     }
 
     fun loadIcon(app: PwaApp): Bitmap? = runCatching { BitmapFactory.decodeFile(File(iconDir, app.iconFile).absolutePath) }.getOrNull()

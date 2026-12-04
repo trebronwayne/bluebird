@@ -42,6 +42,7 @@ import io.github.norbertweb.bluebird.browser.ui.webview.WebTabEvents
 import io.github.norbertweb.bluebird.browser.ui.webview.WebViewStore
 import io.github.norbertweb.bluebird.browser.utils.DownloadHelper
 import io.github.norbertweb.bluebird.browser.utils.UrlUtils
+import io.github.norbertweb.bluebird.webapps.WebAppLauncher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -170,9 +171,11 @@ fun BrowserScreen(isDark1: Boolean) {
     fun confirmInstall(name: String) {
         val c = candidate ?: return
         scope.launch {
-            val result = PwaInstaller.install(context.applicationContext, c, name)
+            // The site becomes a normal Bluebird app (Start, All apps, taskbar, desktop). We also still try to
+            // pin an Android launcher shortcut, which only does anything when another launcher is the home app.
+            PwaInstaller.install(context.applicationContext, c, name)
             apps = pwaRepo.all(); candidate = null
-            Toast.makeText(context, context.getString(if (result == PwaInstaller.Result.PIN_REQUESTED) R.string.edge_installed_pin else R.string.edge_installed_local), Toast.LENGTH_LONG).show()
+            Toast.makeText(context, context.getString(R.string.edge_installed_local), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -237,6 +240,11 @@ fun BrowserScreen(isDark1: Boolean) {
     }
 
     DisposableEffect(Unit) { onDispose { downloader.destroy(); store.destroyAll() } }
+    // Links that a web app window sent to Bluebird Browser.
+    val linkFromApp by io.github.norbertweb.bluebird.webapps.BrowserLinkBus.pending.collectAsState()
+    LaunchedEffect(linkFromApp) {
+        linkFromApp?.let { newTab(it); io.github.norbertweb.bluebird.webapps.BrowserLinkBus.pending.value = null }
+    }
     LaunchedEffect(activeId) { if (!addressFocused) address = UrlUtils.displayUrl(activeTab.url); closeFind(); candidate = null }
     // zoom + desktop-site are per tab and re-applied when the tab becomes active
     LaunchedEffect(activeId, activeTab.zoomPercent, isNtp) { wv()?.settings?.textZoom = activeTab.zoomPercent }
@@ -465,12 +473,12 @@ private fun PanelHost(
         onClearHistory = onClearHistory, onSettingsChange = onSettings,
         onDownloadOpen = { downloader.open(it.downloadManagerId) },
         onDownloadRemove = { d -> downloader.remove(d.downloadManagerId); onDownloads(downloads.filterNot { it.id == d.id }) },
-        onAppOpen = { PwaInstaller.launch(context, it) },
+        onAppOpen = { WebAppLauncher.openPwaFromContext(context, it.id) },
         onAppPin = {
             val r = PwaInstaller.pin(context, it)
             Toast.makeText(context, context.getString(if (r == PwaInstaller.Result.PIN_REQUESTED) R.string.edge_installed_pin else R.string.edge_pin_unsupported), Toast.LENGTH_LONG).show()
         },
-        onAppUninstall = { PwaInstaller.uninstall(context, it); onApps() },
+        onAppUninstall = { WebAppLauncher.uninstallPwa(context, it.id); onApps() },
         onClose = onClose
     )
 }

@@ -50,8 +50,9 @@ object PwaInstaller {
         ) Result.PIN_REQUESTED else Result.ADDED_IN_BLUEBIRD
     }
 
+    /** Opens the app as a separate Android task (only used for the "Android" / "Freeform" launch modes). */
     fun launch(context: Context, app: PwaApp) {
-        context.startActivity(launchIntent(context, app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        runCatching { context.startActivity(launchIntent(context, app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     fun uninstall(context: Context, app: PwaApp) = PwaRepository(context).remove(app)

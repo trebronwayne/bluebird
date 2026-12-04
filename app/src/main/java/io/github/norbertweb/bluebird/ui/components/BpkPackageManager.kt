@@ -182,6 +182,15 @@ class BpkPackageManager(private val context: Context) {
     private fun parseManifest(file: File): BpkManifest {
         require(file.isFile) { "Required file missing: manifest.json" }
         val o = JSONObject(file.readText(StandardCharsets.UTF_8))
+        val declared = o.optJSONArray("permissions")
+        val permissionList = buildList {
+            if (declared != null) {
+                for (i in 0 until declared.length()) {
+                    val name = declared.optString(i).trim()
+                    if (name in BpkCapability.all && name !in this) add(name)
+                }
+            }
+        }
         val manifest = BpkManifest(
             id = o.optString("id").trim(),
             name = o.optString("name").trim(),
@@ -191,7 +200,9 @@ class BpkPackageManager(private val context: Context) {
             icon = o.optString("icon", "icon/icon.png").trim(),
             description = o.optString("description", ""),
             homepage = o.optString("homepage", ""),
-            runtime = o.optString("runtime", "web").trim().lowercase()
+            runtime = o.optString("runtime", "web").trim().lowercase(),
+            permissions = permissionList,
+            permissionsDeclared = declared != null
         )
         require(manifest.id.matches(Regex("[A-Za-z0-9._-]{2,128}"))) { "Invalid manifest id" }
         require(manifest.name.isNotBlank()) { "Manifest name is required" }
@@ -284,16 +295,26 @@ class BpkPackageManager(private val context: Context) {
         }
     }
 
-    private fun minifyHtml(source: String): String =
-        source.replace(Regex("<!--(?!\\[if)[\\s\\S]*?-->"), "")
+    private fun minifyHtml(source: String): String {
+        // Protect whitespace-sensitive blocks, compact everything else, then restore them.
+        val protectedBlocks = mutableListOf<String>()
+        val shielded = Regex("<(script|style|pre|textarea)\\b[\\s\\S]*?</\\1\\s*>", RegexOption.IGNORE_CASE)
+            .replace(source) { match ->
+                protectedBlocks.add(match.value)
+                "\u0000BPK${protectedBlocks.size - 1}\u0000"
+            }
+        val compact = shielded.replace(Regex("<!--(?!\\[if)[\\s\\S]*?-->"), "")
             .replace(Regex(">\\s+<"), "><")
             .replace(Regex("\\s{2,}"), " ")
             .trim()
+        return Regex("\u0000BPK(\\d+)\u0000").replace(compact) { protectedBlocks[it.groupValues[1].toInt()] }
+    }
 
     private fun minifyCss(source: String): String =
         source.replace(Regex("/\\*[\\s\\S]*?\\*/"), "")
             .replace(Regex("\\s+"), " ")
-            .replace(Regex("\\s*([{}:;,>])\\s*"), "$1")
+            .replace(Regex("\\s*([{};,>])\\s*"), "$1")
+            .replace(Regex(":\\s+"), ":") // only strip the space AFTER ':' — a space before it can be a descendant selector
             .trim()
 
     private fun extractSafely(zipFile: File, targetDir: File) {

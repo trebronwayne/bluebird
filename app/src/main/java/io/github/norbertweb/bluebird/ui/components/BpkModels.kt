@@ -22,7 +22,14 @@ data class BpkManifest(
     val icon: String,
     val description: String = "",
     val homepage: String = "",
-    val runtime: String = "web"
+    val runtime: String = "web",
+    /** Capabilities the package says it may use (shown in the installer as "Capabilities"). */
+    val permissions: List<String> = emptyList(),
+    /**
+     * True when manifest.json contains a "permissions" array. Legacy packages without one may
+     * still be asked about any known capability; packages that declare a list may only ask for those.
+     */
+    val permissionsDeclared: Boolean = false
 )
 
 data class StagedBpkPackage(

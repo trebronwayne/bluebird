@@ -3,6 +3,9 @@ package io.github.norbertweb.bluebird.ui.components
 import androidx.compose.ui.res.stringResource
 import io.github.norbertweb.bluebird.R
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.net.Uri
 import android.webkit.ConsoleMessage
@@ -25,9 +28,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -49,14 +57,50 @@ fun WebAppViewerScreen(
     app: InstalledBpkApp
 ) {
     // Chrome-installed web apps run in this same window type (see WebAppLauncher).
-    if (app.id.startsWith("webapk:")) {
-        io.github.norbertweb.bluebird.webapps.WebApkWindowScreen(isDark, app.id.removePrefix("webapk:"))
+    if (app.id.startsWith("webapk:") || app.id.startsWith("pwa:")) {
+        io.github.norbertweb.bluebird.webapps.WebAppWindowScreen(isDark, app.id)
         return
     }
     val background = if (isDark) Color(0xFF111111) else Color(0xFFF7F7F7)
     val text = if (isDark) Color(0xFFEDEDED) else Color(0xFF1A1A1A)
     var isLoading by remember(app.id) { mutableStateOf(true) }
     var webViewRef by remember(app.id) { mutableStateOf<WebView?>(null) }
+
+    // ---- Runtime permission prompts (Windows/Android style) -------------------------------
+    val appContext = LocalContext.current.applicationContext
+    val permissionManager = remember(app.id) { BpkPermissionManager(appContext) }
+    // null => legacy package without a "permissions" list: any known capability may be asked for
+    val declaredPermissions: Set<String>? = remember(app.installDir) {
+        runCatching { BpkPackageManager(appContext).readManifestFromInstall(File(app.installDir)) }
+            .getOrNull()?.takeIf { it.permissionsDeclared }?.permissions?.toSet()
+    }
+    val promptQueue = remember(app.id) { mutableStateListOf<String>() }
+    val recentlyDenied = remember(app.id) { mutableMapOf<String, Long>() }
+    val appIcon by produceState<Bitmap?>(initialValue = null, app.iconPath) {
+        value = withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(app.iconPath) }.getOrNull() }
+    }
+
+    /** Safe from any thread (the network interceptor and the JS bridge both call this). */
+    fun requestPermissionPrompt(capability: String) {
+        if (declaredPermissions != null && capability !in declaredPermissions) return
+        Handler(Looper.getMainLooper()).post {
+            val denied = recentlyDenied[capability]
+            val coolingDown = denied != null && System.currentTimeMillis() - denied < 30_000L
+            if (!coolingDown && capability !in promptQueue && permissionManager.canPrompt(app.id, capability)) {
+                promptQueue.add(capability)
+            }
+        }
+    }
+
+    fun dispatchPermissionResult(capability: String, granted: Boolean) {
+        val quoted = JSONObject.quote(capability)
+        webViewRef?.post {
+            webViewRef?.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('bluebird-permission',{detail:{capability:$quoted,granted:$granted}}));",
+                null
+            )
+        }
+    }
 
     fun dispatchPickedFile(uri: android.net.Uri?, eventName: String) {
         if (uri == null) return
@@ -127,6 +171,8 @@ fun WebAppViewerScreen(
                                 appId = app.id,
                                 onPickFile = { post { filePicker.launch(arrayOf("*/*")) } },
                                 onPickMedia = { post { mediaPicker.launch(arrayOf("image/*", "video/*", "audio/*")) } },
+                                declaredPermissions = declaredPermissions,
+                                onPermissionRequest = { capability -> requestPermissionPrompt(capability) },
                                 onBrightnessRequest = { value ->
                                     runCatching {
                                         if (!Settings.System.canWrite(ctx)) false
@@ -190,6 +236,8 @@ fun WebAppViewerScreen(
                                 val scheme = uri.scheme?.lowercase(Locale.ROOT)
                                 if (scheme == "http" || scheme == "https") {
                                     if (!permissions.isGranted(app.id, BpkCapability.INTERNET)) {
+                                        // Ask the user instead of failing silently; the request itself is still refused.
+                                        requestPermissionPrompt(BpkCapability.INTERNET)
                                         logger.log(app.id, "WARN", "Blocked network request without Internet permission: $uri")
                                         return WebResourceResponse(
                                             "text/plain", "UTF-8", 403, "Permission denied",
@@ -212,6 +260,26 @@ fun WebAppViewerScreen(
                 },
                 modifier = Modifier.fillMaxSize()
             )
+            val pendingPrompt = promptQueue.firstOrNull()
+            if (pendingPrompt != null) {
+                BpkPermissionPrompt(
+                    appName = app.name,
+                    capability = pendingPrompt,
+                    icon = appIcon,
+                    isDark = isDark,
+                    onAllow = {
+                        runCatching { permissionManager.setGranted(app.id, pendingPrompt, true) }
+                        promptQueue.remove(pendingPrompt)
+                        dispatchPermissionResult(pendingPrompt, true)
+                    },
+                    onDeny = {
+                        permissionManager.recordDenial(app.id, pendingPrompt)
+                        recentlyDenied[pendingPrompt] = System.currentTimeMillis()
+                        promptQueue.remove(pendingPrompt)
+                        dispatchPermissionResult(pendingPrompt, false)
+                    }
+                )
+            }
             if (isLoading) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopStart),

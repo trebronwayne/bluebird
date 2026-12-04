@@ -2,6 +2,9 @@ package io.github.norbertweb.bluebird
 
 import com.trebronwayne.aubree.AubreeState
 import io.github.norbertweb.bluebird.webapps.WebAppLauncher
+import io.github.norbertweb.bluebird.webapps.WebAppsRegistry
+import io.github.norbertweb.bluebird.browser.pwa.PwaApp
+import io.github.norbertweb.bluebird.browser.pwa.PwaRepository
 import android.app.Application
 import android.app.WallpaperManager
 import android.content.BroadcastReceiver
@@ -990,7 +993,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .distinctBy { it.packageName }
             val bpkApps = BpkPackageManager(getApplication<Application>()).apps()
             val bpkInfos = bpkApps.map { bpkAppInfo(it) }
-            val allApps = (apps + bpkInfos).distinctBy { it.packageName }
+            // Websites installed from Bluebird Browser are first-class apps ("pwa:<id>"): Start, All apps,
+            // taskbar pins and desktop shortcuts all treat them like any other app.
+            val pwaInfos = PwaRepository(getApplication<Application>()).all().map { pwaAppInfo(it) }
+            val allApps = (apps + bpkInfos + pwaInfos).distinctBy { it.packageName }
 
             val pinnedPackagesJson = prefs.getString("pinned_taskbar_apps", "[]") ?: "[]"
             val savedPackages      = try {
@@ -1912,6 +1918,38 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     // ─── App Launching & File Opening ─────────────────────────────────────────
+    // ─── Web apps installed from Bluebird Browser ─────────────────────────────
+    init {
+        // No replay: only reacts to installs/uninstalls that happen after startup.
+        viewModelScope.launch { WebAppsRegistry.changes.collect { refreshWebApps() } }
+    }
+
+    fun pwaAppInfo(app: PwaApp): AppInfo {
+        val context = getApplication<Application>()
+        val icon = PwaRepository(context).loadIcon(app)?.let { BitmapDrawable(context.resources, it) }
+        return AppInfo(name = app.name, packageName = "pwa:${app.id}", icon = icon)
+    }
+
+    /** Re-reads Bluebird-installed web apps into the app lists, pins and recents. */
+    fun refreshWebApps() {
+        val context = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            val infos = PwaRepository(context).all().map { pwaAppInfo(it) }
+            val installedKeys = infos.map { it.packageName }.toSet()
+            withContext(Dispatchers.Main) {
+                val s = _uiState.value
+                _uiState.value = s.copy(
+                    installedApps = (s.installedApps.filterNot { it.packageName.startsWith("pwa:") } + infos).distinctBy { it.packageName },
+                    pinnedTaskbarApps = s.pinnedTaskbarApps
+                        .filter { !it.packageName.startsWith("pwa:") || it.packageName in installedKeys }
+                        .map { pinned -> infos.firstOrNull { it.packageName == pinned.packageName } ?: pinned },
+                    recentApps = s.recentApps.filter { !it.packageName.startsWith("pwa:") || it.packageName in installedKeys }
+                )
+                saveAll()
+            }
+        }
+    }
+
     fun bpkAppInfo(app: InstalledBpkApp): AppInfo {
         val icon = runCatching { BitmapFactory.decodeFile(app.iconPath)?.let { BitmapDrawable(getApplication<Application>().resources, it) } }.getOrNull()
         return AppInfo(

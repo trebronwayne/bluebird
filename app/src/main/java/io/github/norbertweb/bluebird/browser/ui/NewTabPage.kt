@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -92,13 +93,11 @@ fun NewTabPage(
             Spacer(Modifier.height(if (compact) 36.dp else (boxHeight * 0.1f).coerceIn(28.dp, 90.dp)))
             val onWall = showWallpaper
             val brandColor = if (onWall) Color.White else colors.text
-            if (engine == SearchEngine.BING) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MicrosoftLogo(if (compact) 26.dp else 34.dp)
-                    Spacer(Modifier.width(12.dp))
-                    EdgeText("Microsoft", brandColor, size = if (compact) 26.sp else 34.sp, weight = FontWeight.SemiBold)
-                }
-            } else EdgeText(engine.label, brandColor, size = if (compact) 24.sp else 32.sp, weight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BluebirdLogo(if (compact) 34.dp else 44.dp)
+                Spacer(Modifier.width(12.dp))
+                EdgeText("Bluebird", brandColor, size = if (compact) 28.sp else 36.sp, weight = FontWeight.SemiBold)
+            }
             Spacer(Modifier.height(if (compact) 20.dp else 28.dp))
 
             NtpSearchBox(colors, onWall, engine, onSearch, Modifier.widthIn(max = 640.dp).fillMaxWidth())
@@ -190,15 +189,12 @@ private fun Pill(label: String, colors: EdgeColors, onWall: Boolean, onClick: ()
     }
 }
 
+/** Bluebird's own launcher icon (read from the app, so it always matches the real icon). */
 @Composable
-private fun MicrosoftLogo(size: androidx.compose.ui.unit.Dp) {
-    Canvas(Modifier.size(size)) {
-        val g = this.size.width * 0.06f
-        val s = (this.size.width - g) / 2
-        listOf(Color(0xFFF25022) to Offset(0f, 0f), Color(0xFF7FBA00) to Offset(s + g, 0f),
-            Color(0xFF00A4EF) to Offset(0f, s + g), Color(0xFFFFB900) to Offset(s + g, s + g))
-            .forEach { (c, o) -> drawRect(c, o, Size(s, s)) }
-    }
+private fun BluebirdLogo(size: androidx.compose.ui.unit.Dp) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val bmp = remember { io.github.norbertweb.bluebird.webapps.WebAppIcons.bluebird(context) }
+    if (bmp != null) androidx.compose.foundation.Image(bmp.asImageBitmap(), null, Modifier.size(size).clip(RoundedCornerShape(size * 0.22f)))
 }
 
 /** Edge's calm lake-and-hills wallpaper, drawn in code (no image download). Dimmed in dark mode. */

@@ -27,6 +27,13 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.norbertweb.bluebird.browser.utils.DownloadHelper
+import io.github.norbertweb.bluebird.webapps.ExternalLinkMode
+import io.github.norbertweb.bluebird.webapps.WebAppLauncher
+import io.github.norbertweb.bluebird.webapps.WebAppSession
+import io.github.norbertweb.bluebird.webapps.WebAppSettings
+import io.github.norbertweb.bluebird.webapps.WebAuth
+import io.github.norbertweb.bluebird.webapps.WebDesktop
+import java.net.URL
 
 /**
  * Standalone window for an installed web app. No address bar (standalone), full screen
@@ -41,6 +48,9 @@ class PwaActivity : ComponentActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var downloader: DownloadHelper
     private var popup: WebView? = null
+    private var splash: View? = null
+    private var desktop = false
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
     private var fileCb: ValueCallback<Array<Uri>>? = null
@@ -52,6 +62,15 @@ class PwaActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A broken icon, theme or WebView must never take the whole app down - say so and close instead.
+        try { setUp() } catch (t: Throwable) {
+            android.widget.Toast.makeText(this, "Couldn't open this app (${t.javaClass.simpleName})", android.widget.Toast.LENGTH_LONG).show()
+            finish()
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setUp() {
         val id = intent.getStringExtra(PwaInstaller.EXTRA_PWA_ID) ?: intent.data?.host
         val found = id?.let { PwaRepository(this).find(it) }
         if (found == null) { finish(); return }
@@ -96,6 +115,19 @@ class PwaActivity : ComponentActivity() {
         if (app.display == "minimal-ui") root.addView(buildMiniBar(theme, lightBars))
         holder.addView(web, FrameLayout.LayoutParams(-1, -1))
         holder.addView(progress)
+        desktop = WebAppSettings.desktopFor(this, "pwa:${app.id}")
+        if (!WebAppSession.wasJustClosed("pwa:${app.id}")) {
+            val bg = (app.backgroundColor ?: theme) or (0xFF shl 24)
+            splash = FrameLayout(this).apply {
+                setBackgroundColor(bg)
+                addView(android.widget.ImageView(context).apply {
+                    PwaRepository(context).loadIcon(app)?.let { setImageBitmap(it) }
+                    layoutParams = FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER)
+                })
+            }
+            holder.addView(splash, FrameLayout.LayoutParams(-1, -1))
+            handler.postDelayed({ hideSplash() }, 1800)   // never let it stick on a slow site
+        }
         root.addView(holder, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
 
@@ -112,6 +144,17 @@ class PwaActivity : ComponentActivity() {
                 }
             }
         })
+    }
+
+    private fun online(): Boolean = runCatching {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(true)
+
+    private fun hideSplash() {
+        val v = splash ?: return
+        splash = null
+        v.animate().alpha(0f).setDuration(140).withEndAction { (v.parent as? ViewGroup)?.removeView(v) }.start()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -147,22 +190,35 @@ class PwaActivity : ComponentActivity() {
             safeBrowsingEnabled = true
             builtInZoomControls = false; displayZoomControls = false
             useWideViewPort = true; loadWithOverviewMode = true
-            userAgentString = userAgentString.replace("; wv", "")   // sites treat us like Chrome, so PWAs behave
+            userAgentString = if (desktop) WebDesktop.UA else WebAuth.chromeLikeUa(userAgentString)   // looks like Chrome so sign-in works
+            cacheMode = if (online()) WebSettings.LOAD_DEFAULT else WebSettings.LOAD_CACHE_ELSE_NETWORK
+            if (desktop) { setSupportZoom(true); builtInZoomControls = true; displayZoomControls = false }
         }
         w.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
                 val http = request.url.scheme.let { it == "http" || it == "https" }
-                if (http && (app.inScope(url) || !request.isForMainFrame)) return false
-                if (http && view === popup) return false      // sign-in popups may roam
-                openExternal(request.url); return true
+                if (!http) { openExternal(request.url); return true }              // tel:, mailto:, intent:
+                if (!request.isForMainFrame || view === popup) return false        // sub-resources and sign-in popups
+                val host = request.url.host.orEmpty()
+                if (app.inScope(url) || host.split('.').takeLast(2) == URL(app.origin).host.split('.').takeLast(2) || WebAuth.isAuthUrl(url)) return false
+                if (WebAppSettings.externalLinks(this@PwaActivity) == ExternalLinkMode.BLUEBIRD_BROWSER) WebAppLauncher.openInBluebirdBrowser(this@PwaActivity, url)
+                else openExternal(request.url)
+                return true
             }
-            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) { if (view === web) progress.visibility = View.VISIBLE }
-            override fun onPageFinished(view: WebView, url: String) { if (view === web) progress.visibility = View.GONE }
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                if (view === web) progress.visibility = View.VISIBLE
+                if (desktop) view.evaluateJavascript(WebDesktop.JS, null)
+            }
+            override fun onPageCommitVisible(view: WebView, url: String) { if (view === web) hideSplash(); if (desktop) view.evaluateJavascript(WebDesktop.JS, null) }
+            override fun onPageFinished(view: WebView, url: String) {
+                if (view === web) { progress.visibility = View.GONE; hideSplash() }
+                if (desktop) view.evaluateJavascript(WebDesktop.JS, null)
+            }
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: android.net.http.SslError) = handler.cancel()
         }
         w.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView, p: Int) { if (view === web) progress.progress = p }
+            override fun onProgressChanged(view: WebView, p: Int) { if (view === web) { progress.progress = p; if (p >= 70) hideSplash() } }
             override fun onPermissionRequest(request: PermissionRequest) = request.deny()  // camera/mic permissions are not declared by Bluebird
             override fun onGeolocationPermissionsShowPrompt(origin: String, cb: GeolocationPermissions.Callback) = cb.invoke(origin, false, false)
             override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
@@ -211,6 +267,8 @@ class PwaActivity : ComponentActivity() {
     override fun onResume() { super.onResume(); if (::web.isInitialized) web.onResume() }
     override fun onPause() { if (::web.isInitialized) web.onPause(); super.onPause() }
     override fun onDestroy() {
+        if (::app.isInitialized) WebAppSession.markClosed("pwa:${app.id}")
+        handler.removeCallbacksAndMessages(null)
         if (::downloader.isInitialized) downloader.destroy()
         if (::web.isInitialized) { closePopup(); (web.parent as? ViewGroup)?.removeView(web); web.destroy() }
         super.onDestroy()

@@ -20,7 +20,35 @@ object BpkCapability {
 
 class BpkPermissionManager(context: Context) {
     private val file = File(BluebirdStorage.root(context), "ProgramData/app-permissions.json")
+    private val denialFile = File(BluebirdStorage.root(context), "ProgramData/app-permission-denials.json")
     init { file.parentFile?.mkdirs() }
+
+    /** How many times the user chose "Don't allow" for this capability. */
+    @Synchronized fun denialCount(appId: String, capability: String): Int = runCatching {
+        if (!denialFile.isFile) 0 else JSONObject(denialFile.readText()).optJSONObject(appId)?.optInt(capability, 0) ?: 0
+    }.getOrDefault(0)
+
+    @Synchronized fun recordDenial(appId: String, capability: String) {
+        if (capability !in BpkCapability.all) return
+        val root = if (denialFile.isFile) runCatching { JSONObject(denialFile.readText()) }.getOrDefault(JSONObject()) else JSONObject()
+        val perApp = root.optJSONObject(appId) ?: JSONObject().also { root.put(appId, it) }
+        perApp.put(capability, perApp.optInt(capability, 0) + 1)
+        runCatching { denialFile.writeText(root.toString(2)) }
+    }
+
+    @Synchronized fun clearDenials(appId: String, capability: String? = null) {
+        if (!denialFile.isFile) return
+        val root = runCatching { JSONObject(denialFile.readText()) }.getOrDefault(JSONObject())
+        if (capability == null) root.remove(appId) else root.optJSONObject(appId)?.remove(capability)
+        runCatching { denialFile.writeText(root.toString(2)) }
+    }
+
+    /**
+     * Android-style: the user is asked until they refuse twice, after which the app can no longer
+     * show the prompt and the capability can only be turned on from Settings.
+     */
+    @Synchronized fun canPrompt(appId: String, capability: String): Boolean =
+        capability in BpkCapability.all && !isGranted(appId, capability) && denialCount(appId, capability) < MAX_PROMPT_DENIALS
 
     @Synchronized fun granted(appId: String): Set<String> = runCatching {
         val obj = if (file.isFile) JSONObject(file.readText()) else JSONObject()
@@ -37,6 +65,7 @@ class BpkPermissionManager(context: Context) {
         val current = granted(appId).toMutableSet()
         if (enabled) current.add(capability) else current.remove(capability)
         root.put(appId, JSONArray(current.toList()))
+        if (enabled) clearDenials(appId, capability)
         val temp = File(file.parentFile, "${file.name}.tmp")
         temp.writeText(root.toString(2))
         if (file.exists()) file.delete()
@@ -46,5 +75,8 @@ class BpkPermissionManager(context: Context) {
     @Synchronized fun reset(appId: String) {
         val root = if (file.isFile) runCatching { JSONObject(file.readText()) }.getOrDefault(JSONObject()) else JSONObject()
         root.remove(appId); file.writeText(root.toString(2))
+        clearDenials(appId)
     }
+
+    companion object { const val MAX_PROMPT_DENIALS = 2 }
 }

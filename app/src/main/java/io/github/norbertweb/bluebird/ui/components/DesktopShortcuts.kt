@@ -18,7 +18,9 @@ object DesktopShortcuts {
     /** Adds an app shortcut for [packageName] to the desktop. Returns true if it was created. */
     fun addApp(context: Context, packageName: String): Boolean {
         val pm = context.packageManager
-        val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString() }
+        val label = if (packageName.startsWith("pwa:"))
+            io.github.norbertweb.bluebird.browser.pwa.PwaRepository(context).find(packageName.removePrefix("pwa:"))?.name ?: packageName
+        else runCatching { pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString() }
             .getOrDefault(packageName)
         val safe = label.replace('/', '_').ifBlank { packageName }
         val created = runCatching {

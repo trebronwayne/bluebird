@@ -20,10 +20,10 @@
     <string name="edge_install" translatable="false">Install</string>
     <string name="edge_cancel" translatable="false">Cancel</string>
     <string name="edge_installed_pin" translatable="false">App installed. Confirm the shortcut if Android asks.</string>
-    <string name="edge_installed_local" translatable="false">App installed. Open it any time from Menu › Apps.</string>
-    <string name="edge_pin_unsupported" translatable="false">Your launcher can\'t pin shortcuts. Open the app from Menu › Apps.</string>
+    <string name="edge_installed_local" translatable="false">Installed. Find it in Start, All apps or Menu › Apps. You can pin it to the taskbar or desktop.</string>
+    <string name="edge_pin_unsupported" translatable="false">Android can\'t pin shortcuts while Bluebird is your home screen. Use Start, the taskbar or the desktop instead.</string>
     <string name="edge_no_apps" translatable="false">No apps installed yet. Open a site and choose Menu › Apps › Install this site as an app.</string>
-    <string name="edge_add_to_home" translatable="false">Add to home screen</string>
+    <string name="edge_add_to_home" translatable="false">Add Android shortcut</string>
     <string name="edge_uninstall" translatable="false">Uninstall</string>
     <string name="edge_search_the_web" translatable="false">Search the web</string>
     <string name="edge_search" translatable="false">Search</string>

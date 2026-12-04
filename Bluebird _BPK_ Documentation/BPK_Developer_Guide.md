@@ -86,6 +86,28 @@ icon
 
 Use a stable application ID. Do not change it for every release.
 
+## Declaring permissions
+
+List the capabilities your app may use in an optional `permissions` array:
+
+```json
+{
+  "permissions": ["app_storage", "internet"]
+}
+```
+
+| Capability | Lets the app… |
+|---|---|
+| `app_storage` | save its own data (`Bluebird.storageGet` / `storageSet`) |
+| `internet` | make `http(s)` requests |
+| `file_picker` | ask the user to open a file |
+| `media_picker` | ask the user to open a photo, video or audio file |
+| `brightness_control` | change screen brightness |
+| `video_playback`, `audio_playback` | play media |
+| `logs` | write diagnostic logs |
+
+The installer shows this list to the user as **Capabilities** before they install. Declaring a capability does **not** grant it: the user is asked at the moment the app first needs it (see section 13A). A package that declares a `permissions` array may only ask for those capabilities; older packages with no array may still be asked about any known capability. Unknown names are ignored.
+
 ---
 
 # 4. Build the web application
@@ -121,6 +143,18 @@ Use relative asset paths:
 ```
 
 Avoid hard-coding an absolute Bluebird Storage path.
+
+### Runtime rules that affect your build
+
+The runtime loads your app from `file://` with `allowFileAccessFromFileURLs` turned **off**. In practice:
+
+- **Do not use `<script type="module">`** or ES-module imports: browsers refuse to load module scripts from `file://`. Bundle to **one classic script** (for example an esbuild `format: "iife"` bundle, or Vite with a non-module output) and load it with a plain `<script src="js/app.js"></script>`.
+- **Do not `fetch()` local files** (`fetch("data.json")` fails on `file://`). Inline the data or import it at build time.
+- **Keep JavaScript in external files.** Bluebird compacts `app/**/*.html` and `*.css` when installing. `<script>`, `<style>`, `<pre>` and `<textarea>` blocks are protected, but external `.js` is the safest option and is never modified.
+- **CSS compaction:** `.a :hover` (descendant + pseudo-class) used to be rewritten to `.a:hover`. This is fixed, but if you must support older Bluebird builds write `.a *:hover` instead.
+- Use relative URLs and no remote fonts, scripts or images unless you declare `internet`.
+
+The `bpk-samples` project in the Bluebird repository contains a ready-made build script that follows all of these rules for React apps.
 
 ---
 
@@ -173,36 +207,99 @@ You design:
 
 Bluebird performs the actual installation operations.
 
+### Installer templates
+
+`bpk-samples/installer-templates/` contains ready-made installers. Each is just the three files above and shares one small SDK (`_sdk/sdk.js`), so switching style is a one-line change:
+
+| Template | Look |
+|---|---|
+| `win11-store` | Windows 11 *App Installer* — Install / Cancel, capabilities, "Learn more" |
+| `win11-flyout` | Windows 11 flyout with a slim green progress bar |
+| `installshield-xp` | InstallShield Wizard (Windows XP) with segmented green progress |
+| `windows7` | Windows 7 task dialog with the glossy green progress bar |
+| `inno-classic` | Inno Setup: welcome, location, tasks, *Ready to Install* memo, progress |
+| `vista-wizard` | Windows Vista Express / Custom choice and a WiX-style *Completing* page |
+
+Set `"template"` in an app's `meta.json` and run `node build.mjs`. Every template works in a desktop browser (it falls back to a built-in mock host), so you can design and screenshot it without a phone.
+
+### Branding the built-in installer
+
+Packages **without** an `installer/` folder get Bluebird's built-in Windows 11 installer. Optionally brand it with `metadata/installer.json`:
+
+```json
+{ "accent": "#496925", "tile": "#5d822f" }
+```
+
+`accent` colours the buttons and toggles; `tile` is the square behind the app icon. Both are optional.
+
 ---
 
 # 7. Installer bridge
 
-The simplest current calls are:
+`window.BluebirdInstaller` is available inside `installer/index.html`. Check `getApiVersion()` (absent on hosts older than API 2).
+
+## API 1 (all versions)
 
 ```javascript
-const manifest = JSON.parse(
-  BluebirdInstaller.getManifest()
-);
-
-BluebirdInstaller.install();
-BluebirdInstaller.cancel();
-```
-
-The target richer API is:
-
-```javascript
-BluebirdInstaller.getManifest();
-BluebirdInstaller.getPackageInfo();
+BluebirdInstaller.getManifest();      // JSON string
 BluebirdInstaller.getInstallPath();
 BluebirdInstaller.setInstallPath(path);
-BluebirdInstaller.getInstallOptions();
-BluebirdInstaller.setInstallOptions(options);
-BluebirdInstaller.getProgress();
-BluebirdInstaller.install();
+BluebirdInstaller.install();          // Bluebird then shows its own "installed" page
 BluebirdInstaller.cancel();
 ```
 
-Treat richer APIs as version-dependent until your minimum supported Bluebird version provides them.
+## API 2
+
+| Call | Returns / does |
+|---|---|
+| `getApiVersion()` | `2` |
+| `getManifest()` | manifest JSON, now including `permissions` |
+| `getPackageInfo()` | `{ fileName, sizeBytes, installedBytes, sha256, hasCustomInstaller }` |
+| `getTheme()` | `"light"` or `"dark"` |
+| `getInstallPath()` / `getDefaultInstallPath()` | current / default location |
+| `setInstallPath(path)` | `{ ok, error }` — rejects paths outside Bluebird Storage with a readable message |
+| `getStorageFolders()` | `[{ name, path, target }]` for a Browse list; use `target` as the path |
+| `getInstallOptions()` / `setInstallOptions(json)` | `{ addToStart, pinToTaskbar, createDesktopShortcut }` |
+| `getProgress()` | current state (same shape as the event below) |
+| `installSelfManaged()` | install, then **wait** for your page to call `finish()` |
+| `retry()` | try again after an error |
+| `finish()` | apply the chosen shortcuts and close (only after a successful install) |
+| `cancel()` | close (ignored while installing) |
+
+Progress and results are pushed to the page as a window event:
+
+```javascript
+window.addEventListener("bluebird-installer", (e) => {
+  const s = e.detail; // { type:"state", phase, progress, stage, label, error }
+  // phase: "installing" | "done" | "error"   progress: 0..1
+  // stage: copying | optimizing | launcher | cache | register | done | failed
+});
+```
+
+### Recommended flow
+
+```javascript
+const B = window.BluebirdInstaller;
+B.setInstallOptions(JSON.stringify({ addToStart: true }));
+B.installSelfManaged();
+window.addEventListener("bluebird-installer", (e) => {
+  if (e.detail.phase === "done") showFinishPage();      // your own UI
+  if (e.detail.phase === "error") showError(e.detail.error);
+});
+finishButton.onclick = () => B.finish();
+retryButton.onclick = () => B.retry();
+```
+
+`install()` still works exactly as before: Bluebird shows its native completion page. Failures are now reported in both modes (previously a failed custom install was silent), and **Retry works after a failure**.
+
+### Use the SDK instead of calling the bridge directly
+
+`installer-templates/_sdk/sdk.js` wraps both API versions, simulates progress on API 1 hosts, and provides a browser mock:
+
+```javascript
+BB.manifest(); BB.info(); BB.options(); BB.setOptions({...});
+BB.setPath(p); BB.folders(); BB.install(); BB.finish(); BB.on(state => {...});
+```
 
 ---
 
@@ -338,6 +435,42 @@ Application payload ≠ User data
 ```
 
 This makes updates, repair and reinstall safer.
+
+---
+
+# 13A. Runtime API and permission prompts
+
+Installed apps get `window.Bluebird` (API version 2).
+
+```javascript
+Bluebird.getAppInfo();                 // { id, apiVersion: 2 }
+Bluebird.capabilityGranted("internet");// boolean
+Bluebird.requestPermission("app_storage");
+Bluebird.storageGet(key);              // JSON string { ok, value, error }
+Bluebird.storageSet(key, value);       // values up to 256 KB; keys: letters, digits . _ - and space
+Bluebird.requestFilePicker();  Bluebird.requestMediaPicker();  Bluebird.setBrightness(1..255);
+Bluebird.log(level, message);
+```
+
+## How permission prompts work
+
+Bluebird behaves like Windows or Android: the first time your app needs a capability that the user has not decided on, Bluebird shows a prompt over your app ("Allow *My App* to save its data in Bluebird Storage?"). Capabilities are never granted silently.
+
+- A blocked call returns `{ ok:false, error:"permission_required" }` and the prompt appears. Blocked network requests (`http(s)` without `internet`) are refused and also trigger the prompt.
+- `Bluebird.requestPermission(name)` asks explicitly. It returns `{ ok:true }` if already granted, or `{ ok:false, error:"permission_pending" }` while the prompt is showing.
+- The decision arrives as a window event; retry your action when you receive it:
+
+```javascript
+window.addEventListener("bluebird-permission", (e) => {
+  const { capability, granted } = e.detail;
+  if (granted && capability === "app_storage") loadSavedData();
+});
+```
+
+- After the user chooses **Don't allow** twice, the prompt no longer appears for that capability; calls return `permission_denied` and the user can enable it in Bluebird's settings for BPK apps. A denied prompt is not repeated for 30 seconds.
+- Other error codes: `permission_not_declared` (the capability is missing from your manifest's `permissions`), `unknown_capability`, `invalid_key`, `value_too_large`.
+
+**Always design for denial.** The sample apps fall back to `localStorage` when `app_storage` is not granted, and never break the app because of a "Don't allow".
 
 ---
 
