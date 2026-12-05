@@ -1,6 +1,8 @@
 package io.github.norbertweb.bluebird
 
+import io.github.norbertweb.bluebird.ui.components.FlyoutHooks
 import io.github.norbertweb.bluebird.ui.components.LocalTransparencyEnabled
+import io.github.norbertweb.bluebird.ui.components.NotificationFirestoreSource
 import io.github.norbertweb.bluebird.ui.components.trimAppIconCache
 import android.content.ComponentCallbacks2
 import android.content.Context
@@ -27,6 +29,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import io.github.norbertweb.bluebird.ui.screens.CalendarReminders
 import io.github.norbertweb.bluebird.ui.screens.DesktopScreen
 import io.github.norbertweb.bluebird.ui.screens.SetupScreen
 import io.github.norbertweb.bluebird.ui.theme.LocalTextScale
@@ -64,14 +67,38 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
 
+        // Buttons on the calendar flyout and the music card open the real apps.
+        FlyoutHooks.onOpenCalendar = { viewModel.openWindow(LauncherScreen.CALENDAR) }
+        FlyoutHooks.onOpenMediaPlayer = { viewModel.openWindow(LauncherScreen.MEDIA_PLAYER) }
+        // Web links from notifications open in Bluebird's own browser window (not the Android browser).
+        FlyoutHooks.onOpenUrl = { url -> viewModel.openWindow(LauncherScreen.BROWSER, mapOf("url" to url)) }
+        // Notification buttons whose actionUri is an in-app link, e.g. "bluebird://calendar".
+        // (Links starting with https:// are opened in the browser by the flyout itself.)
+        FlyoutHooks.onNotificationAction = { uri ->
+            when (uri.removePrefix("bluebird://").trim('/').lowercase()) {
+                "calendar" -> viewModel.openWindow(LauncherScreen.CALENDAR)
+                "media"    -> viewModel.openWindow(LauncherScreen.MEDIA_PLAYER)
+                "settings" -> viewModel.openWindow(LauncherScreen.SETTINGS)
+                "store"    -> viewModel.openWindow(LauncherScreen.BLUEBIRD_STORE)
+                "files"    -> viewModel.openWindow(LauncherScreen.FILE_EXPLORER)
+            }
+        }
+
         setContent {
             val uiState by viewModel.uiState.collectAsState()
             val context = LocalContext.current
             val systemDarkTheme = isSystemInDarkTheme()
 
+            // Bluebird's own notifications: live feed from the Firestore "notifications" collection.
+            LaunchedEffect(Unit) { NotificationFirestoreSource.start(context) }
+
+            // Turns each calendar event's reminder into a notification (loops while the launcher is alive,
+            // so it must stay in its own LaunchedEffect).
+            LaunchedEffect(Unit) { CalendarReminders.run(context) }
+
             // Tips are the only thing left that's shown on a schedule like this
-            // (remote Bluebird announcements were removed along with the rest
-            // of the notification system). Both calls are no-ops most of the
+            // (Bluebird's own in-app notifications are started just above and are
+            // separate from tips). Both calls are no-ops most of the
             // time — maybeShowScheduledTip() only actually posts a toast once
             // every ~6h, and checkForUpdateTip() only posts once per version
             // bump — so it's safe to call on every launch/recomposition.

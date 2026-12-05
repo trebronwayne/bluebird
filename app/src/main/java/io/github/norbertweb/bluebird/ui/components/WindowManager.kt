@@ -106,6 +106,8 @@ private const val MIN_WINDOW_W = 320f
 /** Where a minimised window is parked (px, both axes): far outside any screen. */
 private const val MINIMIZED_PARK_PX = -100_000
 private const val MIN_WINDOW_H = 260f
+/** Height of [WindowTitleBar]. An installer window = the package's client size + this. */
+private const val TITLE_BAR_HEIGHT_DP = 34f
 private const val MAX_WINDOW_W = 1600f
 private const val MAX_WINDOW_H = 1000f
 
@@ -260,7 +262,12 @@ fun WindowManager(
                             accent      = accent,
                             onClose     = { viewModel.closeWindow(window.id) },
                             onMinimize  = { viewModel.minimizeWindow(window.id) },
-                            onMaximize  = { viewModel.maximizeWindow(window.id) },
+                            onMaximize  = {
+                                // Installer windows are fixed-size: ignore maximise from any source.
+                                val fixedInstaller = window.screen == LauncherScreen.PROGRAM_MANAGER &&
+                                    !window.extras["bpkPath"].isNullOrBlank()
+                                if (!fixedInstaller) viewModel.maximizeWindow(window.id)
+                            },
                             onFocus     = { viewModel.setActiveWindow(window.id) }
                         )
                     }
@@ -310,8 +317,17 @@ fun FloatingWindow(
         else viewModel.getWindowGeometry(windowState.id) ?: viewModel.getWindowGeometry(geoKey)
     }
     val cascade = siblingCount * 32f
-    val (defaultW, defaultH) = remember(windowState.screen, isFixedBpkInstaller) {
-        if (isFixedBpkInstaller) 520f to 620f else defaultSizeFor(windowState.screen)
+    // An installer window has ONE fixed size per package and is never resizable (like the Windows 11 App
+    // Installer): the client size the package declares in metadata/installer.json, or a computed one for
+    // packages without it, plus the title bar. This used to be a hard-coded 520 x 620 for every package,
+    // which left a lot of empty space behind installers designed for ~500 x 340.
+    val installerClientSize = remember(windowState.extras["bpkPath"], isFixedBpkInstaller) {
+        if (isFixedBpkInstaller) bpkInstallerWindowSize(File(windowState.extras["bpkPath"].orEmpty())) else null
+    }
+    val (defaultW, defaultH) = remember(windowState.screen, installerClientSize) {
+        if (installerClientSize != null)
+            installerClientSize.width.value to (installerClientSize.height.value + TITLE_BAR_HEIGHT_DP)
+        else defaultSizeFor(windowState.screen)
     }
 
     var offsetX        by remember { mutableStateOf((savedGeometry?.offsetX ?: 80f) + cascade) }
@@ -627,10 +643,10 @@ fun FloatingWindow(
                         val maxX = with(density) { canvasWidthPx.toDp().value } - windowWidthDp
                         val maxY = with(density) { canvasHeightPx.toDp().value } - windowHeightDp
 
-                        isSnapping = newX < 20f || newX > maxX - 20f ||
-                                newY < 20f || newY > maxY - 20f
+                        isSnapping = !isFixedBpkInstaller && (newX < 20f || newX > maxX - 20f ||
+                                newY < 20f || newY > maxY - 20f)
 
-                        if (newY < -10f) {
+                        if (newY < -10f && !isFixedBpkInstaller) {
                             onMaximize()
                         } else {
                             offsetX = newX.coerceIn(0f, maxX.coerceAtLeast(0f))
@@ -1286,10 +1302,14 @@ fun WindowTitleBar(
         // windows that don't support it (e.g. the copy/move progress dialog), matching
         // real Windows 11 behavior where non-resizable dialogs simply omit this button.
         if (canMaximize || showDisabledMaximize) {
+            // A disabled caption button is dim at rest (Windows 11 does the same for non-resizable dialogs) and
+            // gives no hover or press feedback. Before, only the HOVER colour was dimmed, so at rest it looked
+            // like a normal, working button.
             bluebirdTitleButton(
-                glyph        = if (isMaximized) CaptionGlyph.RESTORE else CaptionGlyph.MAXIMIZE, tint = textCol,
-                hoverBg      = if (showDisabledMaximize) Color.Transparent else if (isDark) DS.pressedDark else DS.pressedLight,
-                hoverTextCol = if (showDisabledMaximize) textCol.copy(alpha = 0.22f) else Color.Unspecified,
+                glyph        = if (isMaximized) CaptionGlyph.RESTORE else CaptionGlyph.MAXIMIZE,
+                tint         = if (showDisabledMaximize) textCol.copy(alpha = 0.30f) else textCol,
+                enabled      = !showDisabledMaximize,
+                hoverBg      = if (isDark) DS.pressedDark else DS.pressedLight,
                 onClick      = if (showDisabledMaximize) ({}) else onMaximize,
                 onLongPress  = if (showDisabledMaximize) null else onSnapPickerToggle
             )
@@ -1314,6 +1334,8 @@ private fun bluebirdTitleButton(
     tint: Color,
     hoverBg: Color,
     hoverTextCol: Color = Color.Unspecified,
+    /** false = drawn with the (already dimmed) [tint] only: no hover or press highlight. */
+    enabled: Boolean = true,
     onClick: () -> Unit,
     onLongPress: (() -> Unit)? = null
 ) {
@@ -1326,9 +1348,9 @@ private fun bluebirdTitleButton(
             .size(width = 46.dp, height = 34.dp)
             .background(
                 when {
-                    pressing -> hoverBg.copy(alpha = 0.85f)
-                    hovered  -> hoverBg
-                    else     -> Color.Transparent
+                    enabled && pressing -> hoverBg.copy(alpha = 0.85f)
+                    enabled && hovered  -> hoverBg
+                    else                -> Color.Transparent
                 }
             )
             // True hover for mouse input
@@ -1358,7 +1380,7 @@ private fun bluebirdTitleButton(
     ) {
         CaptionGlyphIcon(
             glyph = glyph,
-            color = if ((hovered || pressing) && hoverTextCol != Color.Unspecified) hoverTextCol else tint
+            color = if (enabled && (hovered || pressing) && hoverTextCol != Color.Unspecified) hoverTextCol else tint
         )
     }
 }

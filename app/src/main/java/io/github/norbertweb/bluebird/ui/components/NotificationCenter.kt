@@ -138,6 +138,7 @@ object NotificationCenter {
     private var all by mutableStateOf<List<BluebirdNotification>>(emptyList())
     private var readIds by mutableStateOf<Set<String>>(emptySet())
     private var dismissedIds by mutableStateOf<Set<String>>(emptySet())
+    private var remoteIds by mutableStateOf<Set<String>>(emptySet())
 
     var doNotDisturb by mutableStateOf(false)
         private set
@@ -169,6 +170,7 @@ object NotificationCenter {
         }
         readIds = sp.getStringSet("read", emptySet())?.toSet().orEmpty()
         dismissedIds = sp.getStringSet("dismissed", emptySet())?.toSet().orEmpty()
+        remoteIds = sp.getStringSet("remote", emptySet())?.toSet().orEmpty()
         doNotDisturb = sp.getBoolean("dnd", false)
         loaded = true
     }
@@ -184,6 +186,19 @@ object NotificationCenter {
         list.forEach { byId[it.id] = it }
         all = byId.values.sortedByDescending { it.createdAt }.take(MAX_ITEMS)
         persist()
+    }
+
+    /**
+     * Mirror of the server's list (used by the Firestore listener). Same as [ingest], and
+     * additionally removes remote notifications that were deleted on the server since the
+     * last sync. Notifications posted by the app itself are never touched.
+     */
+    fun syncRemote(list: List<BluebirdNotification>) {
+        val incoming = list.map { it.id }.toSet()
+        val gone = remoteIds - incoming
+        remoteIds = incoming
+        if (gone.isNotEmpty()) all = all.filter { it.id !in gone }
+        if (list.isNotEmpty()) ingest(list) else persist()
     }
 
     fun markRead(id: String) {
@@ -226,6 +241,7 @@ object NotificationCenter {
             .putString("items", JSONArray().also { a -> all.forEach { a.put(it.toJson()) } }.toString())
             .putStringSet("read", HashSet(readIds))
             .putStringSet("dismissed", HashSet(dismissedIds))
+            .putStringSet("remote", HashSet(remoteIds))
             .apply()
     }
 }

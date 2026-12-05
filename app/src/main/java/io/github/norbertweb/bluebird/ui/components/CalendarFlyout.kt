@@ -419,7 +419,9 @@ private fun NotificationItem(
                 FlyoutTextButton(n.actionLabel, t, m, textScale) {
                     NotificationCenter.markRead(n.id)
                     val uri = n.actionUri
-                    if (uri.startsWith("http://", true) || uri.startsWith("https://", true)) openLink(context, uri)
+                    if (uri.startsWith("http://", true) || uri.startsWith("https://", true)) {
+                        FlyoutHooks.onOpenUrl?.invoke(uri) ?: openLink(context, uri)
+                    }
                     else FlyoutHooks.onNotificationAction?.invoke(uri)
                 }
             }

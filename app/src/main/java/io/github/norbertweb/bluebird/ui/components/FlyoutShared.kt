@@ -124,6 +124,10 @@ object FlyoutHooks {
     var onOpenCalendar: (() -> Unit)? = null
     var onOpenMediaPlayer: (() -> Unit)? = null
 
+    // Opens a web link from a notification. Set it to use Bluebird's own browser window;
+    // while it is null the link opens in the Android default browser instead.
+    var onOpenUrl: ((url: String) -> Unit)? = null
+
     // Notification buttons with a non-http link (an in-app destination) arrive here.
     var onNotificationAction: ((uri: String) -> Unit)? = null
     var onDoNotDisturbChanged: ((Boolean) -> Unit)? = null

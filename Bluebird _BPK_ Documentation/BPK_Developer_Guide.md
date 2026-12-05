@@ -158,6 +158,43 @@ The `bpk-samples` project in the Bluebird repository contains a ready-made build
 
 ---
 
+# 4A. Layout rules that prevent squeezed and blinking windows
+
+Bluebird shows your app in a WebView whose size is decided by the window, and a window can change size (opening, a phone rotating, the keyboard). A page that only works once the WebView is already at its final size can end up drawn in a small box with a large empty area around it: an "imaginary boundary", with the content looking squeezed. This happened to every new sample app and installer until the rules below were applied.
+
+We could not reproduce the exact WebView behaviour outside Bluebird, so the trigger is not proven. What is proven is that anchoring the page to the viewport (rule 2) made the problem disappear in Bluebird, for both the installer and the app.
+
+## Rules
+
+1. **Keep the viewport tag plain.**
+
+   ```html
+   <meta name="viewport" content="width=device-width,initial-scale=1">
+   ```
+
+   Do **not** add `viewport-fit=cover`. It is the one viewport difference between the old packages that worked and the new ones that did not.
+
+2. **Anchor the root to the viewport.** Do not rely only on a `height: 100%` chain (`html, body, #root`): it only works if every ancestor already has its final height.
+
+   ```css
+   html, body { width: 100%; height: 100%; margin: 0; }
+   #root      { position: fixed; inset: 0; overflow: hidden; }  /* your app's root element */
+   ```
+
+   `position: fixed; inset: 0` is measured against the window itself, so it stays correct when the window is resized after the page loaded. Installer pages use the stronger form in Appendix A.
+
+3. **Do not let the whole page grow wider than the window.** Wide content (tables, canvases, code) should scroll inside its own container. Page-level horizontal overflow can make an Android WebView re-zoom the page to fit, which shows up as a blink. Bluebird now turns zoom-to-fit off, but older builds do not.
+
+4. **Give `html` / `body` a real background colour** that matches your light or dark theme. Bluebird tints the WebView with the window colour so there is no white flash while the page paints, and a transparent page shows that tint.
+
+5. **Precaution: keep transitions small.** Animate colour, opacity and `transform` on small controls. Do not animate the size or position of window-sized containers or use `transition: all` on them. (The sample apps do not do this; it is listed because it is a common source of blinking in WebViews.)
+
+## How to check
+
+Install the **BPK Viewport Lab** test package (`dev.bluebird.bpk.viewport-lab`). It draws coloured outlines at the edges of the `<html>` element and of a fixed full-window box, and prints the real size the WebView reports. If the outlines do not touch the window edges, the WebView is being sized wrongly by the host and your CSS is not the cause.
+
+---
+
 # 5. Add the icon
 
 Place your application icon at:
@@ -193,7 +230,7 @@ installer/
 
 All three are required if the folder exists.
 
-The installer is rendered inside Bluebird's installation window.
+The installer is rendered inside Bluebird's installation window. That window has **one fixed size per package**, cannot be resized or maximized, and never scrolls. Size, content limits and timing are covered in section 6A.
 
 You design:
 
@@ -222,15 +259,84 @@ Bluebird performs the actual installation operations.
 
 Set `"template"` in an app's `meta.json` and run `node build.mjs`. Every template works in a desktop browser (it falls back to a built-in mock host), so you can design and screenshot it without a phone.
 
-### Branding the built-in installer
+### Branding and sizing: `metadata/installer.json`
 
-Packages **without** an `installer/` folder get Bluebird's built-in Windows 11 installer. Optionally brand it with `metadata/installer.json`:
+Optional. It works for packages with and without a custom `installer/` folder:
 
 ```json
-{ "accent": "#496925", "tile": "#5d822f" }
+{ "accent": "#496925", "tile": "#5d822f", "installSeconds": 9, "width": 524, "height": 428 }
 ```
 
-`accent` colours the buttons and toggles; `tile` is the square behind the app icon. Both are optional.
+| Key | Meaning |
+|---|---|
+| `accent` | Colour of the buttons and toggles (built-in installer). |
+| `tile` | The square behind the app icon (built-in installer). |
+| `installSeconds` | How long the install progress screen runs. Allowed 3 to 30. If absent, Bluebird picks a time from the app (see 6A). |
+| `width`, `height` | The installer's **client size in dp**: the area below the title bar. Strongly recommended for a custom installer (without it the installer gets a 524 x 428 fallback that may leave empty space). Both must be at least 320 and 220 or they are ignored. |
+
+Every key may be omitted, and unknown keys are ignored.
+
+---
+
+# 6A. Installer window, size and install timing
+
+## The window
+
+Like the Windows 11 App Installer, a Bluebird installer window is a dialog, not a normal app window:
+
+- It has **one fixed size** and the user cannot resize it. The maximize button is shown **dimmed** and does nothing; dragging the window against the top edge does not maximize it, and no snap hint appears.
+- Its size is the package's client size (`width` x `height` in `metadata/installer.json`) **plus the 34 dp title bar**. The window is clamped to the screen.
+- If the screen is smaller than the window (a phone), the installer is **scaled down as a whole** so every page and button still fits. It never scrolls.
+- Packages without a declared size get a size computed from what the built-in pages show: 524 dp wide, and a height of at least 343 dp that grows with a long app name (2 title lines), the number of capabilities (up to 4 shown) and the description (up to 3 lines). Custom installers without a size get 524 x 428.
+
+Sizes of the sample installers (measured; the window is each height plus the title bar):
+
+| Template | Client size (dp) | Used by |
+|---|---|---|
+| `win11-flyout` | 480 x 392 | 2048, Calculator |
+| `vista-wizard` | 520 x 396 | Boards, StickyNotes |
+| `installshield-xp` | 503 x 392 | MarkdownPad, ToDo |
+| `inno-classic` | 503 x 404 | Paint, Wallet |
+| `win11-store` | 524 x 428 | Minesweeper, Notepad |
+| `windows7` | 500 x 340 | Clock, Converter |
+
+## No scrolling: content limits
+
+Because nothing scrolls, every page must fit its window with the most content it can show. The built-in installer and all sample templates follow these limits; a custom installer should too:
+
+- At most **4 capabilities**, then a line `+N more`.
+- Description: at most **3 lines** (clamp it).
+- Folder (Browse) list: at most **4 entries**, one line each. Hide the secondary path line; the chosen path appears in the location field.
+- Error text: at most about 6 lines; allow long words to wrap.
+- No `overflow: auto` or `overflow: scroll` anywhere in `installer/style.css`. Use `overflow: hidden` and make the content fit.
+
+## Choosing and measuring the size
+
+1. Pick your design width (the samples use 480 to 524).
+2. Open `installer/index.html` in a desktop browser at that width (the SDK uses its mock host). Use a font that matches Android's fallback (Roboto), not Segoe UI.
+3. For **every page** (welcome, details, options, ready, progress, done, error) find the smallest window height at which nothing is clipped. On pages with a Browse button, measure with the list open and 4 entries.
+4. Height = the tallest page + 14, rounded up to a multiple of 4.
+5. Write `width` and `height` into `metadata/installer.json`, **and** into the `size` field of `window.__BRAND` in `installer/installer.js`. The second one tells the installer how to scale itself down on a small screen (Appendix A).
+
+## Install timing
+
+A real install of a small package takes well under a second, which feels like a phone, not a PC. Bluebird therefore **paces the progress screen on purpose**:
+
+- The bar and the stage text (copying, optimizing, launcher, cache, register) follow a clock with a few small stalls, not the file copy. The page reaches 100% and `phase: "done"` only when the real install has finished **and** the clock has run out.
+- Default duration, 5 to 15 seconds:
+  - developer test packages (`dev.bluebird.bpk.*`): 5 s;
+  - everything else: 6 s, plus 1.5 s for each capability, plus up to 4 s for package size.
+- A package can pin the time with `installSeconds` in `metadata/installer.json` (clamped to 3 to 30 s).
+- **Failures are shown immediately.** There is nothing to wait for.
+- Custom installers must **not** add their own delay or fake progress. Draw whatever `progress` and `stage` the host sends. The SDK's built-in timer exists only for the desktop-browser mock.
+
+## Which Bluebird file does what
+
+| File | Responsibility |
+|---|---|
+| `WindowManager.kt` | Opens installer windows at the package size, disables resize/maximize/snap, dims the maximize button. |
+| `BpkInstallerDialog.kt` | The installer UI and controller: built-in pages (no scrolling, scale-to-fit), the custom-installer WebView, install pacing, and `bpkInstallerWindowSize()`. |
+| `WebAppViewer.kt` | Runs apps: themed WebView background, zoom-to-fit off, delayed loading bar. |
 
 ---
 
@@ -289,6 +395,8 @@ window.addEventListener("bluebird-installer", (e) => {
 finishButton.onclick = () => B.finish();
 retryButton.onclick = () => B.retry();
 ```
+
+Do not add timers of your own: `progress` and the `done` phase are paced by Bluebird (see 6A), so `done` can arrive several seconds after `installSelfManaged()`.
 
 `install()` still works exactly as before: Bluebird shows its native completion page. Failures are now reported in both modes (previously a failed custom install was silent), and **Retry works after a failure**.
 
@@ -606,6 +714,11 @@ Before distributing:
 [ ] Icon displays correctly
 [ ] Installer opens
 [ ] Installer uses one Bluebird window
+[ ] Installer window is fixed: maximize is dimmed, resizing and dragging to the top edge do nothing
+[ ] Installer has no scrolling; every page fits (with the Browse list open)
+[ ] metadata/installer.json has width and height; window__BRAND.size matches
+[ ] Installer scales down and stays usable on a narrow phone and in landscape
+[ ] Install progress takes 5 to 15 seconds and the done page appears only at the end
 [ ] Install path is displayed correctly
 [ ] User can change installation location where supported
 [ ] Install completes
@@ -617,6 +730,9 @@ Before distributing:
 [ ] App opens from File Explorer .exe
 [ ] App opens from its installed folder
 [ ] App window has no browser URL bar
+[ ] App fills the whole window (no empty band or imaginary boundary) in portrait, landscape and after resizing
+[ ] No blinking while typing, tapping and resizing the window
+[ ] Viewport tag has no viewport-fit=cover; root is anchored (section 4A)
 [ ] Application works after Bluebird restart
 [ ] User data survives application update/reinstall where applicable
 [ ] Uninstall removes the application correctly
@@ -632,7 +748,7 @@ Before distributing:
 3. Add manifest
 4. Add icon
 5. Put entry point under app/
-6. Optionally build installer/
+6. Optionally build installer/ and measure its size (section 6A)
 7. Package as ZIP
 8. Rename to .bpk
 9. Install into a clean Bluebird environment
@@ -728,3 +844,94 @@ Minimum Bluebird version (when supported)
 ```
 
 The Store should be able to validate the package independently of its listing metadata.
+
+---
+
+# 24. Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| App or installer drawn in a small box with empty space around it | Root sized only by a `height: 100%` chain, or `viewport-fit=cover` in the viewport tag | Section 4A rules 1 and 2; verify with the Viewport Lab |
+| Installer shows tiny content and a large empty gap | The window was larger than the installer's design (installer windows used to be a fixed 520 x 620 for every package) | Declare `width` and `height` in `metadata/installer.json` (6A) |
+| Installer scrolls | `overflow: auto` in the template, or more content than the window holds | Content limits and `overflow: hidden` (6A, Appendix A) |
+| Installer is cut off on a phone | The window is clamped to the screen but the installer has no design size to scale from | Add `size` to `window.__BRAND` and the fit routine (Appendix A) |
+| The window blinks | White WebView flash, zoom-to-fit re-scaling, or a loading bar flashing on a fast load | Section 4A rules 3 and 4; keep `WebAppViewer.kt` current |
+| Installation finishes in an instant | Pacing disabled, or `installSeconds` set very low | Remove the override, or set 5 to 15 (6A) |
+| Maximize looks active on an installer | Old `WindowManager.kt` (only the hover colour was dimmed) | Use the current `WindowManager.kt` |
+| Fix works in the built package but is gone after a rebuild | The fix was applied to the `.bpk` and not to the source templates | Apply Appendix A to `bpk-samples` (templates, SDK, app shell, build script) |
+
+---
+
+# Appendix A. Reference snippets
+
+Apply these in the **source** project (`bpk-samples`: the app shell, `installer-templates/*`, `_sdk/sdk.js` and `build.mjs`), not only in built packages, or the next build brings the problems back.
+
+## A1. App shell CSS (append to the app's stylesheet)
+
+```css
+html, body { width: 100%; height: 100%; min-height: 100%; margin: 0; }
+#root      { position: fixed; inset: 0; width: auto; height: auto; min-width: 0; min-height: 0; overflow: hidden; }
+```
+
+Also remove `viewport-fit=cover` from `app/index.html` and `installer/index.html`.
+
+## A2. Installer CSS (append to every `installer/style.css`)
+
+First change every `overflow: auto` (and `overflow-y: auto`) in the template to `overflow: hidden`, then append:
+
+```css
+/* Fixed-size window, never scrolls, anchored to the viewport (all templates) */
+html { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+body { position: absolute; inset: 0; margin: 0; height: auto; overflow: hidden;
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+input, textarea { -webkit-user-select: text; user-select: text; }
+[data-fill="description"] { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+[data-fill="description"][hidden] { display: none; }
+[data-fill-error] { overflow-wrap: anywhere; max-height: 7.5em; overflow: hidden; }
+.folders { max-height: none !important; overflow: visible !important; }
+.folder small { display: none !important; }
+```
+
+## A3. SDK changes (`_sdk/sdk.js`)
+
+Show at most 4 capabilities, then `+N more` (in the capability list fill):
+
+```javascript
+perms.slice(0, 4).forEach(function (c) { var n = document.createElement(tpl); n.textContent = api.capLabel(c); e.appendChild(n); });
+if (perms.length > 4) { var more = document.createElement(tpl); more.textContent = "+" + (perms.length - 4) + " more"; e.appendChild(more); }
+```
+
+Show at most 4 folders: `api.folders().slice(0, 4).forEach(function (f) { ... })`.
+
+Scale the installer down on a small screen. Append at the end of the SDK:
+
+```javascript
+(function () {
+  var d = (window.__BRAND || {}).size;            // { width, height } = the design size
+  if (!d || !d.width || !d.height) return;
+  var b = document.body;
+  function fit() {
+    var s = Math.min(innerWidth / d.width, innerHeight / d.height);
+    if (!isFinite(s) || s >= 0.995) { b.style.cssText = ""; return; }
+    s = Math.max(s, 0.4);
+    var left = Math.max(0, (innerWidth - d.width * s) / 2), top = Math.max(0, (innerHeight - d.height * s) / 2);
+    b.style.cssText = "position:absolute;right:auto;bottom:auto;left:" + left + "px;top:" + top + "px;width:" + d.width +
+      "px;height:" + d.height + "px;transform:scale(" + s + ");transform-origin:0 0";
+  }
+  addEventListener("resize", fit);
+  fit();
+})();
+```
+
+## A4. Build script (`build.mjs`)
+
+For each app, take the measured `width` and `height` and:
+
+- write them to `metadata/installer.json` (`{ "width": W, "height": H }`);
+- add `"size": { "width": W, "height": H }` to the `window.__BRAND` object the build prepends to `installer/installer.js`.
+
+---
+
+# Changelog
+
+- **December 2026** — Added sections 4A (layout rules), 6A (fixed installer window, content limits, measuring, install timing), `metadata/installer.json` keys, a troubleshooting table and Appendix A. Test checklist and workflow updated.

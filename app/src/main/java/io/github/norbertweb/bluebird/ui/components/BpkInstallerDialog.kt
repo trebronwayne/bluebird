@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -461,7 +463,16 @@ fun BpkInstallerDialog(
         onDismiss()
     }
 
+    val design = remember(packageFile.absolutePath) { bpkInstallerWindowSize(packageFile) }
     BoxWithConstraints(Modifier.fillMaxSize().background(bg)) {
+        // The window opens at exactly the design size. On a smaller canvas (a phone) the built-in pages are
+        // scaled down as a whole, so every page still fits without scrolling. Custom installers do the same
+        // in JavaScript (a WebView ignores Compose's density), so they are left alone here.
+        val scale = if (c.hasCustomInstaller) 1f
+        else minOf(1f, maxWidth / design.width, maxHeight / design.height).coerceAtLeast(0.5f)
+        val base = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(base.density * scale, base.fontScale)) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
         val fit = InstallerFit(narrow = maxWidth < 440.dp)
         CompositionLocalProvider(LocalInstallerFit provides fit) {
         when {
@@ -480,6 +491,8 @@ fun BpkInstallerDialog(
             c.hasCustomInstaller -> CustomInstallerHost(c, isDark, icon, onDismiss, finish)
 
             else -> NativeInstallerFlow(c, isDark, icon, onDismiss, finish)
+        }
+        }
         }
         }
     }
@@ -1140,9 +1153,9 @@ private class BpkInstallerJavascriptBridge(
  * ------------------------------------------------------------------------------------------ */
 
 /**
- * The ONE size of the installer window for [packageFile]. Call it before the window opens and give the window
- * exactly this size with resizing switched off (Windows installers are never resizable). Keep it inside the
- * screen: `size.width.coerceAtMost(screenWidth)`.
+ * The ONE client size (the area below the title bar) of the installer window for [packageFile]. The window
+ * manager opens the window at this size plus its title bar, with resizing and maximise switched off (Windows
+ * installers are never resizable) and clamps it to the screen; on a smaller screen the installer scales down.
  *
  *  - Packages with a custom installer/ carry their measured size in metadata/installer.json {"width":…, "height":…}.
  *  - Packages without it (the built-in Windows 11 screens, and the old dev.* packages) get a height computed from
