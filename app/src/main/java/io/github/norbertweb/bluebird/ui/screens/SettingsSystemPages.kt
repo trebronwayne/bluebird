@@ -98,17 +98,17 @@ private fun SystemHome(a: ScreenArgs) {
     val ctx = a.ctx
     DeviceHero(a)
     val isDefault = remember { AppLinks.isDefaultLauncher(ctx) }
-    WinStack {
+    SwStack {
         AndroidLinkCard(a, ui("Display"), ui("Brightness, screen timeout, display size"), FluentIcons.Regular.Desktop, Settings.ACTION_DISPLAY_SETTINGS)
         AndroidLinkCard(a, ui("Sound"), ui("Volume levels, ringtone, vibration"), FluentIcons.Regular.Speaker2, Settings.ACTION_SOUND_SETTINGS)
-        WinCard(a, ui("Notifications"), description = ui("Notification sound"), icon = FluentIcons.Regular.Alert, chevron = true, onClick = { a.onSub("notifications") })
-        WinCard(
+        SwCard(a, ui("Notifications"), description = ui("Notification sound"), icon = FluentIcons.Regular.Alert, chevron = true, onClick = { a.onSub("notifications") })
+        SwCard(
             a, ui("Default launcher"),
             description = if (isDefault) ui("Bluebird is your home app") else ui("Set Bluebird as your home app"),
             icon = FluentIcons.Regular.ShieldCheckmark, chevron = true, onClick = { a.onSub("launcher") }
         )
-        WinCard(a, ui("Support Bluebird"), description = ui("Share, star, donate"), icon = FluentIcons.Regular.CloudArrowUp, chevron = true, onClick = { a.onSub("support") })
-        WinCard(a, ui("About"), description = ui("Device specifications, version"), icon = FluentIcons.Regular.Info, chevron = true, onClick = { a.onSub("about") })
+        SwCard(a, ui("Support Bluebird"), description = ui("Share, star, donate"), icon = FluentIcons.Regular.CloudArrowUp, chevron = true, onClick = { a.onSub("support") })
+        SwCard(a, ui("About"), description = ui("Device specifications, version"), icon = FluentIcons.Regular.Info, chevron = true, onClick = { a.onSub("about") })
     }
 }
 
@@ -130,8 +130,8 @@ private fun LauncherPage(a: ScreenArgs) {
         isDefault = AppLinks.isDefaultLauncher(ctx)
     }
 
-    WinStack {
-        WinCard(
+    SwStack {
+        SwCard(
             a,
             stringResource(if (isDefault) R.string.default_launcher_active else R.string.default_launcher_inactive),
             description = stringResource(if (isDefault) R.string.default_launcher_active_desc else R.string.default_launcher_inactive_desc),
@@ -139,21 +139,21 @@ private fun LauncherPage(a: ScreenArgs) {
             iconTint = if (isDefault) a.w.success else a.w.text1
         )
         if (!isDefault) {
-            WinCard(
+            SwCard(
                 a, stringResource(R.string.set_default_launcher), description = stringResource(R.string.set_default_launcher_desc),
                 icon = FluentIcons.Regular.Apps, stack = true
             ) {
-                WinButton(a, ui("Set"), {
+                SwButton(a, ui("Set"), {
                     try { roleLauncher.launch(AppLinks.defaultLauncherIntent(ctx, forceChooser = false)) }
                     catch (e: Exception) { AppLinks.openDefaultLauncherSettings(ctx) }
                 }, accent = true)
             }
         }
-        WinCard(
+        SwCard(
             a, stringResource(R.string.change_default_launcher), description = stringResource(R.string.change_default_launcher_desc),
             icon = FluentIcons.Regular.Open, external = true, onClick = { AppLinks.openDefaultLauncherSettings(ctx, forceChooser = true) }
         )
-        WinCard(
+        SwCard(
             a, stringResource(R.string.keep_running_title), description = stringResource(R.string.keep_running_desc),
             icon = FluentIcons.Regular.Open, external = true, onClick = { AppLinks.openBatteryOptimizationSettings(ctx) }
         )
@@ -165,8 +165,8 @@ private fun NotificationsPage(a: ScreenArgs) {
     val ctx = a.ctx
     // Notification sound: on by default, turned off here.
     var soundOn by remember { mutableStateOf(DesktopPreferences(ctx).notificationSound) }
-    WinStack {
-        WinToggleCard(
+    SwStack {
+        SwToggleCard(
             a, ui("Notification sound"), soundOn,
             onToggle = {
                 soundOn = !soundOn
@@ -182,27 +182,27 @@ private fun NotificationsPage(a: ScreenArgs) {
 @Composable
 private fun SupportPage(a: ScreenArgs) {
     val shareTitle = stringResource(R.string.share_bluebird)
-    WinStack {
-        WinCard(
+    SwStack {
+        SwCard(
             a, ui("Support on Ko-fi"),
             description = ui("A little support goes a long way! If you’d like to help me keep creating, you can do so at https://ko-fi.com/nobertlamn"),
             icon = FluentIcons.Regular.CloudArrowUp, stack = true, onClick = { AppLinks.openSupport(a.ctx) }
-        ) { WinButton(a, ui("Support on Ko-fi"), { AppLinks.openSupport(a.ctx) }, accent = true) }
-        WinCard(a, shareTitle, description = stringResource(R.string.share_bluebird_desc), icon = FluentIcons.Regular.CloudArrowUp, chevron = true, onClick = { AppLinks.shareApp(a.ctx, shareTitle) })
-        WinCard(a, stringResource(R.string.open_source_repo), description = stringResource(R.string.open_source_repo_desc), icon = FluentIcons.Regular.Code, external = true, onClick = { AppLinks.openRepo(a.ctx) })
-        WinCard(a, stringResource(R.string.show_a_tip), description = stringResource(R.string.show_a_tip_desc), icon = FluentIcons.Regular.Info, chevron = true, onClick = { a.vm?.showTipNow() })
+        ) { SwButton(a, ui("Support on Ko-fi"), { AppLinks.openSupport(a.ctx) }, accent = true) }
+        SwCard(a, shareTitle, description = stringResource(R.string.share_bluebird_desc), icon = FluentIcons.Regular.CloudArrowUp, chevron = true, onClick = { AppLinks.shareApp(a.ctx, shareTitle) })
+        SwCard(a, stringResource(R.string.open_source_repo), description = stringResource(R.string.open_source_repo_desc), icon = FluentIcons.Regular.Code, external = true, onClick = { AppLinks.openRepo(a.ctx) })
+        SwCard(a, stringResource(R.string.show_a_tip), description = stringResource(R.string.show_a_tip_desc), icon = FluentIcons.Regular.Info, chevron = true, onClick = { a.vm?.showTipNow() })
     }
 }
 
 @Composable
 private fun SpecRow(a: ScreenArgs, label: String, value: String, divider: Boolean) {
-    if (divider) WinDivider(a)
+    if (divider) SwDivider(a)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top
     ) {
-        WinText(label, a, Modifier.width(if (a.compact) 112.dp else 160.dp), type = WinType.Caption, color = a.w.text2)
-        WinText(value, a, Modifier.weight(1f), type = WinType.Caption)
+        SwText(label, a, Modifier.width(if (a.compact) 112.dp else 160.dp), type = SwType.Caption, color = a.w.text2)
+        SwText(value, a, Modifier.weight(1f), type = SwType.Caption)
     }
 }
 
@@ -219,22 +219,22 @@ private fun AboutPage(a: ScreenArgs) {
         "Processor" to Build.HARDWARE
     )
     DeviceHero(a)
-    WinExpander(
+    SwExpander(
         a, stringResource(R.string.device),
         description = ui("Device specifications"), initiallyOpen = true,
         headerTrailing = {
-            WinButton(a, ui("Copy"), {
+            SwButton(a, ui("Copy"), {
                 copyText(ctx, "Device", specs.joinToString("\n") { "${it.first}: ${it.second}" })
-            }, icon = WinIcons.Copy)
+            }, icon = SwIcons.Copy)
         }
     ) {
         specs.forEachIndexed { i, (label, value) -> SpecRow(a, ui(label), value, divider = i > 0) }
     }
 
-    WinSection(a, stringResource(R.string.bluebird_launcher)) {
-        WinInfoRow(a, stringResource(R.string.version), pkgInfo?.versionName ?: "1.0")
+    SwSection(a, stringResource(R.string.bluebird_launcher)) {
+        SwInfoRow(a, stringResource(R.string.version), pkgInfo?.versionName ?: "1.0")
         // Bug reports go to the GitHub issue tracker so they are visible and trackable.
-        WinCard(
+        SwCard(
             a, stringResource(R.string.report_a_bug), description = stringResource(R.string.open_an_issue_on_github),
             icon = FluentIcons.Regular.Bug, external = true,
             onClick = {
@@ -245,7 +245,7 @@ private fun AboutPage(a: ScreenArgs) {
             }
         )
         // A one-line privacy statement, not a link, so it does not look clickable.
-        WinCard(a, stringResource(R.string.all_data_local), icon = FluentIcons.Regular.Shield)
+        SwCard(a, stringResource(R.string.all_data_local), icon = FluentIcons.Regular.Shield)
     }
 }
 
@@ -265,12 +265,12 @@ internal fun AccountsPage(a: ScreenArgs) {
     val vm = a.vm
     if (ui0 == null || vm == null) return
 
-    WinCard(
+    SwCard(
         a, ui0.userProfile.userName, description = stringResource(R.string.local_account),
         leading = { SettingsAvatar(a, 64.dp) }, titleColor = a.w.text1
     )
 
-    WinSection(a, stringResource(R.string.your_account)) {
+    SwSection(a, stringResource(R.string.your_account)) {
         if (isEditingName) {
             fun commit() {
                 val trimmed = editedName.trim()
@@ -278,24 +278,24 @@ internal fun AccountsPage(a: ScreenArgs) {
                 isEditingName = false
             }
             Column(
-                Modifier.fillMaxWidth().winSurface(a, a.w.card).padding(16.dp),
+                Modifier.fillMaxWidth().swSurface(a, a.w.card).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                WinText(stringResource(R.string.change_username), a)
-                WinTextBox(a, editedName, { editedName = it }, Modifier.fillMaxWidth(), placeholder = stringResource(R.string.setup_display_name))
+                SwText(stringResource(R.string.change_username), a)
+                SwTextBox(a, editedName, { editedName = it }, Modifier.fillMaxWidth(), placeholder = stringResource(R.string.setup_display_name))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WinButton(a, stringResource(R.string.save), { commit() }, accent = true, enabled = editedName.isNotBlank(), minWidth = 96.dp)
-                    WinButton(a, stringResource(R.string.cancel), { isEditingName = false }, minWidth = 96.dp)
+                    SwButton(a, stringResource(R.string.save), { commit() }, accent = true, enabled = editedName.isNotBlank(), minWidth = 96.dp)
+                    SwButton(a, stringResource(R.string.cancel), { isEditingName = false }, minWidth = 96.dp)
                 }
             }
         } else {
-            WinCard(
+            SwCard(
                 a, stringResource(R.string.change_username), description = stringResource(R.string.update_your_display_name),
                 icon = FluentIcons.Regular.Edit, chevron = true,
                 onClick = { editedName = ui0.userProfile.userName; isEditingName = true }
             )
         }
-        WinCard(
+        SwCard(
             a, stringResource(R.string.change_profile_picture), description = stringResource(R.string.pick_a_photo_from_your_gallery),
             icon = FluentIcons.Regular.CameraAdd, chevron = true, onClick = { profilePictureLauncher.launch("image/*") }
         )
@@ -307,8 +307,8 @@ internal fun AccountsPage(a: ScreenArgs) {
 @Composable
 internal fun PrivacyPage(a: ScreenArgs) {
     val on = a.uiState?.usageDiagnostics ?: true
-    WinSection(a, stringResource(R.string.data_diagnostics)) {
-        WinToggleCard(
+    SwSection(a, stringResource(R.string.data_diagnostics)) {
+        SwToggleCard(
             a, stringResource(R.string.usage_diagnostics), on,
             onToggle = { a.vm?.setUsageDiagnostics(!on) },
             description = stringResource(R.string.send_anonymous_crash_reports_and_usage),
@@ -380,8 +380,8 @@ private fun UpdateMain(a: ScreenArgs) {
         else -> a.w.text2
     }
 
-    WinStack {
-        WinCard(
+    SwStack {
+        SwCard(
             a, headline,
             description = stringResource(R.string.current_version) + ": " + version,
             leading = {
@@ -402,29 +402,29 @@ private fun UpdateMain(a: ScreenArgs) {
             stack = true
         ) {
             if (updatePending) {
-                WinButton(a, stringResource(R.string.download), {
+                SwButton(a, stringResource(R.string.download), {
                     ctx.startActivity(
                         Intent(Intent.ACTION_VIEW, Uri.parse(pendingUrl.ifBlank { AppLinks.STORE_URL })).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                 }, accent = true, minWidth = 120.dp)
             } else {
-                WinButton(a, stringResource(R.string.check_again), { runCheck() }, enabled = !isChecking, icon = FluentIcons.Regular.ArrowClockwise, minWidth = 120.dp)
+                SwButton(a, stringResource(R.string.check_again), { runCheck() }, enabled = !isChecking, icon = FluentIcons.Regular.ArrowClockwise, minWidth = 120.dp)
             }
         }
         if (updatePending) {
-            WinInfoBar(
+            SwInfoBar(
                 a,
                 title = if (pendingName.isNotBlank()) stringResource(R.string.version_is_available, pendingName) else ui("A new version is available"),
                 text = (if (pendingNotes.isNotBlank()) pendingNotes + "\n\n" else "") +
                     ui("Bluebird has stopped checking and will remind you daily until you update.")
             )
         } else {
-            WinHint(a, ui("Bluebird also checks once a day on its own."))
+            SwHint(a, ui("Bluebird also checks once a day on its own."))
         }
     }
 
-    WinSection(a, ui("More options")) {
-        WinCard(
+    SwSection(a, ui("More options")) {
+        SwCard(
             a, stringResource(R.string.send_feedback), description = stringResource(R.string.report_a_bug_or_share_an_idea_it_goes),
             icon = FluentIcons.Regular.Edit, chevron = true, onClick = { a.onSub("feedback") }
         )
@@ -459,8 +459,8 @@ private fun FeedbackPage(a: ScreenArgs) {
         }
     }
 
-    WinStack {
-        WinDropdownCard(
+    SwStack {
+        SwDropdownCard(
             a, ui("Feedback type"), listOf("Bug", "Idea", "Other"), category,
             onSelect = { category = it },
             description = stringResource(R.string.report_a_bug_or_share_an_idea_it_goes),
@@ -468,15 +468,15 @@ private fun FeedbackPage(a: ScreenArgs) {
             label = { ui(it) }
         )
         Column(
-            Modifier.fillMaxWidth().winSurface(a, a.w.card).padding(16.dp),
+            Modifier.fillMaxWidth().swSurface(a, a.w.card).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            WinTextBox(
+            SwTextBox(
                 a, message, { if (it.length <= 1000) { message = it; outcome = null } }, Modifier.fillMaxWidth(),
                 placeholder = stringResource(R.string.whats_on_your_mind), singleLine = false, minHeight = 120.dp
             )
-            WinText("${message.length}/1000", a, Modifier.fillMaxWidth(), type = WinType.Caption, color = a.w.text3, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-            WinTextBox(
+            SwText("${message.length}/1000", a, Modifier.fillMaxWidth(), type = SwType.Caption, color = a.w.text3, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            SwTextBox(
                 a, email, { email = it; outcome = null }, Modifier.fillMaxWidth(),
                 placeholder = stringResource(R.string.email_optional_only_if_youd_like_a)
             )
@@ -486,31 +486,31 @@ private fun FeedbackPage(a: ScreenArgs) {
                         isSending -> {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = a.w.accent)
                             Spacer(Modifier.width(8.dp))
-                            WinText(ui("Sending…"), a, type = WinType.Caption, color = a.w.text2)
+                            SwText(ui("Sending…"), a, type = SwType.Caption, color = a.w.text2)
                         }
                         outcome == "sent" -> {
                             Icon(FluentIcons.Regular.Checkmark, null, tint = a.w.success, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
-                            WinText(stringResource(R.string.sent), a, type = WinType.Caption, color = a.w.success)
+                            SwText(stringResource(R.string.sent), a, type = SwType.Caption, color = a.w.success)
                         }
                         outcome == "queued" -> {
                             Icon(FluentIcons.Regular.ArrowClockwise, null, tint = a.w.accent, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
-                            WinText(ui("Saved. Sends when you're online"), a, type = WinType.Caption, color = a.w.text2)
+                            SwText(ui("Saved. Sends when you're online"), a, type = SwType.Caption, color = a.w.text2)
                         }
                     }
                 }
-                WinButton(a, stringResource(R.string.send_feedback), { send() }, accent = true, enabled = message.isNotBlank() && !isSending)
+                SwButton(a, stringResource(R.string.send_feedback), { send() }, accent = true, enabled = message.isNotBlank() && !isSending)
             }
         }
         if (waiting > 0 && !isSending) {
-            WinCard(
+            SwCard(
                 a,
                 if (waiting == 1) ui("1 feedback is waiting to be sent") else ui("$waiting feedback items are waiting to be sent"),
                 description = ui("They go out automatically when you're online."),
                 stack = true
             ) {
-                WinButton(a, ui("Send now"), {
+                SwButton(a, ui("Send now"), {
                     isSending = true
                     scope.launch {
                         waiting = FeedbackOutbox.flush(ctx)

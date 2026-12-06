@@ -100,7 +100,7 @@ import kotlinx.coroutines.withContext
 //   ≥ 1008 dp  expanded: 296 dp navigation rail + page
 //   640–1007   expanded with a narrower (248 dp) rail
 //   < 640      minimal: no rail. A top bar with back + hamburger; the hamburger opens the same rail as a
-//              drawer. This is exactly how WinUI NavigationView (and the Settings app) collapses.
+//              drawer. This is exactly how SwUI NavigationView (and the Settings app) collapses.
 //
 // Pages are a path: selected category + `sub` ("installed", "installed/<appId>", …). Back goes up one
 // level; the breadcrumb in the page header shows the whole path (last item only on narrow screens).
@@ -225,7 +225,7 @@ internal data class ScreenArgs(
     /** Path inside the category: "installed", "installed/<appId>" … null = the category's own page. */
     val sub       : String? = null,
     val onSub     : (String?) -> Unit = {},
-    val w         : WinColors = winColors(isDark, false),
+    val w         : SwColors = swColors(isDark, false),
     /** Narrow content area: cards stack their controls, buttons are taller. */
     val compact   : Boolean = false,
     /** Jump to another category / sub-page (Home links, "Related settings"). */
@@ -262,7 +262,7 @@ fun SettingsScreen(
     val uiState = viewModel?.uiState?.collectAsState()?.value
     val effectiveDark = LocalIsDarkTheme.current
     val translucent = menuBlurActive()
-    val w = remember(effectiveDark, translucent) { winColors(effectiveDark, translucent, bluebirdColors.AccentBlue) }
+    val w = remember(effectiveDark, translucent) { swColors(effectiveDark, translucent, bluebirdColors.AccentBlue) }
     val scale = uiState?.textScale ?: 1f
 
     val start = remember {
@@ -297,8 +297,8 @@ fun SettingsScreen(
     )
 
     BoxWithConstraints(Modifier.fillMaxSize().background(micaOr(w.base))) {
-        val minimal = maxWidth < WinBreak.Minimal
-        val railWidth = if (maxWidth >= WinBreak.Expanded) 296.dp else 248.dp
+        val minimal = maxWidth < SwBreak.Minimal
+        val railWidth = if (maxWidth >= SwBreak.Expanded) 296.dp else 248.dp
         val drawerWidth = if (maxWidth * 0.86f < 320.dp) maxWidth * 0.86f else 320.dp
         if (!minimal) {
             Row(Modifier.fillMaxSize()) {
@@ -372,14 +372,14 @@ internal fun SettingsAvatar(a: ScreenArgs, size: Dp) {
 @Composable
 private fun SettingsProfileBlock(a: ScreenArgs, size: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.clip(WinShapes.NavItem).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp, horizontal = 4.dp),
+        modifier.clip(SwShapes.NavItem).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         SettingsAvatar(a, size)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            WinText(a.uiState?.userProfile?.userName ?: "Settings", a, weight = FontWeight.SemiBold, maxLines = 1)
-            WinText(stringResource(R.string.local_account), a, type = WinType.Caption, color = a.w.text2, maxLines = 1)
+            SwText(a.uiState?.userProfile?.userName ?: "Settings", a, weight = FontWeight.SemiBold, maxLines = 1)
+            SwText(stringResource(R.string.local_account), a, type = SwType.Caption, color = a.w.text2, maxLines = 1)
         }
     }
 }
@@ -399,7 +399,7 @@ private fun RailItem(a: ScreenArgs, label: String, icon: ImageVector, tint: Colo
         Modifier
             .fillMaxWidth()
             .heightIn(min = if (touch) 44.dp else 38.dp)
-            .clip(WinShapes.NavItem)
+            .clip(SwShapes.NavItem)
             .background(bg)
             .hoverable(src)
             .clickable(interactionSource = src, indication = null, role = Role.Tab, onClick = onClick),
@@ -408,7 +408,7 @@ private fun RailItem(a: ScreenArgs, label: String, icon: ImageVector, tint: Colo
         Row(Modifier.padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(16.dp))
-            WinText(label, a, maxLines = 1)
+            SwText(label, a, maxLines = 1)
         }
         if (selected) {
             Box(Modifier.padding(start = 0.dp).size(width = 3.dp, height = 16.dp).background(a.w.accent, RoundedCornerShape(1.5.dp)))
@@ -435,14 +435,14 @@ private fun SettingsRail(
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         if (onClose != null) {
-            WinIconButton(a, WinIcons.Hamburger, onClose, size = 40.dp, iconSize = 20.dp)
+            SwIconButton(a, SwIcons.Hamburger, onClose, size = 40.dp, iconSize = 20.dp)
         } else {
-            WinIconButton(a, WinIcons.Back, onBack, size = 36.dp, iconSize = 18.dp, enabled = canGoUp)
+            SwIconButton(a, SwIcons.Back, onBack, size = 36.dp, iconSize = 18.dp, enabled = canGoUp)
         }
         Spacer(Modifier.height(8.dp))
         SettingsProfileBlock(a, 60.dp, onClick = { goTo(SettingsCategory.ACCOUNTS, null) }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
-        WinSearchBox(a, query, onQuery, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+        SwSearchBox(a, query, onQuery, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
         Spacer(Modifier.height(10.dp))
         RailItem(a, ui("Home"), FluentIcons.Regular.Home, Color(0xFFE8943A), selected == null && query.isEmpty(), touch) { goTo(null, null) }
         listedCategories.forEach { cat ->
@@ -474,12 +474,12 @@ private fun SettingsPage(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                WinIconButton(a, WinIcons.Back, onBack, size = 44.dp, iconSize = 20.dp, enabled = canGoUp)
-                WinIconButton(a, WinIcons.Hamburger, onMenu, size = 44.dp, iconSize = 20.dp)
+                SwIconButton(a, SwIcons.Back, onBack, size = 44.dp, iconSize = 20.dp, enabled = canGoUp)
+                SwIconButton(a, SwIcons.Hamburger, onMenu, size = 44.dp, iconSize = 20.dp)
             }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val compact = maxWidth < WinBreak.CompactContent
+            val compact = maxWidth < SwBreak.CompactContent
             val pad = if (compact) 16.dp else 32.dp
             val pa = a.copy(compact = compact)
             val scroll = remember(selected, a.sub, query.isEmpty()) { ScrollState(0) }
@@ -491,7 +491,7 @@ private fun SettingsPage(
                     .padding(top = if (minimal) 4.dp else 24.dp, bottom = 32.dp)
             ) {
                 Column(
-                    Modifier.widthIn(max = WinBreak.MaxContent).fillMaxWidth(),
+                    Modifier.widthIn(max = SwBreak.MaxContent).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
                     when {
@@ -537,20 +537,20 @@ private fun PageHeader(a: ScreenArgs, cat: SettingsCategory) {
             add(title to path)
         }
     }
-    val type = if (a.compact) WinType.TitleCompact else WinType.Title
+    val type = if (a.compact) SwType.TitleCompact else SwType.Title
     val shown = if (a.compact) crumbs.takeLast(1) else crumbs
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         shown.forEachIndexed { i, (title, path) ->
             val last = i == shown.lastIndex
             if (i > 0) {
-                Icon(WinIcons.ChevronRight, null, tint = a.w.text2, modifier = Modifier.padding(horizontal = 10.dp).size(16.dp))
+                Icon(SwIcons.ChevronRight, null, tint = a.w.text2, modifier = Modifier.padding(horizontal = 10.dp).size(16.dp))
             }
             if (last) {
-                WinText(title, a, Modifier.weight(1f, fill = false), type = type, weight = FontWeight.SemiBold, maxLines = 1)
+                SwText(title, a, Modifier.weight(1f, fill = false), type = type, weight = FontWeight.SemiBold, maxLines = 1)
             } else {
-                WinText(
+                SwText(
                     title, a,
-                    Modifier.clip(WinShapes.Control).clickable(role = Role.Button) { a.onSub(path) },
+                    Modifier.clip(SwShapes.Control).clickable(role = Role.Button) { a.onSub(path) },
                     type = type, color = a.w.text2, weight = FontWeight.SemiBold, maxLines = 1
                 )
             }
@@ -571,16 +571,16 @@ private fun SearchResultsPage(a: ScreenArgs, query: String) {
     val cats = listedCategories.filter {
         it.label.contains(q, true) || it.summary().contains(q, true) || ui(it.label).contains(q, true)
     }
-    WinText(ui("Search results"), a, type = if (a.compact) WinType.TitleCompact else WinType.Title, weight = FontWeight.SemiBold)
+    SwText(ui("Search results"), a, type = if (a.compact) SwType.TitleCompact else SwType.Title, weight = FontWeight.SemiBold)
     if (pages.isEmpty() && cats.isEmpty()) {
-        WinText(ui("No settings found"), a, color = a.w.text2)
+        SwText(ui("No settings found"), a, color = a.w.text2)
     } else {
-        WinStack {
+        SwStack {
             cats.forEach { c ->
-                WinCard(a, ui(c.label), description = ui(c.summary()), icon = c.icon, iconTint = c.tint, chevron = true, onClick = { a.goTo(c, null) })
+                SwCard(a, ui(c.label), description = ui(c.summary()), icon = c.icon, iconTint = c.tint, chevron = true, onClick = { a.goTo(c, null) })
             }
             pages.forEach { e ->
-                WinCard(
+                SwCard(
                     a, ui(e.title), description = ui(e.cat.label) + "  ›  " + ui(e.blurb),
                     icon = e.cat.icon, iconTint = e.cat.tint, chevron = true,
                     onClick = { a.goTo(e.cat, e.sub) }
@@ -598,7 +598,7 @@ private fun SearchResultsPage(a: ScreenArgs, query: String) {
 private fun HomePage(a: ScreenArgs, showSearch: Boolean, query: String, onQuery: (String) -> Unit) {
     if (showSearch) {
         SettingsProfileBlock(a, 60.dp, onClick = { a.goTo(SettingsCategory.ACCOUNTS, null) }, modifier = Modifier.fillMaxWidth())
-        WinSearchBox(a, query, onQuery, Modifier.fillMaxWidth())
+        SwSearchBox(a, query, onQuery, Modifier.fillMaxWidth())
     }
     DeviceHero(a)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -607,7 +607,7 @@ private fun HomePage(a: ScreenArgs, showSearch: Boolean, query: String, onQuery:
             listedCategories.chunked(cols).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     row.forEach { cat ->
-                        WinCard(
+                        SwCard(
                             a, ui(cat.label), Modifier.weight(1f), description = ui(cat.summary()),
                             icon = cat.icon, iconTint = cat.tint, chevron = true,
                             onClick = { a.goTo(cat, null) }
@@ -636,9 +636,9 @@ internal fun DeviceHero(a: ScreenArgs) {
         ) { DesktopThumbnail(a.isDark, a.accent, Modifier.fillMaxWidth(), corner = 3.dp) }
         Spacer(Modifier.width(if (a.compact) 16.dp else 24.dp))
         Column(Modifier.weight(1f)) {
-            WinText(name, a, type = WinType.Subtitle, weight = FontWeight.SemiBold, maxLines = 2)
-            WinText(model, a, type = WinType.Caption, color = a.w.text2, maxLines = 1)
-            WinText("Android ${Build.VERSION.RELEASE}", a, type = WinType.Caption, color = a.w.text2, maxLines = 1)
+            SwText(name, a, type = SwType.Subtitle, weight = FontWeight.SemiBold, maxLines = 2)
+            SwText(model, a, type = SwType.Caption, color = a.w.text2, maxLines = 1)
+            SwText("Android ${Build.VERSION.RELEASE}", a, type = SwType.Caption, color = a.w.text2, maxLines = 1)
         }
     }
     QuickLinks(a)
@@ -684,7 +684,7 @@ private fun QuickTileView(a: ScreenArgs, t: QuickTile, modifier: Modifier) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     Row(
-        modifier.clip(WinShapes.Card)
+        modifier.clip(SwShapes.Card)
             .background(if (hovered) a.w.subtleHover else Color.Transparent)
             .hoverable(src)
             .clickable(interactionSource = src, indication = null, role = Role.Button, onClick = t.onClick)
@@ -694,8 +694,8 @@ private fun QuickTileView(a: ScreenArgs, t: QuickTile, modifier: Modifier) {
         Icon(t.icon, null, tint = t.tint, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(12.dp))
         Column {
-            WinText(t.title, a, type = 13f to 18f, weight = FontWeight.SemiBold, maxLines = 1)
-            WinText(t.subtitle, a, type = WinType.Caption, color = a.w.text2, maxLines = 1)
+            SwText(t.title, a, type = 13f to 18f, weight = FontWeight.SemiBold, maxLines = 1)
+            SwText(t.subtitle, a, type = SwType.Caption, color = a.w.text2, maxLines = 1)
         }
     }
 }
@@ -705,7 +705,7 @@ private fun QuickTileView(a: ScreenArgs, t: QuickTile, modifier: Modifier) {
 //
 // The old Settings built every page from these. They are kept (same signatures) so any code outside
 // the Settings folder that still calls them keeps compiling, and now draw in the Windows 11 style:
-// rows with no surface of their own that live inside one WinGroupCard.
+// rows with no surface of their own that live inside one SwGroupCard.
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -717,8 +717,8 @@ internal fun divColor(a: ScreenArgs) = a.w.divider
 @Composable
 internal fun SettingsGroup(title: String, a: ScreenArgs, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        WinText(title, a, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-        WinGroupCard(a, content = content)
+        SwText(title, a, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+        SwGroupCard(a, content = content)
     }
 }
 
@@ -730,8 +730,8 @@ private fun LegacyRow(a: ScreenArgs, icon: ImageVector, label: String, sub: Stri
         Icon(icon, null, tint = a.w.text1, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            WinText(label, a)
-            if (sub.isNotEmpty()) WinText(sub, a, type = WinType.Caption, color = a.w.text2)
+            SwText(label, a)
+            if (sub.isNotEmpty()) SwText(sub, a, type = SwType.Caption, color = a.w.text2)
         }
         trailing()
     }
@@ -739,15 +739,15 @@ private fun LegacyRow(a: ScreenArgs, icon: ImageVector, label: String, sub: Stri
 
 @Composable
 internal fun SToggle(icon: ImageVector, label: String, sub: String = "", a: ScreenArgs, checked: Boolean, onToggle: () -> Unit) {
-    LegacyRow(a, icon, label, sub, onToggle) { WinToggle(a, checked) }
+    LegacyRow(a, icon, label, sub, onToggle) { SwToggle(a, checked) }
 }
 
 @Composable
 internal fun SNav(icon: ImageVector, label: String, sub: String = "", value: String = "", a: ScreenArgs, onClick: () -> Unit = {}) {
     LegacyRow(a, icon, label, sub, onClick) {
-        if (value.isNotEmpty()) WinText(value, a, type = WinType.Caption, color = a.w.text2)
+        if (value.isNotEmpty()) SwText(value, a, type = SwType.Caption, color = a.w.text2)
         Spacer(Modifier.width(12.dp))
-        Icon(WinIcons.ChevronRight, null, tint = a.w.text2, modifier = Modifier.size(14.dp))
+        Icon(SwIcons.ChevronRight, null, tint = a.w.text2, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -757,8 +757,8 @@ internal fun SSlider(
     range: ClosedFloatingPointRange<Float> = 0f..1f, valueLabel: String = "", a: ScreenArgs, onValueChange: (Float) -> Unit
 ) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-        LegacyRow(a, icon, label, sub, null) { WinText(valueLabel, a, type = WinType.Caption, color = a.w.text2) }
-        WinSlider(a, value, onValueChange, Modifier.padding(start = 36.dp), range)
+        LegacyRow(a, icon, label, sub, null) { SwText(valueLabel, a, type = SwType.Caption, color = a.w.text2) }
+        SwSlider(a, value, onValueChange, Modifier.padding(start = 36.dp), range)
     }
 }
 
@@ -767,5 +767,5 @@ internal fun SDropdown(
     icon: ImageVector, label: String, sub: String = "", options: List<String>, selected: String,
     a: ScreenArgs, onSelect: (String) -> Unit
 ) {
-    LegacyRow(a, icon, label, sub, null) { WinDropdown(a, options, selected, onSelect) }
+    LegacyRow(a, icon, label, sub, null) { SwDropdown(a, options, selected, onSelect) }
 }

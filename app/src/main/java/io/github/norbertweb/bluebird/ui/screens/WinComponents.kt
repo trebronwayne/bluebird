@@ -87,19 +87,19 @@ import kotlin.math.roundToInt
 // ─────────────────────────────────────────────────────────────────────────────
 // WINDOWS 11 CONTROL KIT
 //
-// Everything Settings draws goes through these. Sizes follow WinUI 3 / the Windows Community Toolkit
+// Everything Settings draws goes through these. Sizes follow SwUI 3 / the Windows Community Toolkit
 // SettingsCard: card min-height 68, 16 dp side padding, 20 dp glyph, 4 dp corner radius, 4 dp between
 // cards; 32 dp buttons / combo boxes / text boxes; 40×20 toggle; 36 dp menu rows.
-// Colours come from WinColors only (see WinTheme.kt).
+// Colours come from SwColors only (see SwTheme.kt).
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Text with the Windows type ramp, scaled by the user's text-size setting. */
 @Composable
-internal fun WinText(
+internal fun SwText(
     text: String,
     a: ScreenArgs,
     modifier: Modifier = Modifier,
-    type: Pair<Float, Float> = WinType.Body,
+    type: Pair<Float, Float> = SwType.Body,
     color: Color = a.w.text1,
     weight: FontWeight = FontWeight.Normal,
     maxLines: Int = Int.MAX_VALUE,
@@ -120,10 +120,10 @@ internal fun WinText(
 
 /** Card surface: clip → blur haze → fill → 1 dp stroke (same order the old Settings used, so blur keeps working). */
 @Composable
-internal fun Modifier.winSurface(
+internal fun Modifier.swSurface(
     a: ScreenArgs,
     fill: Color,
-    shape: RoundedCornerShape = WinShapes.Card,
+    shape: RoundedCornerShape = SwShapes.Card,
     stroke: Color? = a.w.cardStroke
 ): Modifier {
     var m = this.clip(shape).cardHaze(a.isDark, shape).background(fill)
@@ -135,16 +135,16 @@ internal fun Modifier.winSurface(
 
 /** A run of cards: 4 dp apart, like the Settings app. */
 @Composable
-internal fun WinStack(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun SwStack(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
 }
 
 /** Section title (14 sp semibold) above a stack of cards. A null title just gives you the stack. */
 @Composable
-internal fun WinSection(a: ScreenArgs, title: String?, content: @Composable ColumnScope.() -> Unit) {
+internal fun SwSection(a: ScreenArgs, title: String?, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (title != null) WinText(title, a, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-        WinStack(content = content)
+        if (title != null) SwText(title, a, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+        SwStack(content = content)
     }
 }
 
@@ -157,7 +157,7 @@ internal fun WinSection(a: ScreenArgs, title: String?, content: @Composable Colu
  * drops below the text instead of squeezing it, as the Settings app does.
  */
 @Composable
-internal fun WinCard(
+internal fun SwCard(
     a: ScreenArgs,
     title: String,
     modifier: Modifier = Modifier,
@@ -182,7 +182,7 @@ internal fun WinCard(
         isClickable && hovered -> a.w.cardHover
         else -> a.w.card
     }
-    var m = modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f).winSurface(a, fill)
+    var m = modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f).swSurface(a, fill)
     if (onClick != null && enabled) {
         m = m.hoverable(src).clickable(interactionSource = src, indication = null, role = Role.Button, onClick = onClick)
     }
@@ -200,13 +200,13 @@ internal fun WinCard(
             Icon(FluentIcons.Regular.Open, null, tint = a.w.text2, modifier = Modifier.size(14.dp))
         } else if (chevron) {
             Spacer(Modifier.width(16.dp))
-            Icon(WinIcons.ChevronRight, null, tint = a.w.text2, modifier = Modifier.size(14.dp))
+            Icon(SwIcons.ChevronRight, null, tint = a.w.text2, modifier = Modifier.size(14.dp))
         }
     }
     @Composable fun Texts(mod: Modifier) {
         Column(mod, verticalArrangement = Arrangement.Center) {
-            WinText(title, a, color = titleColor ?: a.w.text1)
-            if (!description.isNullOrBlank()) WinText(description, a, type = WinType.Caption, color = a.w.text2)
+            SwText(title, a, color = titleColor ?: a.w.text1)
+            if (!description.isNullOrBlank()) SwText(description, a, type = SwType.Caption, color = a.w.text2)
         }
     }
 
@@ -240,7 +240,7 @@ internal fun WinCard(
 
 /** Card with an On/Off toggle; the whole card toggles it. */
 @Composable
-internal fun WinToggleCard(
+internal fun SwToggleCard(
     a: ScreenArgs,
     title: String,
     checked: Boolean,
@@ -250,14 +250,14 @@ internal fun WinToggleCard(
     icon: ImageVector? = null,
     enabled: Boolean = true
 ) {
-    WinCard(a, title, modifier, description, icon, enabled = enabled, onClick = onToggle) {
-        WinToggle(a, checked, enabled = enabled)
+    SwCard(a, title, modifier, description, icon, enabled = enabled, onClick = onToggle) {
+        SwToggle(a, checked, enabled = enabled)
     }
 }
 
 /** Plain label / value row (device specifications, app details). */
 @Composable
-internal fun WinInfoRow(
+internal fun SwInfoRow(
     a: ScreenArgs,
     label: String,
     value: String,
@@ -265,48 +265,48 @@ internal fun WinInfoRow(
     onCopy: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
-    WinCard(a, label, modifier, onClick = onClick) {
-        WinText(
+    SwCard(a, label, modifier, onClick = onClick) {
+        SwText(
             value, a, color = a.w.text2, textAlign = TextAlign.End,
             modifier = Modifier.widthIn(max = if (a.compact) 180.dp else 360.dp)
         )
         if (onCopy != null) {
             Spacer(Modifier.width(8.dp))
-            WinIconButton(a, WinIcons.Copy, onCopy, size = 28.dp, iconSize = 14.dp)
+            SwIconButton(a, SwIcons.Copy, onCopy, size = 28.dp, iconSize = 14.dp)
         }
     }
 }
 
 /** Win11 InfoBar: neutral card with an info glyph. */
 @Composable
-internal fun WinInfoBar(a: ScreenArgs, text: String, modifier: Modifier = Modifier, title: String? = null) {
+internal fun SwInfoBar(a: ScreenArgs, text: String, modifier: Modifier = Modifier, title: String? = null) {
     Row(
-        modifier.fillMaxWidth().winSurface(a, a.w.card).padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier.fillMaxWidth().swSurface(a, a.w.card).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(WinIcons.Info, null, tint = a.w.accent, modifier = Modifier.size(20.dp))
+        Icon(SwIcons.Info, null, tint = a.w.accent, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f)) {
-            if (title != null) WinText(title, a, weight = FontWeight.SemiBold)
-            WinText(text, a, type = WinType.Caption.let { it.first to 18f }, color = a.w.text2)
+            if (title != null) SwText(title, a, weight = FontWeight.SemiBold)
+            SwText(text, a, type = SwType.Caption.let { it.first to 18f }, color = a.w.text2)
         }
     }
 }
 
 /** Header-less card that hosts several rows separated by hairlines (legacy SettingsGroup look and expander body). */
 @Composable
-internal fun WinGroupCard(a: ScreenArgs, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().winSurface(a, a.w.card), content = content)
+internal fun SwGroupCard(a: ScreenArgs, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().swSurface(a, a.w.card), content = content)
 }
 
 @Composable
-internal fun WinDivider(a: ScreenArgs, modifier: Modifier = Modifier) {
+internal fun SwDivider(a: ScreenArgs, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(a.w.divider))
 }
 
 /** Expander: a card header that opens a body of rows underneath (Accent colour, Related support …). */
 @Composable
-internal fun WinExpander(
+internal fun SwExpander(
     a: ScreenArgs,
     title: String,
     modifier: Modifier = Modifier,
@@ -317,7 +317,7 @@ internal fun WinExpander(
     body: @Composable ColumnScope.() -> Unit
 ) {
     var open by remember { mutableStateOf(initiallyOpen) }
-    Column(modifier.fillMaxWidth().winSurface(a, a.w.card)) {
+    Column(modifier.fillMaxWidth().swSurface(a, a.w.card)) {
         val src = remember { MutableInteractionSource() }
         val hovered by src.collectIsHoveredAsState()
         Row(
@@ -334,15 +334,15 @@ internal fun WinExpander(
                 Icon(icon, null, tint = a.w.text1, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(16.dp))
             }
             Column(Modifier.weight(1f)) {
-                WinText(title, a)
-                if (!description.isNullOrBlank()) WinText(description, a, type = WinType.Caption, color = a.w.text2)
+                SwText(title, a)
+                if (!description.isNullOrBlank()) SwText(description, a, type = SwType.Caption, color = a.w.text2)
             }
             if (headerTrailing != null) { Spacer(Modifier.width(12.dp)); headerTrailing() }
             Spacer(Modifier.width(16.dp))
-            Icon(if (open) WinIcons.ChevronUp else WinIcons.ChevronDown, null, tint = a.w.text2, modifier = Modifier.size(14.dp))
+            Icon(if (open) SwIcons.ChevronUp else SwIcons.ChevronDown, null, tint = a.w.text2, modifier = Modifier.size(14.dp))
         }
         if (open) {
-            WinDivider(a)
+            SwDivider(a)
             Column(Modifier.fillMaxWidth().background(a.w.subtlePressed), content = body)
         }
     }
@@ -352,7 +352,7 @@ internal fun WinExpander(
 
 /** Windows 11 toggle switch: 40×20, 12 dp knob, "On"/"Off" label. Pass [onCheckedChange] only when it is not inside a clickable card. */
 @Composable
-internal fun WinToggle(
+internal fun SwToggle(
     a: ScreenArgs,
     checked: Boolean,
     modifier: Modifier = Modifier,
@@ -369,7 +369,7 @@ internal fun WinToggle(
     }
     Row(m, verticalAlignment = Alignment.CenterVertically) {
         if (showLabel) {
-            WinText(if (checked) ui("On") else ui("Off"), a, modifier = Modifier.widthIn(min = 24.dp), textAlign = TextAlign.End)
+            SwText(if (checked) ui("On") else ui("Off"), a, modifier = Modifier.widthIn(min = 24.dp), textAlign = TextAlign.End)
             Spacer(Modifier.width(12.dp))
         }
         Box(
@@ -392,7 +392,7 @@ internal fun WinToggle(
 // ── Buttons ──────────────────────────────────────────────────────────────────
 
 @Composable
-internal fun WinButton(
+internal fun SwButton(
     a: ScreenArgs,
     text: String,
     onClick: () -> Unit,
@@ -405,7 +405,7 @@ internal fun WinButton(
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     val pressed by src.collectIsPressedAsState()
-    val shape = WinShapes.Control
+    val shape = SwShapes.Control
     val w = a.w
     val fill = when {
         accent && !enabled -> if (w.dark) Color(0x28FFFFFF) else Color(0x37000000)
@@ -444,13 +444,13 @@ internal fun WinButton(
         if (icon != null) {
             Icon(icon, null, tint = content, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
         }
-        WinText(text, a, color = content, maxLines = 1)
+        SwText(text, a, color = content, maxLines = 1)
     }
 }
 
 /** Borderless icon button (⋯, copy, close). */
 @Composable
-internal fun WinIconButton(
+internal fun SwIconButton(
     a: ScreenArgs,
     icon: ImageVector,
     onClick: () -> Unit,
@@ -466,7 +466,7 @@ internal fun WinIconButton(
     Box(
         modifier
             .size(size)
-            .clip(WinShapes.Control)
+            .clip(SwShapes.Control)
             .background(if (pressed) a.w.subtlePressed else if (hovered) a.w.subtleHover else Color.Transparent)
             .hoverable(src)
             .clickable(interactionSource = src, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
@@ -478,13 +478,13 @@ internal fun WinIconButton(
 
 /** Accent-coloured text link ("Rename", "Get help"). */
 @Composable
-internal fun WinLink(a: ScreenArgs, text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+internal fun SwLink(a: ScreenArgs, text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     Row(
-        modifier.clip(WinShapes.Control).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp, horizontal = 2.dp),
+        modifier.clip(SwShapes.Control).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) { Icon(icon, null, tint = a.w.accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)) }
-        WinText(text, a, type = WinType.Body, color = a.w.accent)
+        SwText(text, a, type = SwType.Body, color = a.w.accent)
     }
 }
 
@@ -506,7 +506,7 @@ private class FlyoutPosition(private val padPx: Int, private val gapPx: Int, pri
 
 /** A Windows 11 flyout (8 dp corners, hairline stroke, soft shadow) anchored under its parent. */
 @Composable
-internal fun WinFlyout(
+internal fun SwFlyout(
     a: ScreenArgs,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -524,10 +524,10 @@ internal fun WinFlyout(
             Column(
                 modifier
                     .widthIn(min = minWidth, max = 360.dp)
-                    .shadow(8.dp, WinShapes.Flyout)
-                    .clip(WinShapes.Flyout)
+                    .shadow(8.dp, SwShapes.Flyout)
+                    .clip(SwShapes.Flyout)
                     .background(a.w.flyout)
-                    .border(1.dp, a.w.flyoutStroke, WinShapes.Flyout)
+                    .border(1.dp, a.w.flyoutStroke, SwShapes.Flyout)
                     .padding(vertical = 4.dp),
                 content = content
             )
@@ -537,7 +537,7 @@ internal fun WinFlyout(
 
 /** One row in a flyout. [selected] shows the accent pill, [danger] tints the text. */
 @Composable
-internal fun WinMenuItem(
+internal fun SwMenuItem(
     a: ScreenArgs,
     text: String,
     onClick: () -> Unit,
@@ -560,7 +560,7 @@ internal fun WinMenuItem(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = if (a.compact) 44.dp else 36.dp)
-                .clip(WinShapes.Control)
+                .clip(SwShapes.Control)
                 .background(bg)
                 .hoverable(src)
                 .clickable(interactionSource = src, indication = null, role = Role.Button, onClick = onClick)
@@ -571,7 +571,7 @@ internal fun WinMenuItem(
                 Icon(icon, null, tint = if (danger) a.w.critical else a.w.text1, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(12.dp))
             }
-            WinText(text, a, color = if (danger) a.w.critical else a.w.text1, maxLines = 1)
+            SwText(text, a, color = if (danger) a.w.critical else a.w.text1, maxLines = 1)
         }
         if (selected) {
             Box(
@@ -585,7 +585,7 @@ internal fun WinMenuItem(
 
 /** Windows 11 combo box (32 dp, 4 dp radius, chevron) with its flyout list. */
 @Composable
-internal fun WinDropdown(
+internal fun SwDropdown(
     a: ScreenArgs,
     options: List<String>,
     selected: String,
@@ -606,9 +606,9 @@ internal fun WinDropdown(
             Modifier
                 .defaultMinSize(minWidth = minWidth, minHeight = if (a.compact) 36.dp else 32.dp)
                 .onSizeChanged { anchorW = it.width }
-                .clip(WinShapes.Control)
+                .clip(SwShapes.Control)
                 .background(if (pressed) w.controlFillPressed else if (hovered) w.controlFillHover else w.controlFill)
-                .border(1.dp, w.controlStroke, WinShapes.Control)
+                .border(1.dp, w.controlStroke, SwShapes.Control)
                 .drawBehind {
                     val y = size.height - 0.5.dp.toPx()
                     drawLine(w.controlStrokeBottom, Offset(4.dp.toPx(), y), Offset(size.width - 4.dp.toPx(), y), 1.dp.toPx())
@@ -616,19 +616,19 @@ internal fun WinDropdown(
                 .hoverable(src)
                 .clickable(interactionSource = src, indication = null, role = Role.DropdownList) { open = true }
         ) {
-            WinText(
+            SwText(
                 label(selected), a, maxLines = 1,
                 modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp, end = 36.dp, top = 5.dp, bottom = 5.dp)
             )
             Icon(
-                WinIcons.ChevronDown, null, tint = w.text2,
+                SwIcons.ChevronDown, null, tint = w.text2,
                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(12.dp)
             )
         }
         if (open) {
-            WinFlyout(a, onDismiss = { open = false }, alignEnd = false, minWidth = with(density) { anchorW.toDp() }) {
+            SwFlyout(a, onDismiss = { open = false }, alignEnd = false, minWidth = with(density) { anchorW.toDp() }) {
                 options.forEach { opt ->
-                    WinMenuItem(a, label(opt), onClick = { onSelect(opt); open = false }, selected = opt == selected)
+                    SwMenuItem(a, label(opt), onClick = { onSelect(opt); open = false }, selected = opt == selected)
                 }
             }
         }
@@ -637,7 +637,7 @@ internal fun WinDropdown(
 
 /** Card + combo box in one call (the most common Settings row). */
 @Composable
-internal fun WinDropdownCard(
+internal fun SwDropdownCard(
     a: ScreenArgs,
     title: String,
     options: List<String>,
@@ -649,8 +649,8 @@ internal fun WinDropdownCard(
     label: @Composable (String) -> String = { it },
     minWidth: Dp = 140.dp
 ) {
-    WinCard(a, title, modifier, description, icon, stack = true) {
-        WinDropdown(a, options, selected, onSelect, minWidth = minWidth, label = label)
+    SwCard(a, title, modifier, description, icon, stack = true) {
+        SwDropdown(a, options, selected, onSelect, minWidth = minWidth, label = label)
     }
 }
 
@@ -658,7 +658,7 @@ internal fun WinDropdownCard(
 
 /** Windows 11 slider: 4 dp track, accent fill, 20 dp round thumb with an accent core. */
 @Composable
-internal fun WinSlider(
+internal fun SwSlider(
     a: ScreenArgs,
     value: Float,
     onValueChange: (Float) -> Unit,
@@ -713,7 +713,7 @@ internal fun WinSlider(
 // ── Radio ────────────────────────────────────────────────────────────────────
 
 @Composable
-internal fun WinRadio(a: ScreenArgs, selected: Boolean, modifier: Modifier = Modifier) {
+internal fun SwRadio(a: ScreenArgs, selected: Boolean, modifier: Modifier = Modifier) {
     Box(
         modifier.size(20.dp).clip(CircleShape)
             .background(if (selected) a.w.accent else a.w.controlFill)
@@ -726,7 +726,7 @@ internal fun WinRadio(a: ScreenArgs, selected: Boolean, modifier: Modifier = Mod
 
 /** Card row with a radio on the left (language list, taskbar size). */
 @Composable
-internal fun WinRadioCard(
+internal fun SwRadioCard(
     a: ScreenArgs,
     title: String,
     selected: Boolean,
@@ -735,24 +735,24 @@ internal fun WinRadioCard(
     description: String? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
-    WinCard(a, title, modifier, description, leading = { WinRadio(a, selected) }, onClick = onClick, trailing = trailing)
+    SwCard(a, title, modifier, description, leading = { SwRadio(a, selected) }, onClick = onClick, trailing = trailing)
 }
 
 // ── Accent swatch ────────────────────────────────────────────────────────────
 
 @Composable
-internal fun WinSwatch(a: ScreenArgs, color: Color, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SwSwatch(a: ScreenArgs, color: Color, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val onColor = if (color.red * 0.299f + color.green * 0.587f + color.blue * 0.114f > 0.6f) Color.Black else Color.White
     Box(
         modifier
             .size(40.dp)
-            .clip(WinShapes.Control)
+            .clip(SwShapes.Control)
             .background(color)
-            .then(if (selected) Modifier.border(2.dp, a.w.text1, WinShapes.Control) else Modifier)
+            .then(if (selected) Modifier.border(2.dp, a.w.text1, SwShapes.Control) else Modifier)
             .clickable(role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        if (selected) Icon(WinIcons.Check, null, tint = onColor, modifier = Modifier.size(18.dp))
+        if (selected) Icon(SwIcons.Check, null, tint = onColor, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -760,7 +760,7 @@ internal fun WinSwatch(a: ScreenArgs, color: Color, selected: Boolean, onClick: 
 
 /** Windows 11 text box: 32 dp, 4 dp radius, 1 dp strong underline that becomes a 2 dp accent line on focus. */
 @Composable
-internal fun WinTextBox(
+internal fun SwTextBox(
     a: ScreenArgs,
     value: String,
     onValueChange: (String) -> Unit,
@@ -780,10 +780,10 @@ internal fun WinTextBox(
     Row(
         modifier
             .heightIn(min = maxOf(minHeight, if (a.compact) 36.dp else 32.dp))
-            .clip(WinShapes.Control)
-            .cardHaze(a.isDark, WinShapes.Control)
+            .clip(SwShapes.Control)
+            .cardHaze(a.isDark, SwShapes.Control)
             .background(fill)
-            .border(1.dp, w.controlStroke, WinShapes.Control)
+            .border(1.dp, w.controlStroke, SwShapes.Control)
             .drawBehind {
                 val h = lineH.toPx()
                 drawRect(line, Offset(0f, size.height - h), androidx.compose.ui.geometry.Size(size.width, h))
@@ -803,24 +803,24 @@ internal fun WinTextBox(
             modifier = Modifier.weight(1f).padding(vertical = 5.dp).onFocusChanged { focused = it.isFocused },
             decorationBox = { inner ->
                 Box(contentAlignment = if (minHeight > 0.dp) Alignment.TopStart else Alignment.CenterStart) {
-                    if (value.isEmpty() && placeholder.isNotEmpty()) WinText(placeholder, a, color = w.text3, maxLines = 1)
+                    if (value.isEmpty() && placeholder.isNotEmpty()) SwText(placeholder, a, color = w.text3, maxLines = 1)
                     inner()
                 }
             }
         )
         if (trailingIcon != null) {
-            WinIconButton(a, trailingIcon, onTrailingClick ?: {}, size = 28.dp, iconSize = 14.dp, tint = w.text2, enabled = onTrailingClick != null)
+            SwIconButton(a, trailingIcon, onTrailingClick ?: {}, size = 28.dp, iconSize = 14.dp, tint = w.text2, enabled = onTrailingClick != null)
         }
     }
 }
 
 /** "Find a setting" / "Search apps" box. */
 @Composable
-internal fun WinSearchBox(a: ScreenArgs, value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String? = null) {
-    WinTextBox(
+internal fun SwSearchBox(a: ScreenArgs, value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String? = null) {
+    SwTextBox(
         a, value, onValueChange, modifier,
         placeholder = placeholder ?: stringResource(R.string.settings_find),
-        trailingIcon = if (value.isEmpty()) WinIcons.Search else WinIcons.Close,
+        trailingIcon = if (value.isEmpty()) SwIcons.Search else SwIcons.Close,
         onTrailingClick = if (value.isEmpty()) null else ({ onValueChange("") })
     )
 }
@@ -829,7 +829,7 @@ internal fun WinSearchBox(a: ScreenArgs, value: String, onValueChange: (String) 
 
 /** Windows 11 ContentDialog: title + body, then two equal-width buttons on the darker command bar. */
 @Composable
-internal fun WinDialog(
+internal fun SwDialog(
     a: ScreenArgs,
     title: String,
     body: String,
@@ -845,23 +845,23 @@ internal fun WinDialog(
                 .padding(24.dp)
                 .widthIn(max = 440.dp)
                 .fillMaxWidth()
-                .shadow(16.dp, WinShapes.Dialog)
-                .clip(WinShapes.Dialog)
-                .border(1.dp, a.w.flyoutStroke, WinShapes.Dialog)
+                .shadow(16.dp, SwShapes.Dialog)
+                .clip(SwShapes.Dialog)
+                .border(1.dp, a.w.flyoutStroke, SwShapes.Dialog)
         ) {
             Column(
                 Modifier.fillMaxWidth().background(a.w.dialogTop).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                WinText(title, a, type = WinType.Subtitle, weight = FontWeight.SemiBold)
-                WinText(body, a, color = a.w.text1)
+                SwText(title, a, type = SwType.Subtitle, weight = FontWeight.SemiBold)
+                SwText(body, a, color = a.w.text1)
             }
             Row(
                 Modifier.fillMaxWidth().background(a.w.dialogBottom).padding(horizontal = 24.dp, vertical = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                WinButton(a, primaryText, onPrimary, Modifier.weight(1f), accent = primaryIsAccent)
-                WinButton(a, secondaryText, onDismiss, Modifier.weight(1f))
+                SwButton(a, primaryText, onPrimary, Modifier.weight(1f), accent = primaryIsAccent)
+                SwButton(a, secondaryText, onDismiss, Modifier.weight(1f))
             }
         }
     }
@@ -871,9 +871,9 @@ internal fun WinDialog(
 
 /** Pill label ("Chrome web app", "Pending"). */
 @Composable
-internal fun WinChip(a: ScreenArgs, text: String, modifier: Modifier = Modifier, tint: Color = a.w.text2) {
-    WinText(
-        text, a, type = WinType.Caption, color = tint, maxLines = 1,
+internal fun SwChip(a: ScreenArgs, text: String, modifier: Modifier = Modifier, tint: Color = a.w.text2) {
+    SwText(
+        text, a, type = SwType.Caption, color = tint, maxLines = 1,
         modifier = modifier
             .border(1.dp, a.w.controlStroke, RoundedCornerShape(10.dp))
             .background(a.w.subtleHover, RoundedCornerShape(10.dp))
@@ -883,6 +883,6 @@ internal fun WinChip(a: ScreenArgs, text: String, modifier: Modifier = Modifier,
 
 /** Plain caption line under a group ("Changes apply the next time an app opens."). */
 @Composable
-internal fun WinHint(a: ScreenArgs, text: String, modifier: Modifier = Modifier) {
-    WinText(text, a, modifier.padding(horizontal = 2.dp), type = WinType.Caption, color = a.w.text2)
+internal fun SwHint(a: ScreenArgs, text: String, modifier: Modifier = Modifier) {
+    SwText(text, a, modifier.padding(horizontal = 2.dp), type = SwType.Caption, color = a.w.text2)
 }

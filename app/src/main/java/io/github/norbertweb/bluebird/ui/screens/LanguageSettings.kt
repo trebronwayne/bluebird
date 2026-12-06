@@ -38,34 +38,34 @@ internal fun LanguageSettings(a: ScreenArgs) {
     }
     val changed = pendingTag != (savedTag ?: "system")
 
-    WinSection(a, ui("Language & region")) {
-        WinCard(
+    SwSection(a, ui("Language & region")) {
+        SwCard(
             a, stringResource(R.string.language_choose),
             description = stringResource(R.string.language_restart_notice),
             icon = FluentIcons.Regular.Globe, stack = true
         ) {
-            WinButton(a, stringResource(R.string.language_apply), {
+            SwButton(a, stringResource(R.string.language_apply), {
                 BluebirdLanguages.saveSelection(context, pendingTag.takeUnless { it == "system" })
                 context.findActivity()?.recreate()
             }, accent = true, enabled = changed, minWidth = 120.dp)
         }
     }
 
-    WinSearchBox(a, searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), placeholder = stringResource(R.string.language_search))
+    SwSearchBox(a, searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), placeholder = stringResource(R.string.language_search))
 
-    WinStack {
-        WinRadioCard(
+    SwStack {
+        SwRadioCard(
             a, stringResource(R.string.language_system_default), selected = pendingTag == "system",
             onClick = { pendingTag = "system" }, description = stringResource(R.string.language_system_subtitle)
         )
     }
-    WinText(stringResource(R.string.language_results_count, languages.size), a, type = WinType.Caption, color = a.w.text2)
+    SwText(stringResource(R.string.language_results_count, languages.size), a, type = SwType.Caption, color = a.w.text2)
     if (languages.isEmpty()) {
-        WinText(stringResource(R.string.language_no_results), a, Modifier.padding(vertical = 16.dp), color = a.w.text2)
+        SwText(stringResource(R.string.language_no_results), a, Modifier.padding(vertical = 16.dp), color = a.w.text2)
     }
-    WinStack {
+    SwStack {
         languages.forEach { language ->
-            WinRadioCard(
+            SwRadioCard(
                 a, language.nativeName, selected = pendingTag == language.tag,
                 onClick = { pendingTag = language.tag }, description = language.englishName
             )
@@ -73,7 +73,7 @@ internal fun LanguageSettings(a: ScreenArgs) {
     }
 
     // Android owns the clock; this opens its Date & time screen.
-    WinSection(a, ui("Date & time")) {
+    SwSection(a, ui("Date & time")) {
         AndroidLinkCard(a, ui("Date & time"), ui("Time zone, automatic time, clock format"), FluentIcons.Regular.Globe, Settings.ACTION_DATE_SETTINGS)
     }
 }

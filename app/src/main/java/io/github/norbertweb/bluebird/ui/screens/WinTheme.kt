@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 // WINDOWS 11 SETTINGS — DESIGN TOKENS
 //
 // Every colour below was measured from the reference screenshots (light and dark) and cross-checked
-// against the WinUI 3 / Fluent token table:
+// against the SwUI 3 / Fluent token table:
 //
 //                          measured in screenshots     token
 //   page / Mica fallback   light #F3F3F3, dark #202020 SolidBackgroundFillColorBase
@@ -24,10 +24,10 @@ import androidx.compose.ui.unit.dp
 //   selected nav item      light #EAEAEA, dark #2E2E2E SubtleFillColorSecondary (black 3.5 % / white 6 %)
 //   search box             light #FCFCFC              ControlFillColorDefault (white 70 %)
 //   accent (light)         #0067C0                    SystemAccentColorDark1 (default blue)
-//   accent (dark)          #60CDFF in WinUI default. The dark screenshot uses a custom cyan accent, so this is the
+//   accent (dark)          #60CDFF in SwUI default. The dark screenshot uses a custom cyan accent, so this is the
 //                          default Windows 11 dark accent; change ACCENT_DARK below to match your own.
 //
-// Cards, buttons, fields and the nav selection use the translucent WinUI fills when Mica / blur is
+// Cards, buttons, fields and the nav selection use the translucent SwUI fills when Mica / blur is
 // active, and the solid equivalents above when it is not. Nothing else in Settings hard-codes a colour.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -38,7 +38,7 @@ private val ACCENT_LIGHT = Color(0xFF0067C0)
 private val ACCENT_DARK = Color(0xFF60CDFF)
 
 @Immutable
-internal class WinColors(
+internal class SwColors(
     val dark: Boolean,
     /** Page background (shown through Mica when blur is on). */
     val base: Color,
@@ -81,12 +81,12 @@ internal class WinColors(
 )
 
 /**
- * @param translucent true when Mica / blur is active: card + control fills become the translucent WinUI
+ * @param translucent true when Mica / blur is active: card + control fills become the translucent SwUI
  *        values so the blur shows through, exactly like Windows 11 Settings over Mica.
  */
-internal fun winColors(dark: Boolean, translucent: Boolean, appAccent: Color? = null): WinColors {
+internal fun swColors(dark: Boolean, translucent: Boolean, appAccent: Color? = null): SwColors {
     val accent = if (SETTINGS_USE_APP_ACCENT && appAccent != null) appAccent else if (dark) ACCENT_DARK else ACCENT_LIGHT
-    return if (!dark) WinColors(
+    return if (!dark) SwColors(
         dark = false,
         base = Color(0xFFF3F3F3),
         card = if (translucent) Color(0xB3FFFFFF) else Color(0xFFFBFBFB),
@@ -121,7 +121,7 @@ internal fun winColors(dark: Boolean, translucent: Boolean, appAccent: Color? = 
         caution = Color(0xFF9D5D00),
         critical = Color(0xFFC42B1C),
         bezel = Color(0xFF1B1B1B)
-    ) else WinColors(
+    ) else SwColors(
         dark = true,
         base = Color(0xFF202020),
         card = if (translucent) Color(0x0DFFFFFF) else Color(0xFF2B2B2B),
@@ -160,7 +160,7 @@ internal fun winColors(dark: Boolean, translucent: Boolean, appAccent: Color? = 
 }
 
 /** Corner radii (Windows 11: controls and cards 4, flyouts and dialogs 8). */
-internal object WinShapes {
+internal object SwShapes {
     val Card = RoundedCornerShape(4.dp)
     val Control = RoundedCornerShape(4.dp)
     val NavItem = RoundedCornerShape(4.dp)
@@ -169,8 +169,8 @@ internal object WinShapes {
     val Thumb = RoundedCornerShape(8.dp)
 }
 
-/** Window-width breakpoints, taken from WinUI NavigationView (minimal ≤ 640, expanded ≥ 1008). */
-internal object WinBreak {
+/** Window-width breakpoints, taken from SwUI NavigationView (minimal ≤ 640, expanded ≥ 1008). */
+internal object SwBreak {
     val Minimal = 640.dp
     val Expanded = 1008.dp
     /** Content width under which cards stack their controls under the text. */
@@ -179,7 +179,7 @@ internal object WinBreak {
 }
 
 /** Type scale in sp (before the user's text-size multiplier). Pair = size to line height. */
-internal object WinType {
+internal object SwType {
     val Caption = 12f to 16f
     val Body = 14f to 20f
     val BodyLarge = 18f to 24f
@@ -202,7 +202,7 @@ private fun strokeIcon(name: String, path: String, width: Float = 1.5f): ImageVe
         strokeLineJoin = StrokeJoin.Round
     ).build()
 
-internal object WinIcons {
+internal object SwIcons {
     val Hamburger: ImageVector by lazy { strokeIcon("hamburger", "M3 6h18M3 12h18M3 18h18") }
     val Back: ImageVector by lazy { strokeIcon("back", "M20 12H5M11 5l-7 7 7 7") }
     val More: ImageVector by lazy { strokeIcon("more", "M5 12h.01M12 12h.01M19 12h.01", 3f) }
@@ -221,4 +221,4 @@ internal object WinIcons {
 }
 
 /** Compact = narrow window (touch): slightly taller controls and 44 dp nav rows. Provided at the screen root. */
-internal val LocalWinCompact = compositionLocalOf { false }
+internal val LocalSwCompact = compositionLocalOf { false }

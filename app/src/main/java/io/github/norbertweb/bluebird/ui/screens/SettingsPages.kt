@@ -103,7 +103,7 @@ import java.io.File
 // Personalization, Accessibility, and the "Android owns this" pages
 // (Bluetooth & devices, Network & internet, Gaming).
 // Structure follows Windows 11:  Personalization → Background / Colors / Themes / Start / Taskbar.
-// Everything drawn through the WinComponents kit; all behaviour (prefs, ViewModel calls) is the original's.
+// Everything drawn through the SwComponents kit; all behaviour (prefs, ViewModel calls) is the original's.
 // ─────────────────────────────────────────────────────────────────────────────
 
 internal enum class PersoSub(val key: String, val title: String) {
@@ -121,8 +121,8 @@ internal fun persoTitle(key: String?): String? = PersoSub.entries.firstOrNull { 
 
 /** A card-coloured panel for content that is not a single row (thumbnail grids, previews). */
 @Composable
-private fun WinPanel(a: ScreenArgs, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth().then(modifier).winSurface(a, a.w.card).padding(16.dp)) { content() }
+private fun SwPanel(a: ScreenArgs, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().then(modifier).swSurface(a, a.w.card).padding(16.dp)) { content() }
 }
 
 /** The monitor frame with the live desktop preview. Re-reads prefs when [stamp] changes. */
@@ -235,8 +235,8 @@ private fun ThemeTile(
         ) {
             DesktopThumbnail(previewDark, a.accent, Modifier.fillMaxWidth(), corner = 5.dp, split = split, wallpaperIndex = wallpaperIndex)
         }
-        WinText(
-            ui(name), a, Modifier.padding(horizontal = 3.dp), type = WinType.Caption,
+        SwText(
+            ui(name), a, Modifier.padding(horizontal = 3.dp), type = SwType.Caption,
             color = if (selected) a.w.text1 else a.w.text2,
             weight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1
         )
@@ -264,23 +264,23 @@ private fun PersonalizationHome(a: ScreenArgs) {
     val stamp = a.uiState?.appTheme to a.isDark
     if (a.compact) {
         PreviewMonitor(a, Modifier.fillMaxWidth(), stamp)
-        WinText(ui("Select a theme to apply"), a, weight = FontWeight.SemiBold)
+        SwText(ui("Select a theme to apply"), a, weight = FontWeight.SemiBold)
         ThemeStrip(a)
     } else {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Top) {
             PreviewMonitor(a, Modifier.width(280.dp), stamp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                WinText(ui("Select a theme to apply"), a, weight = FontWeight.SemiBold)
+                SwText(ui("Select a theme to apply"), a, weight = FontWeight.SemiBold)
                 ThemeStrip(a)
             }
         }
     }
-    WinStack {
-        WinCard(a, ui("Background"), description = ui("Background image, gradient or picture, effects"), icon = FluentIcons.Regular.Wallpaper, chevron = true, onClick = { a.onSub(PersoSub.BACKGROUND.key) })
-        WinCard(a, ui("Colors"), description = ui("Accent color, transparency effects, light or dark mode"), icon = FluentIcons.Regular.ColorIcon, chevron = true, onClick = { a.onSub(PersoSub.COLORS.key) })
-        WinCard(a, ui("Themes"), description = ui("Install, create, manage"), icon = FluentIcons.Regular.PaintBrush, chevron = true, onClick = { a.onSub(PersoSub.THEMES.key) })
-        WinCard(a, ui("Start"), description = ui("Size of the Start menu and Search"), icon = FluentIcons.Regular.Home, chevron = true, onClick = { a.onSub(PersoSub.START.key) })
-        WinCard(a, ui("Taskbar"), description = ui("Taskbar size"), icon = FluentIcons.Regular.Desktop, chevron = true, onClick = { a.onSub(PersoSub.TASKBAR.key) })
+    SwStack {
+        SwCard(a, ui("Background"), description = ui("Background image, gradient or picture, effects"), icon = FluentIcons.Regular.Wallpaper, chevron = true, onClick = { a.onSub(PersoSub.BACKGROUND.key) })
+        SwCard(a, ui("Colors"), description = ui("Accent color, transparency effects, light or dark mode"), icon = FluentIcons.Regular.ColorIcon, chevron = true, onClick = { a.onSub(PersoSub.COLORS.key) })
+        SwCard(a, ui("Themes"), description = ui("Install, create, manage"), icon = FluentIcons.Regular.PaintBrush, chevron = true, onClick = { a.onSub(PersoSub.THEMES.key) })
+        SwCard(a, ui("Start"), description = ui("Size of the Start menu and Search"), icon = FluentIcons.Regular.Home, chevron = true, onClick = { a.onSub(PersoSub.START.key) })
+        SwCard(a, ui("Taskbar"), description = ui("Taskbar size"), icon = FluentIcons.Regular.Desktop, chevron = true, onClick = { a.onSub(PersoSub.TASKBAR.key) })
     }
 }
 
@@ -288,22 +288,22 @@ private fun PersonalizationHome(a: ScreenArgs) {
 private fun ThemesPage(a: ScreenArgs) {
     val prefs = remember { DesktopPreferences(a.ctx) }
     PreviewMonitor(a, Modifier.fillMaxWidth(if (a.compact) 1f else 0.5f), a.uiState?.appTheme to a.isDark)
-    WinExpander(
+    SwExpander(
         a, ui("Current theme:"),
         description = ui("Choose a combination of wallpaper and colors to give your desktop more personality"),
         initiallyOpen = true,
-        headerTrailing = { WinText(ui(currentThemeName(a, prefs.wallpaperImageIndex)), a, type = WinType.Caption, color = a.w.text2) }
+        headerTrailing = { SwText(ui(currentThemeName(a, prefs.wallpaperImageIndex)), a, type = SwType.Caption, color = a.w.text2) }
     ) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) { ThemeStrip(a) }
-        WinDivider(a)
+        SwDivider(a)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            WinText(ui("Pick your own wallpaper or picture"), a, Modifier.weight(1f))
-            WinButton(a, ui("Browse"), { a.onSub(PersoSub.BACKGROUND.key) })
+            SwText(ui("Pick your own wallpaper or picture"), a, Modifier.weight(1f))
+            SwButton(a, ui("Browse"), { a.onSub(PersoSub.BACKGROUND.key) })
         }
     }
-    WinSection(a, ui("Related settings")) {
-        WinCard(a, ui("Colors"), description = ui("Accent color, transparency effects"), icon = FluentIcons.Regular.ColorIcon, chevron = true, onClick = { a.onSub(PersoSub.COLORS.key) })
-        WinCard(a, ui("Background"), description = ui("Wallpaper, effects"), icon = FluentIcons.Regular.Wallpaper, chevron = true, onClick = { a.onSub(PersoSub.BACKGROUND.key) })
+    SwSection(a, ui("Related settings")) {
+        SwCard(a, ui("Colors"), description = ui("Accent color, transparency effects"), icon = FluentIcons.Regular.ColorIcon, chevron = true, onClick = { a.onSub(PersoSub.COLORS.key) })
+        SwCard(a, ui("Background"), description = ui("Wallpaper, effects"), icon = FluentIcons.Regular.Wallpaper, chevron = true, onClick = { a.onSub(PersoSub.BACKGROUND.key) })
     }
 }
 
@@ -328,8 +328,8 @@ private fun ColorsPage(a: ScreenArgs) {
         else -> "Use system setting"
     }
     PreviewMonitor(a, Modifier.fillMaxWidth(if (a.compact) 1f else 0.5f), appTheme to a.isDark)
-    WinStack {
-        WinDropdownCard(
+    SwStack {
+        SwDropdownCard(
             a, ui("Choose your mode"), modes, modeLabel,
             onSelect = { choice ->
                 when (choice) {
@@ -345,7 +345,7 @@ private fun ColorsPage(a: ScreenArgs) {
             icon = FluentIcons.Regular.ColorIcon,
             label = { ui(it) }
         )
-        WinToggleCard(
+        SwToggleCard(
             a, ui("Transparency effects"), transparencyOn,
             onToggle = { a.vm?.setTransparencyEffects(!transparencyOn) },
             description = ui("Windows and surfaces appear translucent with a blur"),
@@ -353,23 +353,23 @@ private fun ColorsPage(a: ScreenArgs) {
         )
         // PLACEHOLDER — accent picker. Bluebird's accent comes from your theme system (bluebirdColors.AccentBlue).
         // Wire the swatches below to it when that exists, then drop the info bar and the 0.5 alpha.
-        WinExpander(
+        SwExpander(
             a, ui("Accent color"),
             description = ui("Choose an accent color for buttons and highlights"),
             icon = FluentIcons.Regular.ColorIcon,
             headerTrailing = { Box(Modifier.size(20.dp).background(a.accent, CircleShape)) }
         ) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                WinInfoBar(a, ui("Accent colors aren't connected yet. Bluebird currently uses one accent everywhere."))
-                WinText(ui("Windows colors"), a, type = WinType.Caption, color = a.w.text2)
+                SwInfoBar(a, ui("Accent colors aren't connected yet. Bluebird currently uses one accent everywhere."))
+                SwText(ui("Windows colors"), a, type = SwType.Caption, color = a.w.text2)
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).alpha(0.5f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    accentSamples.take(12).forEach { c -> WinSwatch(a, c, selected = false, onClick = {}) }
+                    accentSamples.take(12).forEach { c -> SwSwatch(a, c, selected = false, onClick = {}) }
                 }
             }
         }
     }
-    WinSection(a, ui("Related settings")) {
-        WinCard(a, ui("Themes"), description = ui("Light, dark and system themes with wallpapers"), icon = FluentIcons.Regular.PaintBrush, chevron = true, onClick = { a.onSub(PersoSub.THEMES.key) })
+    SwSection(a, ui("Related settings")) {
+        SwCard(a, ui("Themes"), description = ui("Light, dark and system themes with wallpapers"), icon = FluentIcons.Regular.PaintBrush, chevron = true, onClick = { a.onSub(PersoSub.THEMES.key) })
     }
 }
 
@@ -430,8 +430,8 @@ private fun BackgroundPage(a: ScreenArgs) {
     )
     PreviewMonitor(a, Modifier.fillMaxWidth(if (a.compact) 1f else 0.5f), listOf(wallpaperMode, gradientIdx, imageIdx, activeCustomUri))
 
-    WinStack {
-        WinDropdownCard(
+    SwStack {
+        SwDropdownCard(
             a, stringResource(R.string.wallpaper_type),
             options = modeOptions.map { it.second },
             selected = (modeOptions.firstOrNull { it.first == wallpaperMode } ?: modeOptions[0]).second,
@@ -450,7 +450,7 @@ private fun BackgroundPage(a: ScreenArgs) {
         when (wallpaperMode) {
             DesktopWallpaperMode.APPARENT -> {
                 wallpaperGradients.forEachIndexed { idx, gradient ->
-                    WinCard(
+                    SwCard(
                         a, ui(gradientNames.getOrElse(idx) { stringResource(R.string.preset_n, idx + 1) }),
                         leading = {
                             Box(
@@ -459,17 +459,17 @@ private fun BackgroundPage(a: ScreenArgs) {
                             )
                         },
                         onClick = { gradientIdx = idx; prefs.wallpaperGradientIndex = idx }
-                    ) { WinRadio(a, idx == gradientIdx) }
+                    ) { SwRadio(a, idx == gradientIdx) }
                 }
             }
             DesktopWallpaperMode.DEFAULT -> {
-                WinPanel(a) {
+                SwPanel(a) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        WinText(stringResource(R.string.wallpaper_image), a, weight = FontWeight.SemiBold)
-                        WinText(stringResource(R.string.select_one_or_more_with_more_than_one), a, type = WinType.Caption, color = a.w.text2)
+                        SwText(stringResource(R.string.wallpaper_image), a, weight = FontWeight.SemiBold)
+                        SwText(stringResource(R.string.select_one_or_more_with_more_than_one), a, type = SwType.Caption, color = a.w.text2)
                         if (DEFAULT_WALLPAPERS.all { it == 0 }) {
-                            Box(Modifier.fillMaxWidth().height(80.dp).clip(WinShapes.Control).background(a.w.subtleHover), contentAlignment = Alignment.Center) {
-                                WinText(stringResource(R.string.add_wallpapers_to_res_drawable_nas), a, type = WinType.Caption, color = a.w.text2, textAlign = TextAlign.Center)
+                            Box(Modifier.fillMaxWidth().height(80.dp).clip(SwShapes.Control).background(a.w.subtleHover), contentAlignment = Alignment.Center) {
+                                SwText(stringResource(R.string.add_wallpapers_to_res_drawable_nas), a, type = SwType.Caption, color = a.w.text2, textAlign = TextAlign.Center)
                             }
                         } else {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -501,10 +501,10 @@ private fun BackgroundPage(a: ScreenArgs) {
                 }
             }
             DesktopWallpaperMode.CUSTOM -> {
-                WinPanel(a) {
+                SwPanel(a) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        WinText(stringResource(R.string.your_wallpapers), a, weight = FontWeight.SemiBold)
-                        WinText(stringResource(R.string.tap_one_to_use_it_or_add_another_from), a, type = WinType.Caption, color = a.w.text2)
+                        SwText(stringResource(R.string.your_wallpapers), a, weight = FontWeight.SemiBold)
+                        SwText(stringResource(R.string.tap_one_to_use_it_or_add_another_from), a, type = SwType.Caption, color = a.w.text2)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             customHistory.forEach { u ->
                                 val isActive = u == activeCustomUri
@@ -533,9 +533,9 @@ private fun BackgroundPage(a: ScreenArgs) {
         }
     }
 
-    WinSection(a, ui("Related settings")) {
-        WinCard(a, ui("Background effects"), description = ui("Animations and live wallpapers"), icon = FluentIcons.Regular.PaintBrush, chevron = true, onClick = { a.onSub(PersoSub.EFFECTS.key) })
-        WinCard(a, ui("Themes"), description = ui("Wallpaper and color combinations"), icon = FluentIcons.Regular.ColorIcon, chevron = true, onClick = { a.onSub(PersoSub.THEMES.key) })
+    SwSection(a, ui("Related settings")) {
+        SwCard(a, ui("Background effects"), description = ui("Animations and live wallpapers"), icon = FluentIcons.Regular.PaintBrush, chevron = true, onClick = { a.onSub(PersoSub.EFFECTS.key) })
+        SwCard(a, ui("Themes"), description = ui("Wallpaper and color combinations"), icon = FluentIcons.Regular.ColorIcon, chevron = true, onClick = { a.onSub(PersoSub.THEMES.key) })
     }
 }
 
@@ -544,30 +544,30 @@ private fun BackgroundEffectsPage(a: ScreenArgs) {
     val bg = a.uiState?.backgroundEffects ?: BackgroundEffectsState()
     val liveActive = bg.liveWallpaper != LiveWallpaperType.NONE
 
-    WinSection(a, stringResource(R.string.background_animation)) {
-        WinText(stringResource(R.string.select_one_or_more_to_mix_them), a, type = WinType.Caption, color = a.w.text2, modifier = Modifier.padding(bottom = 4.dp))
+    SwSection(a, stringResource(R.string.background_animation)) {
+        SwText(stringResource(R.string.select_one_or_more_to_mix_them), a, type = SwType.Caption, color = a.w.text2, modifier = Modifier.padding(bottom = 4.dp))
         BgAnimationType.entries.forEach { type ->
-            WinToggleCard(
+            SwToggleCard(
                 a, ui(bgAnimationLabel(type)), type in bg.activeAnimations,
                 onToggle = { a.vm?.toggleBgAnimation(type) },
                 enabled = !liveActive,
                 icon = null
             )
         }
-        WinCard(a, stringResource(R.string.intensity), enabled = !liveActive, stack = true) {
-            WinText("${bg.intensity}%", a, type = WinType.Caption, color = a.w.text2)
-            WinSlider(a, bg.intensity.toFloat(), { a.vm?.setBgAnimationIntensity(it.toInt()) }, Modifier.width(220.dp), 10f..100f)
+        SwCard(a, stringResource(R.string.intensity), enabled = !liveActive, stack = true) {
+            SwText("${bg.intensity}%", a, type = SwType.Caption, color = a.w.text2)
+            SwSlider(a, bg.intensity.toFloat(), { a.vm?.setBgAnimationIntensity(it.toInt()) }, Modifier.width(220.dp), 10f..100f)
         }
         if (bg.activeAnimations.isNotEmpty()) {
-            WinCard(a, stringResource(R.string.turn_off_animations), stack = true) {
-                WinButton(a, ui("Turn off"), { a.vm?.clearBgAnimations() })
+            SwCard(a, stringResource(R.string.turn_off_animations), stack = true) {
+                SwButton(a, ui("Turn off"), { a.vm?.clearBgAnimations() })
             }
         }
     }
 
-    WinSection(a, stringResource(R.string.live_wallpaper)) {
-        WinText(stringResource(R.string.replaces_the_static_wallpaper_and), a, type = WinType.Caption, color = a.w.text2, modifier = Modifier.padding(bottom = 4.dp))
-        WinPanel(a) {
+    SwSection(a, stringResource(R.string.live_wallpaper)) {
+        SwText(stringResource(R.string.replaces_the_static_wallpaper_and), a, type = SwType.Caption, color = a.w.text2, modifier = Modifier.padding(bottom = 4.dp))
+        SwPanel(a) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val offActive = bg.liveWallpaper == LiveWallpaperType.NONE
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -576,7 +576,7 @@ private fun BackgroundEffectsPage(a: ScreenArgs) {
                             Icon(FluentIcons.Regular.Dismiss, null, tint = a.w.text2, modifier = Modifier.size(16.dp))
                         }
                     }
-                    WinText(stringResource(R.string.off), a, type = WinType.Caption, color = if (offActive) a.w.text1 else a.w.text2)
+                    SwText(stringResource(R.string.off), a, type = SwType.Caption, color = if (offActive) a.w.text1 else a.w.text2)
                 }
                 listOf(
                     LiveWallpaperType.AURORA to stringResource(R.string.aurora),
@@ -589,7 +589,7 @@ private fun BackgroundEffectsPage(a: ScreenArgs) {
                         PickTile(a, isActive, { a.vm?.setLiveWallpaper(lw) }) {
                             LiveWallpaperRenderer(type = lw, modifier = Modifier.fillMaxSize(), animated = false)
                         }
-                        WinText(label, a, type = WinType.Caption, color = if (isActive) a.w.text1 else a.w.text2)
+                        SwText(label, a, type = SwType.Caption, color = if (isActive) a.w.text1 else a.w.text2)
                     }
                 }
             }
@@ -602,8 +602,8 @@ private fun BackgroundEffectsPage(a: ScreenArgs) {
 @Composable
 private fun StartPage(a: ScreenArgs) {
     var large by remember { mutableStateOf(ShellSizePrefs.isLarge(a.ctx)) }
-    WinStack {
-        WinToggleCard(
+    SwStack {
+        SwToggleCard(
             a, ui("Larger Start and Search"), large,
             onToggle = { large = !large; ShellSizePrefs.setLarge(a.ctx, large) },
             description = ui("Make the Start menu and Search panel bigger. Off keeps them compact, like Windows 11"),
@@ -630,7 +630,7 @@ internal fun TaskbarPage(a: ScreenArgs) {
         TaskbarSizeSetting.EXTRA_LARGE -> "Extra large"
     }
 
-    WinStack {
+    SwStack {
         TaskbarSizeSetting.entries.forEach { option ->
             val detail = when (option) {
                 TaskbarSizeSetting.AUTOMATIC ->
@@ -638,7 +638,7 @@ internal fun TaskbarPage(a: ScreenArgs) {
                 TaskbarSizeSetting.SMALL -> "${TaskbarSizes.SMALL.heightDp} dp"
                 else -> "${TaskbarSizes.forLevel(option).heightDp} dp"
             }
-            WinRadioCard(
+            SwRadioCard(
                 a, ui(nameOf(option)), selected == option,
                 onClick = { selected = option; TaskbarSizePrefs.set(ctx, option) },
                 description = detail
@@ -661,27 +661,27 @@ internal fun PersonalizationSection(a: ScreenArgs) = BackgroundPage(a)
 internal fun AccessibilityPage(a: ScreenArgs) {
     var size by remember { mutableStateOf(a.uiState?.textScale ?: 1f) }
     val transparencyOn = a.uiState?.transparencyEffects ?: true
-    WinSection(a, ui("Vision")) {
-        WinCard(
+    SwSection(a, ui("Vision")) {
+        SwCard(
             a, ui("Text size"), description = ui("Make the text in Settings bigger or smaller"),
             icon = FluentIcons.Regular.TextFont, stack = true
         ) {
-            WinText("${(size * 100).toInt()}%", a, type = WinType.Caption, color = a.w.text2)
-            WinSlider(a, size, { size = it; a.vm?.setTextScale(it) }, Modifier.width(220.dp), 0.8f..1.4f)
+            SwText("${(size * 100).toInt()}%", a, type = SwType.Caption, color = a.w.text2)
+            SwSlider(a, size, { size = it; a.vm?.setTextScale(it) }, Modifier.width(220.dp), 0.8f..1.4f)
         }
-        WinPanel(a) {
-            Box(Modifier.fillMaxWidth().clip(WinShapes.Control).background(a.w.subtleHover).padding(12.dp)) {
+        SwPanel(a) {
+            Box(Modifier.fillMaxWidth().clip(SwShapes.Control).background(a.w.subtleHover).padding(12.dp)) {
                 Text(ui("Sample text"), color = a.w.text1, fontSize = (14 * size).sp)
             }
         }
-        WinToggleCard(
+        SwToggleCard(
             a, ui("Transparency effects"), transparencyOn,
             onToggle = { a.vm?.setTransparencyEffects(!transparencyOn) },
             description = ui("Windows and surfaces appear translucent with a blur"),
             icon = FluentIcons.Regular.Speaker2
         )
     }
-    WinSection(a, ui("Interaction")) {
+    SwSection(a, ui("Interaction")) {
         AndroidLinkCard(a, ui("Keyboard"), ui("On-screen and hardware keyboard settings in Android"), FluentIcons.Regular.Keyboard, "android.settings.HARD_KEYBOARD_SETTINGS")
         AndroidLinkCard(a, ui("Android accessibility"), ui("TalkBack, display size and more in Android"), FluentIcons.Regular.Open, Settings.ACTION_ACCESSIBILITY_SETTINGS)
     }
@@ -691,15 +691,15 @@ internal fun AccessibilityPage(a: ScreenArgs) {
 
 @Composable
 internal fun AndroidLinkCard(a: ScreenArgs, title: String, subtitle: String, icon: ImageVector, action: String) {
-    WinCard(a, title, description = subtitle, icon = icon, external = true, onClick = {
+    SwCard(a, title, description = subtitle, icon = icon, external = true, onClick = {
         runCatching { a.ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     })
 }
 
 @Composable
 internal fun BluetoothDevicesPage(a: ScreenArgs) {
-    WinInfoBar(a, ui("Bluebird runs on Android, so Android manages your devices. These open the matching Android screen."))
-    WinStack {
+    SwInfoBar(a, ui("Bluebird runs on Android, so Android manages your devices. These open the matching Android screen."))
+    SwStack {
         AndroidLinkCard(a, ui("Bluetooth"), ui("Pair and manage Bluetooth devices"), FluentIcons.Regular.Bluetooth, Settings.ACTION_BLUETOOTH_SETTINGS)
         AndroidLinkCard(a, ui("Printers & scanners"), ui("Add printers and manage printing"), FluentIcons.Regular.Print, Settings.ACTION_PRINT_SETTINGS)
         AndroidLinkCard(a, ui("Cast"), ui("Cast the screen to a display"), FluentIcons.Regular.Cast, Settings.ACTION_CAST_SETTINGS)
@@ -709,8 +709,8 @@ internal fun BluetoothDevicesPage(a: ScreenArgs) {
 
 @Composable
 internal fun NetworkInternetPage(a: ScreenArgs) {
-    WinInfoBar(a, ui("Bluebird runs on Android, so Android manages your connections. These open the matching Android screen."))
-    WinStack {
+    SwInfoBar(a, ui("Bluebird runs on Android, so Android manages your connections. These open the matching Android screen."))
+    SwStack {
         AndroidLinkCard(a, ui("Wi-Fi"), ui("Connect to and manage Wi-Fi networks"), FluentIcons.Regular.WiFi1, Settings.ACTION_WIFI_SETTINGS)
         AndroidLinkCard(a, ui("Mobile network"), ui("Mobile data and network preferences"), FluentIcons.Regular.CellularData4, Settings.ACTION_WIRELESS_SETTINGS)
         AndroidLinkCard(a, ui("Airplane mode"), ui("Stop all wireless communication"), FluentIcons.Regular.Airplane, Settings.ACTION_AIRPLANE_MODE_SETTINGS)
@@ -722,14 +722,14 @@ internal fun NetworkInternetPage(a: ScreenArgs) {
 // PLACEHOLDER — Gaming. Replace the "Coming soon" chips with real controls once Game Mode / captures exist.
 @Composable
 internal fun GamingPage(a: ScreenArgs) {
-    WinStack {
-        WinCard(
+    SwStack {
+        SwCard(
             a, ui("Game Mode"), description = ui("Not available yet. Bluebird will optimize performance for games here"),
             icon = FluentIcons.Regular.Games, enabled = false
-        ) { WinChip(a, ui("Coming soon")) }
-        WinCard(
+        ) { SwChip(a, ui("Coming soon")) }
+        SwCard(
             a, ui("Captures"), description = ui("Not available yet. Screenshot and recording options will appear here"),
             icon = FluentIcons.Regular.Video, enabled = false
-        ) { WinChip(a, ui("Coming soon")) }
+        ) { SwChip(a, ui("Coming soon")) }
     }
 }

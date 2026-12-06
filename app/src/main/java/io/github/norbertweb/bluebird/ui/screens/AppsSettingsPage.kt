@@ -146,8 +146,8 @@ private fun WebIcon(a: ScreenArgs, e: WebAppEntry, size: Dp) {
 private fun MoreMenu(a: ScreenArgs, content: @Composable (close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        WinIconButton(a, WinIcons.More, { open = true }, size = 32.dp, iconSize = 16.dp, tint = a.w.text2)
-        if (open) WinFlyout(a, onDismiss = { open = false }, minWidth = 160.dp) { content { open = false } }
+        SwIconButton(a, SwIcons.More, { open = true }, size = 32.dp, iconSize = 16.dp, tint = a.w.text2)
+        if (open) SwFlyout(a, onDismiss = { open = false }, minWidth = 160.dp) { content { open = false } }
     }
 }
 
@@ -163,27 +163,27 @@ private fun AppsHub(a: ScreenArgs) {
     val webCount by produceState(-1, ctx) {
         value = withContext(Dispatchers.IO) { runCatching { WebApps.all(ctx).size }.getOrDefault(0) }
     }
-    fun countText(n: Int, one: String, many: String) = when {
+    @Composable fun countText(n: Int, one: String, many: String) = when {
         n < 0 -> ""
         n == 1 -> ui(one)
         else -> ui(many.replace("%d", n.toString()))
     }
-    WinStack {
-        WinCard(
+    SwStack {
+        SwCard(
             a, ui("Installed apps"),
             description = listOf(countText(bpkCount, "1 BPK app", "%d BPK apps"), ui("Manage and uninstall BPK apps")).filter { it.isNotEmpty() }.joinToString(" · "),
             icon = FluentIcons.Regular.Apps, chevron = true, onClick = { a.onSub("installed") }
         )
-        WinCard(
+        SwCard(
             a, ui("Web apps"),
             description = listOf(countText(webCount, "1 web app", "%d web apps"), ui("Chrome web apps and sites")).filter { it.isNotEmpty() }.joinToString(" · "),
             icon = FluentIcons.Regular.Globe, chevron = true, onClick = { a.onSub("webapps") }
         )
     }
-    WinSection(a, ui("Advanced app settings")) {
-        WinCard(a, ui("Web app defaults"), description = ui("Open mode, site layout, links"), icon = FluentIcons.Regular.Desktop, chevron = true, onClick = { a.onSub("webdefaults") })
-        WinCard(a, ui("Freeform windows"), description = ui("Window size and behavior"), icon = FluentIcons.Regular.Desktop, chevron = true, onClick = { a.onSub("freeform") })
-        WinCard(a, ui("Build apps for Bluebird"), description = ui("BPK developer guide and reminders"), icon = FluentIcons.Regular.Code, chevron = true, onClick = { a.onSub("develop") })
+    SwSection(a, ui("Advanced app settings")) {
+        SwCard(a, ui("Web app defaults"), description = ui("Open mode, site layout, links"), icon = FluentIcons.Regular.Desktop, chevron = true, onClick = { a.onSub("webdefaults") })
+        SwCard(a, ui("Freeform windows"), description = ui("Window size and behavior"), icon = FluentIcons.Regular.Desktop, chevron = true, onClick = { a.onSub("freeform") })
+        SwCard(a, ui("Build apps for Bluebird"), description = ui("BPK developer guide and reminders"), icon = FluentIcons.Regular.Code, chevron = true, onClick = { a.onSub("develop") })
     }
 }
 
@@ -227,13 +227,13 @@ private fun BpkInstalledList(a: ScreenArgs) {
         }
     }
 
-    WinCard(
+    SwCard(
         a, ui("Install a BPK app"), description = ui("Choose a .bpk package from your device"),
         icon = FluentIcons.Regular.Add, stack = true
     ) {
-        WinButton(a, if (installing) ui("Installing…") else ui("Choose file"), { picker.launch("*/*") }, accent = true, enabled = !installing, minWidth = 120.dp)
+        SwButton(a, if (installing) ui("Installing…") else ui("Choose file"), { picker.launch("*/*") }, accent = true, enabled = !installing, minWidth = 120.dp)
     }
-    installError?.let { WinInfoBar(a, it, title = ui("Couldn't install this package")) }
+    installError?.let { SwInfoBar(a, it, title = ui("Couldn't install this package")) }
 
     val shown = remember(apps, query, sort, sizes) {
         val q = query.trim()
@@ -247,57 +247,57 @@ private fun BpkInstalledList(a: ScreenArgs) {
 
     // Search + sort, like Windows 11's Installed apps.
     if (a.compact) {
-        WinSearchBox(a, query, { query = it }, Modifier.fillMaxWidth(), placeholder = ui("Search apps"))
+        SwSearchBox(a, query, { query = it }, Modifier.fillMaxWidth(), placeholder = ui("Search apps"))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            WinText(ui("Sort by:"), a, type = WinType.Caption, color = a.w.text2)
+            SwText(ui("Sort by:"), a, type = SwType.Caption, color = a.w.text2)
             Spacer(Modifier.width(8.dp))
-            WinDropdown(a, listOf("Name", "Size", "Install date"), sort, { sort = it }, label = { ui(it) }, minWidth = 140.dp)
+            SwDropdown(a, listOf("Name", "Size", "Install date"), sort, { sort = it }, label = { ui(it) }, minWidth = 140.dp)
         }
     } else {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            WinSearchBox(a, query, { query = it }, Modifier.weight(1f), placeholder = ui("Search apps"))
-            WinText(ui("Sort by:"), a, type = WinType.Caption, color = a.w.text2)
-            WinDropdown(a, listOf("Name", "Size", "Install date"), sort, { sort = it }, label = { ui(it) }, minWidth = 140.dp)
+            SwSearchBox(a, query, { query = it }, Modifier.weight(1f), placeholder = ui("Search apps"))
+            SwText(ui("Sort by:"), a, type = SwType.Caption, color = a.w.text2)
+            SwDropdown(a, listOf("Name", "Size", "Install date"), sort, { sort = it }, label = { ui(it) }, minWidth = 140.dp)
         }
     }
 
     if (loaded) {
-        WinText(
+        SwText(
             if (shown.size == 1) ui("1 app found") else ui("${shown.size} apps found"),
-            a, type = WinType.Caption, color = a.w.text2
+            a, type = SwType.Caption, color = a.w.text2
         )
     }
 
     if (loaded && shown.isEmpty()) {
-        WinInfoBar(
+        SwInfoBar(
             a,
             if (apps.isEmpty()) ui("No BPK apps are installed yet. Use Choose file above to install one.")
             else ui("No apps match your search.")
         )
     }
 
-    WinStack {
+    SwStack {
         shown.forEach { app ->
             val size = sizes[app.id]
             val meta = listOf(
                 app.version, app.publisher, fmtDate(app.installedAt),
                 if (a.compact && size != null) fmtSize(size) else ""
             ).filter { it.isNotBlank() }.joinToString("  |  ")
-            WinCard(
+            SwCard(
                 a, app.name, description = meta, leading = { BpkIcon(a, app, 32.dp) },
                 onClick = { a.onSub("installed/${app.id}") }
             ) {
-                if (!a.compact && size != null) WinText(fmtSize(size), a, type = WinType.Caption, color = a.w.text2)
+                if (!a.compact && size != null) SwText(fmtSize(size), a, type = SwType.Caption, color = a.w.text2)
                 MoreMenu(a) { close ->
-                    WinMenuItem(a, ui("App details"), { close(); a.onSub("installed/${app.id}") })
-                    WinMenuItem(a, ui("Uninstall"), { close(); removeTarget = app }, danger = true)
+                    SwMenuItem(a, ui("App details"), { close(); a.onSub("installed/${app.id}") })
+                    SwMenuItem(a, ui("Uninstall"), { close(); removeTarget = app }, danger = true)
                 }
             }
         }
     }
 
     removeTarget?.let { app ->
-        WinDialog(
+        SwDialog(
             a, ui("Uninstall ${app.name}?"),
             ui("This app and its data will be removed from Bluebird."),
             primaryText = ui("Uninstall"),
@@ -339,8 +339,8 @@ private fun BpkAppDetail(a: ScreenArgs, appId: String) {
 
     if (current == null) {
         if (loaded) {
-            WinInfoBar(a, ui("This app is no longer installed."))
-            WinButton(a, ui("Back to installed apps"), { a.onSub("installed") })
+            SwInfoBar(a, ui("This app is no longer installed."))
+            SwButton(a, ui("Back to installed apps"), { a.onSub("installed") })
         }
         return
     }
@@ -353,54 +353,54 @@ private fun BpkAppDetail(a: ScreenArgs, appId: String) {
     }
 
     // Header
-    WinCard(
+    SwCard(
         a, current.name, description = listOf(current.publisher, "v${current.version}").filter { it.isNotBlank() }.joinToString("  |  "),
         leading = { BpkIcon(a, current, 48.dp) }, stack = true
     ) {
         val open = SettingsHooks.openBpkApp
         // HOOK: SettingsHooks.openBpkApp
-        WinButton(a, ui("Open"), { open?.invoke(ctx, current) }, accent = true, enabled = open != null, minWidth = 96.dp)
+        SwButton(a, ui("Open"), { open?.invoke(ctx, current) }, accent = true, enabled = open != null, minWidth = 96.dp)
     }
-    message?.let { WinInfoBar(a, it) }
+    message?.let { SwInfoBar(a, it) }
 
-    WinSection(a, ui("App information")) {
-        WinInfoRow(a, ui("Version"), current.version)
-        WinInfoRow(a, ui("Publisher"), current.publisher)
-        if (current.installedAt > 0) WinInfoRow(a, ui("Installed on"), fmtDate(current.installedAt))
-        size?.let { WinInfoRow(a, ui("Size"), fmtSize(it)) }
-        WinInfoRow(a, ui("Install location"), current.installDir, onCopy = { copyToClipboard(ctx, current.installDir) })
-        WinInfoRow(a, ui("App ID"), current.id, onCopy = { copyToClipboard(ctx, current.id) })
+    SwSection(a, ui("App information")) {
+        SwInfoRow(a, ui("Version"), current.version)
+        SwInfoRow(a, ui("Publisher"), current.publisher)
+        if (current.installedAt > 0) SwInfoRow(a, ui("Installed on"), fmtDate(current.installedAt))
+        size?.let { SwInfoRow(a, ui("Size"), fmtSize(it)) }
+        SwInfoRow(a, ui("Install location"), current.installDir, onCopy = { copyToClipboard(ctx, current.installDir) })
+        SwInfoRow(a, ui("App ID"), current.id, onCopy = { copyToClipboard(ctx, current.id) })
     }
 
     val m = manifest
     if (m != null && (m.description.isNotBlank() || m.homepage.isNotBlank())) {
-        WinSection(a, ui("About this app")) {
-            if (m.description.isNotBlank()) WinCard(a, ui("Description"), description = m.description)
+        SwSection(a, ui("About this app")) {
+            if (m.description.isNotBlank()) SwCard(a, ui("Description"), description = m.description)
             if (m.homepage.isNotBlank()) {
-                WinCard(a, ui("Website"), description = m.homepage, icon = FluentIcons.Regular.Globe, external = true, onClick = { AppLinks.openUrl(ctx, m.homepage) })
+                SwCard(a, ui("Website"), description = m.homepage, icon = FluentIcons.Regular.Globe, external = true, onClick = { AppLinks.openUrl(ctx, m.homepage) })
             }
         }
     }
 
     // Permissions are what the package declares in its manifest.
     // HOOK: switches for granting / revoking need your permission store; until then they are listed read-only.
-    WinSection(a, ui("Permissions")) {
+    SwSection(a, ui("Permissions")) {
         val perms = m?.permissions.orEmpty()
         if (m != null && perms.isEmpty()) {
-            WinCard(a, if (m.permissionsDeclared) ui("This app doesn't request any permissions") else ui("This app doesn't declare permissions"), icon = WinIcons.Lock)
+            SwCard(a, if (m.permissionsDeclared) ui("This app doesn't request any permissions") else ui("This app doesn't declare permissions"), icon = SwIcons.Lock)
         }
         perms.forEach { p ->
-            WinCard(a, prettyPermission(p), description = p, icon = WinIcons.Lock) { WinChip(a, ui("Declared")) }
+            SwCard(a, prettyPermission(p), description = p, icon = SwIcons.Lock) { SwChip(a, ui("Declared")) }
         }
     }
 
-    WinSection(a, ui("Manage")) {
+    SwSection(a, ui("Manage")) {
         if (current.canReinstall) {
-            WinCard(
+            SwCard(
                 a, ui("Reinstall"), description = ui("Repair this app from its saved package. Your files stay."),
                 icon = FluentIcons.Regular.ArrowClockwise, stack = true
             ) {
-                WinButton(a, if (working) ui("Working…") else ui("Reinstall"), {
+                SwButton(a, if (working) ui("Working…") else ui("Reinstall"), {
                     scope.launch {
                         working = true; message = null
                         val r = withContext(Dispatchers.IO) { runCatching { BpkPackageManager(ctx).reinstall(current.id) } }
@@ -411,14 +411,14 @@ private fun BpkAppDetail(a: ScreenArgs, appId: String) {
                 }, enabled = !working, minWidth = 120.dp)
             }
         }
-        WinCard(
+        SwCard(
             a, ui("Uninstall"), description = ui("Remove this app and its data from Bluebird."),
-            icon = WinIcons.Trash, stack = true
-        ) { WinButton(a, ui("Uninstall"), { confirmRemove = true }, enabled = !working, minWidth = 120.dp) }
+            icon = SwIcons.Trash, stack = true
+        ) { SwButton(a, ui("Uninstall"), { confirmRemove = true }, enabled = !working, minWidth = 120.dp) }
     }
 
     if (confirmRemove) {
-        WinDialog(
+        SwDialog(
             a, ui("Uninstall ${current.name}?"), ui("This app and its data will be removed from Bluebird."),
             primaryText = ui("Uninstall"),
             onPrimary = {
@@ -467,16 +467,16 @@ private fun WebAppsList(a: ScreenArgs) {
         (if (q.isEmpty()) entries else entries.filter { it.name.contains(q, true) || it.host.contains(q, true) })
             .sortedBy { it.name.lowercase() }
     }
-    if (entries.size > 5) WinSearchBox(a, query, { query = it }, Modifier.fillMaxWidth(), placeholder = ui("Search apps"))
+    if (entries.size > 5) SwSearchBox(a, query, { query = it }, Modifier.fillMaxWidth(), placeholder = ui("Search apps"))
     if (loaded) {
-        WinText(if (shown.size == 1) ui("1 app found") else ui("${shown.size} apps found"), a, type = WinType.Caption, color = a.w.text2)
+        SwText(if (shown.size == 1) ui("1 app found") else ui("${shown.size} apps found"), a, type = SwType.Caption, color = a.w.text2)
     }
     if (loaded && entries.isEmpty()) {
-        WinInfoBar(a, ui("No web apps yet. Install one from Bluebird Browser (Menu › Apps › Install this site as an app), or in Chrome (menu › Install app)."))
+        SwInfoBar(a, ui("No web apps yet. Install one from Bluebird Browser (Menu › Apps › Install this site as an app), or in Chrome (menu › Install app)."))
     }
-    WinStack {
+    SwStack {
         shown.forEach { e ->
-            WinCard(
+            SwCard(
                 a, e.name, description = e.host + "  |  " + e.kind.label,
                 leading = { WebIcon(a, e, 32.dp) }, chevron = true, onClick = { a.onSub("webapps/${e.key}") }
             )
@@ -496,8 +496,8 @@ private fun WebAppDetail(a: ScreenArgs, key: String) {
 
     if (e == null) {
         if (loaded) {
-            WinInfoBar(a, ui("This web app is no longer installed."))
-            WinButton(a, ui("Back to web apps"), { a.onSub("webapps") })
+            SwInfoBar(a, ui("This web app is no longer installed."))
+            SwButton(a, ui("Back to web apps"), { a.onSub("webapps") })
         }
         return
     }
@@ -506,10 +506,10 @@ private fun WebAppDetail(a: ScreenArgs, key: String) {
     val toastCache = ui("Cache cleared")
     val toastData = ui("${e.name} data cleared")
 
-    WinCard(a, e.name, description = e.host + "  |  " + e.kind.label, leading = { WebIcon(a, e, 48.dp) })
+    SwCard(a, e.name, description = e.host + "  |  " + e.kind.label, leading = { WebIcon(a, e, 48.dp) })
 
-    WinSection(a, ui("Behavior")) {
-        WinDropdownCard(
+    SwSection(a, ui("Behavior")) {
+        SwDropdownCard(
             a, ui("Open in"), listOf(USE_DEFAULT) + modeLabels,
             WebAppSettings.overrideFor(ctx, e.key)?.label ?: USE_DEFAULT,
             onSelect = { WebAppSettings.setOverride(ctx, e.key, if (it == USE_DEFAULT) null else modeOf(it)) },
@@ -517,7 +517,7 @@ private fun WebAppDetail(a: ScreenArgs, key: String) {
             icon = FluentIcons.Regular.Apps, minWidth = 170.dp,
             label = { if (it == USE_DEFAULT) ui(it) else it }
         )
-        WinDropdownCard(
+        SwDropdownCard(
             a, ui("Site layout"), listOf(USE_DEFAULT, MOBILE, DESKTOP),
             when (WebAppSettings.desktopOverride(ctx, e.key)) { null -> USE_DEFAULT; true -> DESKTOP; false -> MOBILE },
             onSelect = { WebAppSettings.setDesktopOverride(ctx, e.key, when (it) { DESKTOP -> true; MOBILE -> false; else -> null }) },
@@ -527,31 +527,31 @@ private fun WebAppDetail(a: ScreenArgs, key: String) {
         )
     }
 
-    WinSection(a, ui("Storage")) {
-        WinCard(a, ui("Clear cache"), description = ui("Frees saved files. Shared by all web apps in Bluebird. You stay signed in."), stack = true) {
-            WinButton(a, ui("Clear"), { WebAppData.clearCache(ctx); Toast.makeText(ctx, toastCache, Toast.LENGTH_SHORT).show() }, minWidth = 96.dp)
+    SwSection(a, ui("Storage")) {
+        SwCard(a, ui("Clear cache"), description = ui("Frees saved files. Shared by all web apps in Bluebird. You stay signed in."), stack = true) {
+            SwButton(a, ui("Clear"), { WebAppData.clearCache(ctx); Toast.makeText(ctx, toastCache, Toast.LENGTH_SHORT).show() }, minWidth = 96.dp)
         }
-        WinCard(a, ui("Clear app data"), description = ui("Signs out of ${e.host} and removes its saved data and offline files."), stack = true) {
-            WinButton(a, ui("Clear"), { WebAppData.clearAppData(e); Toast.makeText(ctx, toastData, Toast.LENGTH_SHORT).show() }, minWidth = 96.dp)
+        SwCard(a, ui("Clear app data"), description = ui("Signs out of ${e.host} and removes its saved data and offline files."), stack = true) {
+            SwButton(a, ui("Clear"), { WebAppData.clearAppData(e); Toast.makeText(ctx, toastData, Toast.LENGTH_SHORT).show() }, minWidth = 96.dp)
         }
     }
 
-    WinSection(a, ui("Manage")) {
+    SwSection(a, ui("Manage")) {
         if (e.kind == WebAppEntry.Kind.CHROME) {
-            WinCard(
+            SwCard(
                 a, ui("Open the real Chrome app"), description = ui("Ignores Bluebird's window settings."),
                 icon = FluentIcons.Regular.Open, external = true, onClick = { WebAppLauncher.launchAndroid(ctx, e.key) }
             )
         }
-        WinCard(
+        SwCard(
             a, ui("Uninstall"),
             description = if (e.kind == WebAppEntry.Kind.CHROME) ui("Removes the app from Android.") else ui("Removes it from Start, the taskbar and the desktop."),
-            icon = WinIcons.Trash, stack = true
-        ) { WinButton(a, ui("Uninstall"), { confirmRemove = true }, minWidth = 120.dp) }
+            icon = SwIcons.Trash, stack = true
+        ) { SwButton(a, ui("Uninstall"), { confirmRemove = true }, minWidth = 120.dp) }
     }
 
     if (confirmRemove) {
-        WinDialog(
+        SwDialog(
             a, ui("Uninstall ${e.name}?"), ui("This web app will be removed."), primaryText = ui("Uninstall"),
             onPrimary = {
                 confirmRemove = false
@@ -570,20 +570,20 @@ private fun WebDefaultsPage(a: ScreenArgs) {
     val ctx = a.ctx
     @Suppress("UNUSED_VARIABLE") val refresh = WebAppSettings.version
     val modeLabels = WebAppLaunchMode.entries.map { it.label }
-    WinStack {
-        WinDropdownCard(
+    SwStack {
+        SwDropdownCard(
             a, ui("Open web apps"), modeLabels, WebAppSettings.defaultMode(ctx).label,
             onSelect = { l -> WebAppSettings.setDefaultMode(ctx, WebAppLaunchMode.entries.first { it.label == l }) },
             description = ui("In a Bluebird window the app gets its own taskbar entry and can be pinned to Start or the desktop. Each app can override this."),
             icon = FluentIcons.Regular.Apps, minWidth = 170.dp
         )
-        WinDropdownCard(
+        SwDropdownCard(
             a, ui("Site layout"), listOf(MOBILE, DESKTOP), if (WebAppSettings.defaultDesktop(ctx)) DESKTOP else MOBILE,
             onSelect = { WebAppSettings.setDefaultDesktop(ctx, it == DESKTOP) },
             description = ui("Desktop site loads the full computer version of websites."),
             icon = FluentIcons.Regular.Desktop, minWidth = 170.dp, label = { ui(it) }
         )
-        WinDropdownCard(
+        SwDropdownCard(
             a, ui("Links that leave an app"), ExternalLinkMode.entries.map { it.label }, WebAppSettings.externalLinks(ctx).label,
             onSelect = { l -> WebAppSettings.setExternalLinks(ctx, ExternalLinkMode.entries.first { it.label == l }) },
             description = ui("Sign-in pages (Google, Microsoft, ...) always stay inside the app. This is where other outside links open."),
@@ -596,26 +596,26 @@ private fun WebDefaultsPage(a: ScreenArgs) {
 private fun FreeformPage(a: ScreenArgs) {
     val ctx = a.ctx
     @Suppress("UNUSED_VARIABLE") val refresh = WebAppSettings.version
-    WinStack {
-        WinToggleCard(
+    SwStack {
+        SwToggleCard(
             a, ui("Open all Android apps in freeform windows"), WebAppSettings.freeformAllApps(ctx),
             onToggle = { WebAppSettings.setFreeformAllApps(ctx, !WebAppSettings.freeformAllApps(ctx)) },
             description = ui("Every app you start from Bluebird opens as a resizable window instead of full screen."),
             icon = FluentIcons.Regular.Desktop
         )
-        WinCard(
+        SwCard(
             a, ui("Starting window size"), description = ui("Percentage of the screen a freeform window opens at."),
             icon = FluentIcons.Regular.Desktop, stack = true
         ) {
-            WinText("${WebAppSettings.freeformPercent(ctx)}%", a, type = WinType.Caption, color = a.w.text2)
-            WinSlider(
+            SwText("${WebAppSettings.freeformPercent(ctx)}%", a, type = SwType.Caption, color = a.w.text2)
+            SwSlider(
                 a, WebAppSettings.freeformPercent(ctx) / 100f,
                 { WebAppSettings.setFreeformPercent(ctx, (it * 100).toInt()) },
                 Modifier.width(220.dp), 0.4f..0.95f
             )
         }
     }
-    WinInfoBar(a, ui("Android only honours freeform windows when the device allows it. Turn on Settings > Developer options > Enable freeform windows (and Force activities to be resizable), then restart. Otherwise apps open full screen."))
+    SwInfoBar(a, ui("Android only honours freeform windows when the device allows it. Turn on Settings > Developer options > Enable freeform windows (and Force activities to be resizable), then restart. Otherwise apps open full screen."))
 }
 
 // ── Build apps for Bluebird ──────────────────────────────────────────────────
@@ -624,15 +624,15 @@ private fun FreeformPage(a: ScreenArgs) {
 private fun DevelopPage(a: ScreenArgs) {
     val ctx = a.ctx
     var remindersOn by remember { mutableStateOf(BpkReminderPrefs.isEnabled(ctx)) }
-    WinInfoBar(
+    SwInfoBar(
         a,
         title = ui("Build apps for Bluebird"),
         text = ui("BPK packages turn a web app into an installable Bluebird app. The developer guide covers the manifest, permissions, the JavaScript bridge, packaging and updates. It is kept in the Bluebird repository so it is always current.")
     )
-    WinStack {
-        WinCard(a, ui("Open BPK developer guide"), icon = FluentIcons.Regular.Code, external = true, onClick = { AppLinks.openBpkGuide(ctx) })
-        WinCard(a, ui("All documentation"), icon = FluentIcons.Regular.Globe, external = true, onClick = { AppLinks.openUrl(ctx, AppLinks.BPK_DOCS_URL) })
-        WinToggleCard(
+    SwStack {
+        SwCard(a, ui("Open BPK developer guide"), icon = FluentIcons.Regular.Code, external = true, onClick = { AppLinks.openBpkGuide(ctx) })
+        SwCard(a, ui("All documentation"), icon = FluentIcons.Regular.Globe, external = true, onClick = { AppLinks.openUrl(ctx, AppLinks.BPK_DOCS_URL) })
+        SwToggleCard(
             a, ui("BPK tips and reminders"), remindersOn,
             onToggle = { remindersOn = !remindersOn; BpkReminderPrefs.setEnabled(ctx, remindersOn) },
             description = ui("Occasional tips about building apps for Bluebird. Tap one to open the guide."),
