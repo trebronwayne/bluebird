@@ -69,6 +69,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Standalone window for web apps installed from Bluebird Browser.
+             Only used by the "Android default" and "Freeform" launch modes; the default
+             "Bluebird window" mode does not need it. -->
+        <activity
+            android:name=".browser.pwa.PwaActivity"
+            android:exported="false"
+            android:documentLaunchMode="intoExisting"
+            android:autoRemoveFromRecents="false"
+            android:launchMode="standard"
+            android:taskAffinity=""
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
         <!-- File Provider for sharing files -->
         <provider
             android:name="androidx.core.content.FileProvider"
