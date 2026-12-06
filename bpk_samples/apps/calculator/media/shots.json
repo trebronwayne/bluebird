@@ -1,0 +1,27 @@
+[
+  {
+    "file": "media/shot-1.webp",
+    "caption": "Light theme",
+    "style": "desktop-light"
+  },
+  {
+    "file": "media/shot-2.webp",
+    "caption": "Dark theme",
+    "style": "desktop-dark"
+  },
+  {
+    "file": "media/shot-3.webp",
+    "caption": "Made for phones",
+    "style": "phone-light"
+  },
+  {
+    "file": "media/shot-4.webp",
+    "caption": "Dark on the go",
+    "style": "phone-dark"
+  },
+  {
+    "file": "media/shot-5.webp",
+    "caption": "Everything in one window",
+    "style": "desktop-feature"
+  }
+]

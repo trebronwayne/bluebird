@@ -1,0 +1,24 @@
+{
+  "name": "vista-wizard",
+  "title": "Windows Vista Express / Custom",
+  "description": "An Express or Custom choice and a WiX-style Completing page.",
+  "pages": [
+    "welcome",
+    "custom",
+    "progress",
+    "done",
+    "error"
+  ],
+  "design": {
+    "width": 520,
+    "height": 396
+  },
+  "metadataInstallerJson": {
+    "width": 520,
+    "height": 396
+  },
+  "themes": [
+    "light"
+  ],
+  "sdk": "Bluebird Installer SDK v2"
+}

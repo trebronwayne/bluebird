@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "category": "games",
+  "tags": [
+    "puzzle",
+    "numbers",
+    "logic",
+    "games"
+  ],
+  "summary": "Slide and merge tiles to reach 2048.",
+  "description": "Swipe or use the arrow keys to merge matching tiles. Plan ahead, keep your biggest tile in a corner and beat your best score.",
+  "whatsNew": "Smoother swipe detection on phones.",
+  "ageRating": "3+",
+  "heroColor": "#edc22e",
+  "featured": false,
+  "editorsChoice": false,
+  "released": "2026-11-28",
+  "updated": "2026-11-28"
+}

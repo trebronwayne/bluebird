@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "category": "productivity",
+  "tags": [
+    "planning",
+    "kanban",
+    "projects",
+    "tasks"
+  ],
+  "summary": "A simple kanban board for plans and projects.",
+  "description": "Move cards across To do, In progress and Done with drag and drop or one-tap buttons. See how much is finished at a glance.",
+  "whatsNew": "Move buttons for touch screens.",
+  "ageRating": "3+",
+  "heroColor": "#5c2d91",
+  "featured": false,
+  "editorsChoice": false,
+  "released": "2026-12-04",
+  "updated": "2026-12-04"
+}

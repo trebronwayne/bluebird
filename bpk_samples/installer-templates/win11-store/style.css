@@ -1,0 +1,72 @@
+/* Windows 11 App Installer — measured from the reference (524×343 window):
+   bg #f3f3f3 · button #496925 (border #436615 / #365c00) · tile #5d822f 71×71 ·
+   Install/Cancel 95×25, 12px gap · checkbox 15×15 · text 12px / 15px line · secondary #616161 */
+:root{--bg:#f3f3f3;--text:#000;--sec:#616161;--link:#0067c0;--brand:#496925;--bdr:#436615;--bdr-b:#365c00;--tile:#5d822f;
+  --field:#fff;--stroke:rgba(0,0,0,.14);--hover:rgba(0,0,0,.05);--err:#c42b1c;color-scheme:light}
+:root[data-theme="dark"]{--bg:#202020;--text:#fff;--sec:#c8c8c8;--link:#60cdff;--field:#2d2d2d;--stroke:rgba(255,255,255,.16);--hover:rgba(255,255,255,.07);--err:#ff99a4;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:12px/15px "Segoe UI Variable Text","Segoe UI",Roboto,system-ui,sans-serif;overflow:hidden}
+.win{height:100%;position:relative}
+.page{position:absolute;inset:0;display:flex;flex-direction:column;padding:16px 21px 0;overflow:hidden}
+.page[hidden]{display:none}
+h1{font:600 22px/28px "Segoe UI Variable Display","Segoe UI",Roboto,system-ui,sans-serif;margin:0 80px 6px 0}
+p{margin:0}
+.kind{color:var(--link);text-decoration:none;display:inline-block;margin-bottom:0}
+.kind:hover,.info a:hover{text-decoration:underline}
+.sec{color:var(--sec)}
+.gap{margin-top:15px}
+.caps{list-style:none;padding:0;margin:0}
+.caps li::before{content:"• "}
+.tile{position:absolute;right:21px;top:10px;width:71px;height:71px;background:var(--tile);display:grid;place-items:center}
+.tile img{width:44px;height:44px;object-fit:contain}
+.grow{flex:1;min-height:12px}
+.controls{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px;flex-wrap:wrap}
+.btns{display:flex;gap:12px;margin-left:auto}
+.btn{width:95px;height:25px;border:1px solid var(--bdr);border-bottom-color:var(--bdr-b);border-radius:4px;background:var(--brand);color:#fff;font:inherit;cursor:pointer;padding:0}
+.btn:hover{filter:brightness(1.1)}.btn:active{filter:brightness(.9)}.btn:disabled{opacity:.45;pointer-events:none}
+.btn.small{width:80px;height:28px}
+.btn:focus-visible,.field:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+/* checkbox 15×15, #496925 when checked */
+.check{display:flex;align-items:center;gap:7px;cursor:pointer}
+.check input,.tg input{position:absolute;opacity:0;pointer-events:none}
+.check i{width:15px;height:15px;border-radius:3px;border:1px solid var(--sec);background:transparent;display:grid;place-items:center;flex:none}
+.check input:checked+i{background:var(--brand);border-color:var(--brand)}
+.check input:checked+i::after{content:"";width:4px;height:8px;border:solid #fff;border-width:0 1.6px 1.6px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.check input:focus-visible+i{outline:2px solid var(--text);outline-offset:2px}
+/* info band at the bottom (y≈298 in the reference) */
+.info{display:flex;align-items:center;gap:12px;margin:0 -21px;padding:10px 21px 12px;min-height:46px}
+.info .i{color:var(--sec);flex:none}.info .shield{flex:none}
+.info p{flex:1}.info a{color:var(--text);text-decoration:underline}
+/* options page */
+.lbl{display:block;margin:16px 0 5px;font-weight:600}
+.pathrow{display:flex;gap:8px}
+.field{flex:1;min-width:0;height:28px;border:1px solid var(--stroke);border-bottom:1px solid var(--sec);border-radius:4px;background:var(--field);color:var(--text);font:inherit;padding:0 8px}
+.folders{margin-top:6px;border:1px solid var(--stroke);border-radius:4px;background:var(--field);max-height:112px;overflow:hidden}
+.folder{display:flex;flex-direction:column;align-items:flex-start;width:100%;border:0;background:transparent;color:var(--text);padding:6px 10px;font:inherit;cursor:pointer;text-align:left}
+.folder:hover{background:var(--hover)}.folder small{color:var(--sec);font-size:11px}
+.err{color:var(--err);margin-top:8px}
+.toggles{margin-top:12px;display:flex;flex-direction:column}
+.tg{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid var(--stroke);cursor:pointer}
+.tg:first-child{border-top:0}
+.sw{width:38px;height:18px;border-radius:9px;border:1px solid var(--sec);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:10px;height:10px;border-radius:50%;background:var(--sec);transition:.12s}
+.tg input:checked+.sw{background:var(--brand);border-color:var(--brand)}
+.tg input:checked+.sw::after{left:23px;background:#fff}
+.dl{display:grid;grid-template-columns:110px 1fr;gap:4px 10px;margin:8px 0 12px}.dl dt{color:var(--sec)}.dl dd{margin:0;word-break:break-all}
+/* progress: Windows 11 flyout bar — fill #05b024, track #e6e6e6, border #cecece */
+.prog{height:15px;background:#e6e6e6;border:1px solid #cecece;position:relative}
+:root[data-theme="dark"] .prog{background:#3a3a3a;border-color:#505050}
+.prog i{position:absolute;left:0;top:0;bottom:0;width:var(--p,0%);background:#05b024;transition:width .25s ease}
+.status{display:flex;justify-content:space-between;margin:8px 0 14px;color:var(--text)}
+
+/* Bluebird installer: fixed-size window, never scrolls, anchored to the viewport (all templates) */
+html{position:fixed;inset:0;width:100%;height:100%;overflow:hidden}
+body{position:absolute;inset:0;margin:0;height:auto;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+input,textarea{-webkit-user-select:text;user-select:text}
+[data-fill="description"]{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+[data-fill="description"][hidden]{display:none}
+[data-fill-error]{overflow-wrap:anywhere;max-height:7.5em;overflow:hidden}
+.folders{max-height:none !important;overflow:visible !important}
+.folder small{display:none !important}

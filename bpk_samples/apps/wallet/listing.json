@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "category": "finance",
+  "tags": [
+    "money",
+    "budget",
+    "finance",
+    "planning"
+  ],
+  "summary": "Track income and spending by category.",
+  "description": "Record what comes in and what goes out, see the month at a glance with a category breakdown, and keep your numbers private on your own device.",
+  "whatsNew": "Choose any currency code.",
+  "ageRating": "3+",
+  "heroColor": "#0f7b6c",
+  "featured": true,
+  "editorsChoice": false,
+  "released": "2026-12-03",
+  "updated": "2026-12-03"
+}

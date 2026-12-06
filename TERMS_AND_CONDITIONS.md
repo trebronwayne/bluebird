@@ -1,7 +1,7 @@
 # Bluebird Terms and Conditions
 
 **Effective date:** 4 December 2026
-**Last updated:** 4 December 2026
+**Last updated:** 6 December 2026
 
 Please read these Terms and Conditions (the "**Terms**") carefully. They form a binding agreement between you and the Bluebird project maintainers ("**we**", "**us**", "**our**") governing your use of the Bluebird launcher application, its optional online features, and the Bluebird Package ("**BPK**") format and tooling (together, the "**Service**").
 
@@ -36,6 +36,8 @@ Bluebird requests Android permissions, some of which are powerful (for example, 
 5.4 **Responsibilities of package publishers.** If you create or distribute a BPK, you represent and agree that: (a) you have the rights needed to distribute it; (b) its manifest, description and declared permissions are accurate and not misleading; (c) it does not contain malware, spyware, hidden data collection, or code designed to bypass the sandbox; (d) it complies with applicable law and with third-party rights; and (e) you provide your own privacy policy where the package collects personal data.
 
 5.5 **Removal.** We may decline to list, may block, or may remove packages or publishers that violate these Terms or put users at risk, and may issue updates to the installer to do so.
+
+5.6 **The Bluebird Store.** The Store is a convenience for finding and installing BPK packages. A listing is not an endorsement. The Store checks that a downloaded file matches its catalog entry (SHA-256 and package identifier); this shows the file is the one the catalog describes, **not** that the app is safe, accurate or suitable. Catalog descriptions, screenshots and ratings of age suitability are supplied by publishers or catalog maintainers. Recommendations are generated on your device and are not advice. You may point the Store at a catalog of your choice; you are then responsible for trusting its source.
 
 ## 6. Acceptable use
 

@@ -1,0 +1,26 @@
+{
+  "name": "inno-classic",
+  "title": "Inno Setup (classic)",
+  "description": "Welcome, location, tasks, a Ready to Install memo and progress.",
+  "pages": [
+    "welcome",
+    "location",
+    "tasks",
+    "ready",
+    "progress",
+    "done",
+    "error"
+  ],
+  "design": {
+    "width": 503,
+    "height": 404
+  },
+  "metadataInstallerJson": {
+    "width": 503,
+    "height": 404
+  },
+  "themes": [
+    "light"
+  ],
+  "sdk": "Bluebird Installer SDK v2"
+}

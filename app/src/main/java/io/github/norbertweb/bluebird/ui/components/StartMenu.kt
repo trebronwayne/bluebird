@@ -260,6 +260,7 @@ internal val builtInApps = listOf(
 
     Triple("Files",        FluentIcon.Folder,       LauncherScreen.FILE_EXPLORER),
     Triple("Browser",      FluentIcon.Globe,        LauncherScreen.BROWSER),
+    Triple("Bluebird Store", FluentIcon.Storefront,  LauncherScreen.BLUEBIRD_STORE),
 
 
 

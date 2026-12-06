@@ -2,36 +2,29 @@ package io.github.norbertweb.bluebird.ui.screens
 
 import android.app.Activity
 import android.content.Context
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import android.provider.Settings
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import fluent.ui.system.icons.FluentIcons
+import fluent.ui.system.icons.regular.Globe
 import io.github.norbertweb.bluebird.R
-import io.github.norbertweb.bluebird.i18n.BluebirdLanguage
 import io.github.norbertweb.bluebird.i18n.BluebirdLanguages
+import io.github.norbertweb.bluebird.i18n.ui
 
+/**
+ * Time & language. Same behaviour as before (pick a language, Apply saves it and recreates the activity); drawn as
+ * Windows 11 cards. NO verticalScroll here: the page area is already scrollable, and nesting a second one crashes
+ * with "Vertically scrollable component was measured with an infinity maximum height".
+ */
 @Composable
 internal fun LanguageSettings(a: ScreenArgs) {
     val context = LocalContext.current
@@ -43,95 +36,45 @@ internal fun LanguageSettings(a: ScreenArgs) {
             it.englishName.contains(searchQuery, ignoreCase = true) ||
             it.tag.contains(searchQuery, ignoreCase = true)
     }
+    val changed = pendingTag != (savedTag ?: "system")
 
-    Column(
-        // NO verticalScroll here: SettingsScreen's content pane is already vertically scrollable.
-        // Nesting a second verticalScroll gives it infinite height constraints and Compose throws
-        // "Vertically scrollable component was measured with an infinity maximum height" - this
-        // was the crash when tapping Language in Settings.
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.language_choose),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = a.textColor
-        )
-        Text(
-            text = stringResource(R.string.language_restart_notice),
-            style = MaterialTheme.typography.bodyMedium,
-            color = a.textColor.copy(alpha = 0.72f)
-        )
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            label = { Text(stringResource(R.string.language_search)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Card(colors = CardDefaults.cardColors(containerColor = a.surfaceBg)) {
-            LanguageChoice(
-                title = stringResource(R.string.language_system_default),
-                subtitle = stringResource(R.string.language_system_subtitle),
-                selected = pendingTag == "system",
-                onClick = { pendingTag = "system" },
-                textColor = a.textColor
-            )
-        }
-        Text(
-            text = stringResource(R.string.language_results_count, languages.size),
-            style = MaterialTheme.typography.labelMedium,
-            color = a.textColor.copy(alpha = 0.68f)
-        )
-        if (languages.isEmpty()) {
-            Text(
-                text = stringResource(R.string.language_no_results),
-                style = MaterialTheme.typography.bodyMedium,
-                color = a.textColor.copy(alpha = 0.72f),
-                modifier = Modifier.padding(vertical = 16.dp)
-            )
-        }
-        languages.forEach { language ->
-            Card(colors = CardDefaults.cardColors(containerColor = a.surfaceBg)) {
-                LanguageChoice(
-                    title = language.nativeName,
-                    subtitle = language.englishName,
-                    selected = pendingTag == language.tag,
-                    onClick = { pendingTag = language.tag },
-                    textColor = a.textColor
-                )
-            }
-        }
-        Button(
-            onClick = {
-                BluebirdLanguages.saveSelection(context, pendingTag.takeUnless { it == "system" })
-                (context.findActivity())?.recreate()
-            },
-            modifier = Modifier.fillMaxWidth()
+    WinSection(a, ui("Language & region")) {
+        WinCard(
+            a, stringResource(R.string.language_choose),
+            description = stringResource(R.string.language_restart_notice),
+            icon = FluentIcons.Regular.Globe, stack = true
         ) {
-            Text(stringResource(R.string.language_apply))
+            WinButton(a, stringResource(R.string.language_apply), {
+                BluebirdLanguages.saveSelection(context, pendingTag.takeUnless { it == "system" })
+                context.findActivity()?.recreate()
+            }, accent = true, enabled = changed, minWidth = 120.dp)
         }
     }
-}
 
-@Composable
-private fun LanguageChoice(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    textColor: androidx.compose.ui.graphics.Color
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = textColor, style = MaterialTheme.typography.bodyLarge, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-            Text(subtitle, color = textColor.copy(alpha = 0.68f), style = MaterialTheme.typography.bodySmall)
+    WinSearchBox(a, searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), placeholder = stringResource(R.string.language_search))
+
+    WinStack {
+        WinRadioCard(
+            a, stringResource(R.string.language_system_default), selected = pendingTag == "system",
+            onClick = { pendingTag = "system" }, description = stringResource(R.string.language_system_subtitle)
+        )
+    }
+    WinText(stringResource(R.string.language_results_count, languages.size), a, type = WinType.Caption, color = a.w.text2)
+    if (languages.isEmpty()) {
+        WinText(stringResource(R.string.language_no_results), a, Modifier.padding(vertical = 16.dp), color = a.w.text2)
+    }
+    WinStack {
+        languages.forEach { language ->
+            WinRadioCard(
+                a, language.nativeName, selected = pendingTag == language.tag,
+                onClick = { pendingTag = language.tag }, description = language.englishName
+            )
         }
-        RadioButton(selected = selected, onClick = onClick)
+    }
+
+    // Android owns the clock; this opens its Date & time screen.
+    WinSection(a, ui("Date & time")) {
+        AndroidLinkCard(a, ui("Date & time"), ui("Time zone, automatic time, clock format"), FluentIcons.Regular.Globe, Settings.ACTION_DATE_SETTINGS)
     }
 }
 

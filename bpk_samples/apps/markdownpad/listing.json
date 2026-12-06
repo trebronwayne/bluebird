@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "category": "productivity",
+  "tags": [
+    "writing",
+    "markdown",
+    "text",
+    "developers",
+    "notes"
+  ],
+  "summary": "Write Markdown with a live preview. Safe and offline.",
+  "description": "Edit on one side and see the formatted result on the other, or switch to a full-width editor or preview. Headings, lists, task lists, quotes, code blocks and links are supported, and pasted HTML can never run scripts.",
+  "whatsNew": "Task-list checkboxes in the preview.",
+  "ageRating": "3+",
+  "heroColor": "#444b57",
+  "featured": true,
+  "editorsChoice": false,
+  "released": "2026-12-01",
+  "updated": "2026-12-01"
+}

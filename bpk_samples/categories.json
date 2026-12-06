@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "categories": [
+    {
+      "id": "productivity",
+      "name": "Productivity",
+      "icon": "Work",
+      "color": "#0067c0",
+      "blurb": "Notes, tasks and everyday work"
+    },
+    {
+      "id": "utilities",
+      "name": "Utilities",
+      "icon": "Build",
+      "color": "#008272",
+      "blurb": "Handy tools for everyday life"
+    },
+    {
+      "id": "games",
+      "name": "Games",
+      "icon": "SportsEsports",
+      "color": "#107c10",
+      "blurb": "Quick games for any break"
+    },
+    {
+      "id": "creativity",
+      "name": "Creativity",
+      "icon": "Brush",
+      "color": "#d83b01",
+      "blurb": "Draw, design and make things"
+    },
+    {
+      "id": "finance",
+      "name": "Finance",
+      "icon": "Analytics",
+      "color": "#0f7b6c",
+      "blurb": "Track money and plan ahead"
+    },
+    {
+      "id": "education",
+      "name": "Education",
+      "icon": "Science",
+      "color": "#744da9",
+      "blurb": "Learn, practise and explore"
+    },
+    {
+      "id": "developer",
+      "name": "Developer tools",
+      "icon": "Code",
+      "color": "#444b57",
+      "blurb": "Tools for people who build"
+    }
+  ]
+}

@@ -1,0 +1,750 @@
+{
+  "schema": 1,
+  "generated": "2026-12-06",
+  "categories": [
+    {
+      "id": "productivity",
+      "name": "Productivity",
+      "icon": "Work",
+      "color": "#0067c0",
+      "blurb": "Notes, tasks and everyday work"
+    },
+    {
+      "id": "utilities",
+      "name": "Utilities",
+      "icon": "Build",
+      "color": "#008272",
+      "blurb": "Handy tools for everyday life"
+    },
+    {
+      "id": "games",
+      "name": "Games",
+      "icon": "SportsEsports",
+      "color": "#107c10",
+      "blurb": "Quick games for any break"
+    },
+    {
+      "id": "creativity",
+      "name": "Creativity",
+      "icon": "Brush",
+      "color": "#d83b01",
+      "blurb": "Draw, design and make things"
+    },
+    {
+      "id": "finance",
+      "name": "Finance",
+      "icon": "Analytics",
+      "color": "#0f7b6c",
+      "blurb": "Track money and plan ahead"
+    },
+    {
+      "id": "education",
+      "name": "Education",
+      "icon": "Science",
+      "color": "#744da9",
+      "blurb": "Learn, practise and explore"
+    },
+    {
+      "id": "developer",
+      "name": "Developer tools",
+      "icon": "Code",
+      "color": "#444b57",
+      "blurb": "Tools for people who build"
+    }
+  ],
+  "apps": [
+    {
+      "id": "io.github.trebronwayne.bluebird.boards",
+      "slug": "boards",
+      "name": "Bluebird Boards",
+      "publisher": "Bluebird Samples",
+      "version": "1.0.0",
+      "summary": "A simple kanban board for plans and projects.",
+      "description": "Move cards across To do, In progress and Done with drag and drop or one-tap buttons. See how much is finished at a glance.",
+      "whatsNew": "Move buttons for touch screens.",
+      "category": "productivity",
+      "tags": [
+        "planning",
+        "kanban",
+        "projects",
+        "tasks"
+      ],
+      "permissions": [
+        "app_storage"
+      ],
+      "ageRating": "3+",
+      "featured": false,
+      "editorsChoice": false,
+      "released": "2026-12-04",
+      "updated": "2026-12-04",
+      "heroColor": "#5c2d91",
+      "icon": "apps/boards/media/icon.png",
+      "hero": "apps/boards/media/hero.webp",
+      "screenshots": [
+        {
+          "url": "apps/boards/media/shot-1.webp",
+          "caption": "Light theme",
+          "style": "desktop-light"
+        },
+        {
+          "url": "apps/boards/media/shot-2.webp",
+          "caption": "Dark theme",
+          "style": "desktop-dark"
+        },
+        {
+          "url": "apps/boards/media/shot-3.webp",
+          "caption": "Made for phones",
+          "style": "phone-light"
+        },
+        {
+          "url": "apps/boards/media/shot-4.webp",
+          "caption": "Dark on the go",
+          "style": "phone-dark"
+        },
+        {
+          "url": "apps/boards/media/shot-5.webp",
+          "caption": "Everything in one window",
+          "style": "desktop-feature"
+        }
+      ],
+      "package": "apps/boards/BluebirdBoards.bpk",
+      "sizeBytes": 82311,
+      "sha256": "432f7a2f7a588a1957ea3a3fc57f5bda0f64d0c34faff1f16efc275f38606dd6"
+    },
+    {
+      "id": "io.github.trebronwayne.bluebird.calculator",
+      "slug": "calculator",
+      "name": "Bluebird Calculator",
+      "publisher": "Bluebird Samples",
+      "version": "1.0.0",
+      "summary": "Standard and scientific calculator with history.",
+      "description": "Everyday arithmetic and a full scientific mode with trigonometry, logarithms, powers and factorials. Tap a past result to reuse it, switch between degrees and radians, or type with a keyboard.",
+      "whatsNew": "Larger keys and clearer operators.",
+      "category": "utilities",
+      "tags": [
+        "math",
+        "numbers",
+        "everyday",
+        "scientific"
+      ],
+      "permissions": [],
+      "ageRating": "3+",
+      "featured": false,
+      "editorsChoice": true,
+      "released": "2026-10-20",
+      "updated": "2026-10-20",
+      "heroColor": "#2b6cb0",
+      "icon": "apps/calculator/media/icon.png",
+      "hero": "apps/calculator/media/hero.webp",
+      "screenshots": [
+        {
+          "url": "apps/calculator/media/shot-1.webp",
+          "caption": "Light theme",
+          "style": "desktop-light"
+        },
+        {
+          "url": "apps/calculator/media/shot-2.webp",
+          "caption": "Dark theme",
+          "style": "desktop-dark"
+        },
+        {
+          "url": "apps/calculator/media/shot-3.webp",
+          "caption": "Made for phones",
+          "style": "phone-light"
+        },
+        {
+          "url": "apps/calculator/media/shot-4.webp",
+          "caption": "Dark on the go",
+          "style": "phone-dark"
+        },
+        {
+          "url": "apps/calculator/media/shot-5.webp",
+          "caption": "Everything in one window",
+          "style": "desktop-feature"
+        }
+      ],
+      "package": "apps/calculator/BluebirdCalculator.bpk",
+      "sizeBytes": 83723,
+      "sha256": "b46d2273a9c173704bd07766573168fee47fc3c56395c4be5461b0a92ab094b6"
+    },
+    {
+      "id": "io.github.trebronwayne.bluebird.clock",
+      "slug": "clock",
+      "name": "Bluebird Clock",
+      "publisher": "Bluebird Samples",
+      "version": "1.0.0",
+      "summary": "World clock, stopwatch with laps, timer and focus sessions.",
+      "description": "See the time in the cities you care about, time anything with a stopwatch that records laps, count down with the timer, or stay on task with focus sessions.",
+      "whatsNew": "Lap times now show the gap to the previous lap.",
+      "category": "utilities",
+      "tags": [
+        "time",
+        "timer",
+        "focus",
+        "stopwatch"
+      ],
+      "permissions": [
+        "app_storage"
+      ],
+      "ageRating": "3+",
+      "featured": false,
+      "editorsChoice": false,
+      "released": "2026-11-09",
+      "updated": "2026-11-09",
+      "heroColor": "#7a4dc7",
+      "icon": "apps/clock/media/icon.png",
+      "hero": "apps/clock/media/hero.webp",
+      "screenshots": [
+        {
+          "url": "apps/clock/media/shot-1.webp",
+          "caption": "Light theme",
+          "style": "desktop-light"
+        },
+        {
+          "url": "apps/clock/media/shot-2.webp",
+          "caption": "Dark theme",
+          "style": "desktop-dark"
+        },
+        {
+          "url": "apps/clock/media/shot-3.webp",
+          "caption": "Made for phones",
+          "style": "phone-light"
+        },
+        {
+          "url": "apps/clock/media/shot-4.webp",
+          "caption": "Dark on the go",
+          "style": "phone-dark"
+        },
+        {
+          "url": "apps/clock/media/shot-5.webp",
+          "caption": "Everything in one window",
+          "style": "desktop-feature"
+        }
+      ],
+      "package": "apps/clock/BluebirdClock.bpk",
+      "sizeBytes": 94242,
+      "sha256": "607542c1aadfe44efe77a476599a43048a01e9cf6cf10055cbcbf96798ce702d"
+    },
+    {
+      "id": "io.github.trebronwayne.bluebird.converter",
+      "slug": "converter",
+      "name": "Bluebird Converter",
+      "publisher": "Bluebird Samples",
+      "version": "1.0.0",
+      "summary": "Convert length, mass, temperature, volume, speed, data and time.",
+      "description": "Switch between seven categories, swap units with one tap and see every unit at once. Works fully offline.",
+      "whatsNew": "Added data-size and speed units.",
+      "category": "utilities",
+      "tags": [
+        "math",
+        "units",
+        "everyday",
+        "travel"
+      ],
+      "permissions": [],
+      "ageRating": "3+",
+      "featured": false,
+      "editorsChoice": false,
+      "released": "2026-12-02",
+      "updated": "2026-12-02",
+      "heroColor": "#008272",
+      "icon": "apps/converter/media/icon.png",
+      "hero": "apps/converter/media/hero.webp",
+      "screenshots": [
+        {
+          "url": "apps/converter/media/shot-1.webp",
+          "caption": "Light theme",
+          "style": "desktop-light"
+        },
+        {
+          "url": "apps/converter/media/shot-2.webp",
+          "caption": "Dark theme",
+          "style": "desktop-dark"
+        },
+        {
+          "url": "apps/converter/media/shot-3.webp",
+          "caption": "Made for phones",
+          "style": "phone-light"
+        },
+        {
+          "url": "apps/converter/media/shot-4.webp",
+          "caption": "Dark on the go",
+          "style": "phone-dark"
+        },
+        {
+          "url": "apps/converter/media/shot-5.webp",
+          "caption": "Everything in one window",
+          "style": "desktop-feature"
+        }
+      ],
+      "package": "apps/converter/BluebirdConverter.bpk",
+      "sizeBytes": 79056,
+      "sha256": "e447f2e87cd9b8f5f3fedf64c65fecaee19d9547bbc087061552c8defb87b2b6"
+    },
+    {
+      "id": "io.github.trebronwayne.bluebird.game2048",
+      "slug": "game2048",
+      "name": "Bluebird 2048",
+      "publisher": "Bluebird Samples",
+      "version": "1.0.0",
+      "summary": "Slide and merge tiles to reach 2048.",
+      "description": "Swipe or use the arrow keys to merge matching tiles. Plan ahead, keep your biggest tile in a corner and beat your best score.",
+      "whatsNew": "Smoother swipe detection on phones.",
+      "category": "games",
+      "tags": [
+        "puzzle",
+        "numbers",
+        "logic",
+        "games"
+      ],
+      "permissions": [
+        "app_storage"
+      ],
+      "ageRating": "3+",
+      "featured": false,
+      "editorsChoice": false,
+      "released": "2026-11-28",
+      "updated": "2026-11-28",
+      "heroColor": "#edc22e",
+      "icon": "apps/game2048/media/icon.png",
+      "hero": "apps/game2048/media/hero.webp",
+      "screenshots": [
+        {
+          "url": "apps/game2048/media/shot-1.webp",
+          "caption": "Light theme",
+          "style": "desktop-light"
+        },
+        {
+          "url": "apps/game2048/media/shot-2.webp",
+          "caption": "Dark theme",
+          "style": "desktop-dark"
+        },
+        {
+          "url": "apps/game2048/media/shot-3.webp",
+          "caption": "Made for phones",
+          "style": "phone-light"
+        },
+        {
+          "url": "apps/game2048/media/shot-4.webp",
+          "caption": "Dark on the go",
+          "style": "phone-dark"
+        },
+        {
+          "url": "apps/game2048/media/shot-5.webp",
+          "caption": "Everything in one window",
+          "style": "desktop-feature"
+        }
+      ],
+      "package": "apps/game2048/Bluebird2048.bpk",
+      "sizeBytes": 90907,
+      "sha256": "3af97b1db5b6702ed15b417d626c1c6ec42c9d3f7d8eb22fc1c64c99cebb813b"
+    },
+    {
+      "id": "io.github.trebronwayne.bluebird.markdownpad",
+      "slug": "markdownpad",
+      "name": "Bluebird Markdown Pad",
+      "publisher": "Bluebird Samples",
+      "version": "1.0.0",
+      "summary": "Write Markdown with a live preview. Safe and offline.",
+      "description": "Edit on one side and see the formatted result on the other, or switch to a full-width editor or preview. Headings, lists, task lists, quotes, code blocks and links are supported, and pasted HTML can never run scripts.",
+      "whatsNew": "Task-list checkboxes in the preview.",
+      "category": "productivity",
+      "tags": [
+        "writing",
+        "markdown",
+        "text",
+        "developers",
+        "notes"
+      ],
+      "permissions": [
+        "app_storage"
+      ],
+      "ageRating": "3+",
+      "featured": true,
+      "editorsChoice": false,
+      "released": "2026-12-01",
+      "updated": "2026-12-01",
+      "heroColor": "#444b57",
+      "icon": "apps/markdownpad/media/icon.png",
+      "hero": "apps/markdownpad/media/hero.webp",
+      "screenshots": [
+        {
+          "url": "apps/markdownpad/media/shot-1.webp",
+          "caption": "Light theme",
+          "style": "desktop-light"
+        },
+        {
+          "url": "apps/markdownpad/media/shot-2.webp",
+          "caption": "Dark theme",
+          "style": "desktop-dark"
+        },
+        {
+          "url": "apps/markdownpad/media/shot-3.webp",
+          "caption": "Made for phones",
+          "style": "phone-light"
+        },
+        {
+          "url": "apps/markdownpad/media/shot-4.webp",
+          "caption": "Dark on the go",
+          "style": "phone-dark"
+        },
+        {
+          "url": "apps/markdownpad/media/shot-5.webp",
+          "caption": "Everything in one window",
+          "style": "desktop-feature"
+        }
+      ],
+      "package": "apps/markdownpad/BluebirdMarkdownPad.bpk",
+      "sizeBytes": 83917,
+      "sha256": "c29214de6e5e7b9d7247d2d6a7ac2825d65e5a192a373caf5bc578683c4bfde7"
+    },
+    {
+      "id": "io.github.trebronwayne.bluebird.minesweeper",
+      "slug": "minesweeper",
+      "name": "Bluebird Minesweeper",
+      "publisher": "Bluebird Samples",
+      "version": "1.0.0",
+      "summary": "The classic, with three levels and a flag mode for touch.",
+      "description": "Clear the field without touching a mine. Choose easy, medium or hard, long-press or use flag mode on touch screens, and chase your best time on every level.",
+      "whatsNew": "The first click is always safe.",
+      "category": "games",
+      "tags": [
+        "puzzle",
+        "classic",
+        "logic",
+        "games"
+      ],
+      "permissions": [
+        "app_storage"
+      ],
+      "ageRating": "3+",
+      "featured": true,
+      "editorsChoice": false,
+      "released": "2026-11-25",
+      "updated": "2026-11-25",
+      "heroColor": "#107c10",
+      "icon": "apps/minesweeper/media/icon.png",
+      "hero": "apps/minesweeper/media/hero.webp",
+      "screenshots": [
+        {
+          "url": "apps/minesweeper/media/shot-1.webp",
+          "caption": "Light theme",
+          "style": "desktop-light"
+        },
+        {
+          "url": "apps/minesweeper/media/shot-2.webp",
+          "caption": "Dark theme",
+          "style": "desktop-dark"
+        },
+        {
+          "url": "apps/minesweeper/media/shot-3.webp",
+          "caption": "Made for phones",
+          "style": "phone-light"
+        },
+        {
+          "url": "apps/minesweeper/media/shot-4.webp",
+          "caption": "Dark on the go",
+          "style": "phone-dark"
+        },
+        {
+          "url": "apps/minesweeper/media/shot-5.webp",
+          "caption": "Everything in one window",
+          "style": "desktop-feature"
+        }
+      ],
+      "package": "apps/minesweeper/BluebirdMinesweeper.bpk",
+      "sizeBytes": 89168,
+      "sha256": "4ec1ba76d9caec728fae167e456de34878ed338e88375129f3063c0830ddab0a"
+    },
+    {
+      "id": "io.github.trebronwayne.bluebird.notepad",
+      "slug": "notepad",
+      "name": "Bluebird Notepad",
+      "publisher": "Bluebird Samples",
+      "version": "1.0.0",
+      "summary": "Fast multi-document notepad with autosave, find and replace.",
+      "description": "A calm, fast place to write. Keep as many notes as you like, search and replace across a note, adjust the text size and word wrap, and never worry about saving: everything is stored automatically on your device.",
+      "whatsNew": "Smoother typing on large notes and a faster document list.",
+      "category": "productivity",
+      "tags": [
+        "notes",
+        "writing",
+        "text",
+        "offline"
+      ],
+      "permissions": [
+        "app_storage"
+      ],
+      "ageRating": "3+",
+      "featured": true,
+      "editorsChoice": true,
+      "released": "2026-10-12",
+      "updated": "2026-10-12",
+      "heroColor": "#0067c0",
+      "icon": "apps/notepad/media/icon.png",
+      "hero": "apps/notepad/media/hero.webp",
+      "screenshots": [
+        {
+          "url": "apps/notepad/media/shot-1.webp",
+          "caption": "Light theme",
+          "style": "desktop-light"
+        },
+        {
+          "url": "apps/notepad/media/shot-2.webp",
+          "caption": "Dark theme",
+          "style": "desktop-dark"
+        },
+        {
+          "url": "apps/notepad/media/shot-3.webp",
+          "caption": "Made for phones",
+          "style": "phone-light"
+        },
+        {
+          "url": "apps/notepad/media/shot-4.webp",
+          "caption": "Dark on the go",
+          "style": "phone-dark"
+        },
+        {
+          "url": "apps/notepad/media/shot-5.webp",
+          "caption": "Everything in one window",
+          "style": "desktop-feature"
+        }
+      ],
+      "package": "apps/notepad/BluebirdNotepad.bpk",
+      "sizeBytes": 78538,
+      "sha256": "139c80cb7e9d66514a3a8e4763f9ac97fc34271134706954f186d959c31c7417"
+    },
+    {
+      "id": "io.github.trebronwayne.bluebird.paint",
+      "slug": "paint",
+      "name": "Bluebird Paint",
+      "publisher": "Bluebird Samples",
+      "version": "1.0.0",
+      "summary": "Sketch with pens, shapes, fill and eraser.",
+      "description": "Draw freely with a brush, then add lines, rectangles and ellipses, flood-fill areas and rub out mistakes. Undo and redo as often as you like; your canvas is saved automatically.",
+      "whatsNew": "Faster flood fill and a custom colour picker.",
+      "category": "creativity",
+      "tags": [
+        "drawing",
+        "art",
+        "design",
+        "creative"
+      ],
+      "permissions": [
+        "app_storage"
+      ],
+      "ageRating": "3+",
+      "featured": true,
+      "editorsChoice": true,
+      "released": "2026-11-15",
+      "updated": "2026-11-15",
+      "heroColor": "#d83b01",
+      "icon": "apps/paint/media/icon.png",
+      "hero": "apps/paint/media/hero.webp",
+      "screenshots": [
+        {
+          "url": "apps/paint/media/shot-1.webp",
+          "caption": "Light theme",
+          "style": "desktop-light"
+        },
+        {
+          "url": "apps/paint/media/shot-2.webp",
+          "caption": "Dark theme",
+          "style": "desktop-dark"
+        },
+        {
+          "url": "apps/paint/media/shot-3.webp",
+          "caption": "Made for phones",
+          "style": "phone-light"
+        },
+        {
+          "url": "apps/paint/media/shot-4.webp",
+          "caption": "Dark on the go",
+          "style": "phone-dark"
+        },
+        {
+          "url": "apps/paint/media/shot-5.webp",
+          "caption": "Everything in one window",
+          "style": "desktop-feature"
+        }
+      ],
+      "package": "apps/paint/BluebirdPaint.bpk",
+      "sizeBytes": 97636,
+      "sha256": "b7d97c4fe7151b96aad086d50fa0a546380bfed3e33c60ca0184c1f40786d46a"
+    },
+    {
+      "id": "io.github.trebronwayne.bluebird.stickynotes",
+      "slug": "stickynotes",
+      "name": "Bluebird Sticky Notes",
+      "publisher": "Bluebird Samples",
+      "version": "1.0.0",
+      "summary": "Colourful sticky notes you can pin, recolour and search.",
+      "description": "Jot things down the moment you think of them. Pick a colour for every note, pin the important ones to the top and search them all in a second.",
+      "whatsNew": "Six new note colours.",
+      "category": "productivity",
+      "tags": [
+        "notes",
+        "quick",
+        "desktop",
+        "reminders"
+      ],
+      "permissions": [
+        "app_storage"
+      ],
+      "ageRating": "3+",
+      "featured": false,
+      "editorsChoice": false,
+      "released": "2026-11-22",
+      "updated": "2026-11-22",
+      "heroColor": "#f2b800",
+      "icon": "apps/stickynotes/media/icon.png",
+      "hero": "apps/stickynotes/media/hero.webp",
+      "screenshots": [
+        {
+          "url": "apps/stickynotes/media/shot-1.webp",
+          "caption": "Light theme",
+          "style": "desktop-light"
+        },
+        {
+          "url": "apps/stickynotes/media/shot-2.webp",
+          "caption": "Dark theme",
+          "style": "desktop-dark"
+        },
+        {
+          "url": "apps/stickynotes/media/shot-3.webp",
+          "caption": "Made for phones",
+          "style": "phone-light"
+        },
+        {
+          "url": "apps/stickynotes/media/shot-4.webp",
+          "caption": "Dark on the go",
+          "style": "phone-dark"
+        },
+        {
+          "url": "apps/stickynotes/media/shot-5.webp",
+          "caption": "Everything in one window",
+          "style": "desktop-feature"
+        }
+      ],
+      "package": "apps/stickynotes/BluebirdStickyNotes.bpk",
+      "sizeBytes": 76060,
+      "sha256": "1011982cd414dcddcefb51e11550a1398641d24cefef463e2fcfc6c9b2cf8f6b"
+    },
+    {
+      "id": "io.github.trebronwayne.bluebird.tasks",
+      "slug": "tasks",
+      "name": "Bluebird To Do",
+      "publisher": "Bluebird Samples",
+      "version": "1.0.0",
+      "summary": "Plan your day with lists, due dates and important tasks.",
+      "description": "Capture what matters and see what is next. My Day, Important, Planned and All tasks keep everything organised, with due dates, overdue highlighting and a progress bar that shows how much you have finished.",
+      "whatsNew": "New date picker and an overdue indicator.",
+      "category": "productivity",
+      "tags": [
+        "tasks",
+        "planning",
+        "daily",
+        "reminders"
+      ],
+      "permissions": [
+        "app_storage"
+      ],
+      "ageRating": "3+",
+      "featured": true,
+      "editorsChoice": true,
+      "released": "2026-11-02",
+      "updated": "2026-11-02",
+      "heroColor": "#2564cf",
+      "icon": "apps/tasks/media/icon.png",
+      "hero": "apps/tasks/media/hero.webp",
+      "screenshots": [
+        {
+          "url": "apps/tasks/media/shot-1.webp",
+          "caption": "Light theme",
+          "style": "desktop-light"
+        },
+        {
+          "url": "apps/tasks/media/shot-2.webp",
+          "caption": "Dark theme",
+          "style": "desktop-dark"
+        },
+        {
+          "url": "apps/tasks/media/shot-3.webp",
+          "caption": "Made for phones",
+          "style": "phone-light"
+        },
+        {
+          "url": "apps/tasks/media/shot-4.webp",
+          "caption": "Dark on the go",
+          "style": "phone-dark"
+        },
+        {
+          "url": "apps/tasks/media/shot-5.webp",
+          "caption": "Everything in one window",
+          "style": "desktop-feature"
+        }
+      ],
+      "package": "apps/tasks/BluebirdToDo.bpk",
+      "sizeBytes": 89579,
+      "sha256": "53f2ce74815e0e25b9b75e52d8099b23219a49da0e0cd2b64e9efeb6aab4ea9f"
+    },
+    {
+      "id": "io.github.trebronwayne.bluebird.wallet",
+      "slug": "wallet",
+      "name": "Bluebird Wallet",
+      "publisher": "Bluebird Samples",
+      "version": "1.0.0",
+      "summary": "Track income and spending by category.",
+      "description": "Record what comes in and what goes out, see the month at a glance with a category breakdown, and keep your numbers private on your own device.",
+      "whatsNew": "Choose any currency code.",
+      "category": "finance",
+      "tags": [
+        "money",
+        "budget",
+        "finance",
+        "planning"
+      ],
+      "permissions": [
+        "app_storage"
+      ],
+      "ageRating": "3+",
+      "featured": true,
+      "editorsChoice": false,
+      "released": "2026-12-03",
+      "updated": "2026-12-03",
+      "heroColor": "#0f7b6c",
+      "icon": "apps/wallet/media/icon.png",
+      "hero": "apps/wallet/media/hero.webp",
+      "screenshots": [
+        {
+          "url": "apps/wallet/media/shot-1.webp",
+          "caption": "Light theme",
+          "style": "desktop-light"
+        },
+        {
+          "url": "apps/wallet/media/shot-2.webp",
+          "caption": "Dark theme",
+          "style": "desktop-dark"
+        },
+        {
+          "url": "apps/wallet/media/shot-3.webp",
+          "caption": "Made for phones",
+          "style": "phone-light"
+        },
+        {
+          "url": "apps/wallet/media/shot-4.webp",
+          "caption": "Dark on the go",
+          "style": "phone-dark"
+        },
+        {
+          "url": "apps/wallet/media/shot-5.webp",
+          "caption": "Everything in one window",
+          "style": "desktop-feature"
+        }
+      ],
+      "package": "apps/wallet/BluebirdWallet.bpk",
+      "sizeBytes": 82557,
+      "sha256": "3c0b6268e830bcf3aeda4c5d121e1ffa94c49caccb385e25c08c96e4797c69f6"
+    }
+  ]
+}

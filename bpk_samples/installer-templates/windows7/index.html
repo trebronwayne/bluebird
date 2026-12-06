@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setup</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<main class="w7">
+  <section data-page="welcome" class="page">
+    <div class="main">
+      <img class="ico" data-fill-icon width="48" height="48">
+      <div class="col">
+        <h1>Do you want to install <span data-fill="name"></span>?</h1>
+        <p>Publisher: <b data-fill="publisher"></b> · Version <span data-fill="version"></span></p>
+        <p class="desc" data-if-desc data-fill="description"></p>
+        <p class="cap">This app will be allowed to:</p><ul data-perms="li"></ul>
+      </div>
+    </div>
+    <div class="cmd"><a class="link" href="#" data-go="page:options">Customize…</a><span class="gap"></span><button class="w7b def" data-go="install">Install</button><button class="w7b" data-go="cancel">Cancel</button></div>
+  </section>
+
+  <section data-page="options" class="page">
+    <div class="main"><div class="col">
+      <h1>Choose how to install</h1>
+      <label class="lbl">Install location</label>
+      <div class="row"><input class="field" data-bind-path spellcheck="false"><button class="w7b" data-go="browse">Browse…</button></div>
+      <div class="folders" data-folders hidden></div><p class="err" data-path-error hidden></p>
+      <label class="ck"><input type="checkbox" data-opt="addToStart"><i></i>Add to the Start menu</label>
+      <label class="ck"><input type="checkbox" data-opt="pinToTaskbar"><i></i>Pin to the taskbar</label>
+      <label class="ck"><input type="checkbox" data-opt="createDesktopShortcut"><i></i>Create a desktop shortcut</label>
+    </div></div>
+    <div class="cmd"><span class="gap"></span><button class="w7b def" data-go="install">Install</button><button class="w7b" data-go="page:welcome">Back</button></div>
+  </section>
+
+  <!-- Windows 7 "Please wait while Windows configures…" -->
+  <section data-page="progress" class="page">
+    <div class="main prog">
+      <img class="ico" data-fill-icon width="40" height="40">
+      <div class="col">
+        <p>Please wait while Windows configures <b data-fill="name"></b></p>
+        <p class="lbl2" data-label>Gathering required information…</p>
+        <div class="bar" data-progress><i></i></div>
+      </div>
+    </div>
+    <div class="cmd"><span class="gap"></span><button class="w7b" disabled>Cancel</button></div>
+  </section>
+
+  <section data-page="done" class="page">
+    <div class="main"><img class="ico" data-fill-icon width="48" height="48"><div class="col"><h1><span data-fill="name"></span> was installed</h1><p>You can start it from the places you selected.</p></div></div>
+    <div class="cmd"><span class="gap"></span><button class="w7b def" data-go="finish">Close</button></div>
+  </section>
+
+  <section data-page="error" class="page">
+    <div class="main"><div class="col"><h1>Setup could not finish</h1><p class="err" data-fill-error></p></div></div>
+    <div class="cmd"><span class="gap"></span><button class="w7b def" data-go="retry">Try again</button><button class="w7b" data-go="cancel">Close</button></div>
+  </section>
+</main>
+<script src="installer.js"></script>
+</body></html>

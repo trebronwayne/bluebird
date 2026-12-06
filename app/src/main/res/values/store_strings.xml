@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings for the Bluebird Store. Separate file so existing translations are untouched; other locales
+     fall back to English until translated (MissingTranslation is ignored so release lint keeps passing). -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- navigation + search -->
+    <string name="store_nav_home">Home</string>
+    <string name="store_nav_apps">Apps</string>
+    <string name="store_nav_games">Games</string>
+    <string name="store_nav_library">Library</string>
+    <string name="store_search_hint">Search apps, games and more</string>
+    <string name="store_apps_title">Apps</string>
+    <string name="store_games_title">Games</string>
+
+    <!-- button states -->
+    <string name="store_get">Get</string>
+    <string name="store_install">Install</string>
+    <string name="store_update">Update</string>
+    <string name="store_open">Open</string>
+    <string name="store_retry">Retry</string>
+    <string name="store_verifying">Verifying…</string>
+
+    <!-- home -->
+    <string name="store_picked_for_you">Picked for you</string>
+    <string name="store_because_you_use">Because you use %1$s</string>
+    <string name="store_new_noteworthy">New &amp; noteworthy</string>
+    <string name="store_more_in">More in %1$s</string>
+    <string name="store_see_all">See all</string>
+    <string name="store_editors_choice">Editor’s choice</string>
+    <string name="store_browse_categories">Browse categories</string>
+    <string name="store_reason_interest">Because you like %1$s</string>
+    <string name="store_reason_similar">Similar to apps you use</string>
+    <string name="store_reason_new">New</string>
+    <string name="store_reason_editor">Editor’s choice</string>
+    <string name="store_reason_discovery">Something different</string>
+    <string name="store_personal_note">Recommendations use activity on this device only.</string>
+    <string name="store_manage">Manage</string>
+    <string name="store_onboard_title">What do you like?</string>
+    <string name="store_onboard_body">Pick a few topics and the Store will tailor what it shows. This stays on your device.</string>
+    <string name="store_onboard_done">Done</string>
+
+    <!-- browse / search -->
+    <string name="store_all">All</string>
+    <string name="store_sort_recommended">Recommended</string>
+    <string name="store_sort_newest">Newest</string>
+    <string name="store_sort_az">A–Z</string>
+    <string name="store_no_apps">Nothing here yet</string>
+    <string name="store_results_for">Results for “%1$s”</string>
+    <string name="store_no_results">No results for “%1$s”</string>
+    <string name="store_no_results_hint">Try a different word, or browse by category.</string>
+
+    <!-- library -->
+    <string name="store_library_title">Library</string>
+    <string name="store_updates_available">Updates available</string>
+    <string name="store_installed">Installed</string>
+    <string name="store_check_updates">Check for updates</string>
+    <string name="store_update_all">Update all</string>
+    <string name="store_library_empty">Apps you install will appear here.</string>
+    <string name="store_not_in_store">Not in the Store</string>
+
+    <!-- product page -->
+    <string name="store_free">Free</string>
+    <string name="store_age">Age %1$s</string>
+    <string name="store_screenshots">Screenshots</string>
+    <string name="store_description">Description</string>
+    <string name="store_whats_new">What’s new</string>
+    <string name="store_permissions">This app can</string>
+    <string name="store_no_permissions">Runs in Bluebird’s sandbox without extra permissions</string>
+    <string name="store_details">Details</string>
+    <string name="store_version">Version</string>
+    <string name="store_publisher">Publisher</string>
+    <string name="store_released">Released</string>
+    <string name="store_updated">Updated</string>
+    <string name="store_category">Category</string>
+    <string name="store_size">Size</string>
+    <string name="store_package_id">Package ID</string>
+    <string name="store_sha">SHA-256</string>
+    <string name="store_more_like_this">More like this</string>
+    <string name="store_not_interested">Not interested in this app</string>
+    <string name="store_installed_version">Installed version %1$s</string>
+    <string name="store_installer_opened">Installer opened. Finish installing in the installer window.</string>
+    <string name="store_shot_counter">%1$d / %2$d</string>
+
+    <!-- states -->
+    <string name="store_offline_banner">You’re offline. Showing the last saved catalog.</string>
+    <string name="store_error_title">The Store couldn’t load</string>
+
+    <!-- account (the local Bluebird user) -->
+    <string name="store_account_local">Local account</string>
+    <string name="store_account_local_note">Your profile, interests and history stay on this device. Nothing is uploaded.</string>
+    <string name="store_personalize">Recommendations for you</string>
+    <string name="store_personalize_note">Use what you view and install to choose apps for you. Turn off to see the same list as everyone.</string>
+    <string name="store_interests">Interests</string>
+    <string name="store_reset_reco">Reset recommendations</string>
+    <string name="store_dismissed_count">Hidden apps: %1$d</string>
+    <string name="store_clear_dismissed">Show them again</string>
+    <string name="store_clear_downloads">Clear downloaded installers</string>
+    <string name="store_downloads_cleared">Downloaded installers cleared.</string>
+    <string name="store_source">Store source</string>
+    <string name="store_source_save">Save</string>
+    <string name="store_source_default">Use default</string>
+    <string name="store_profile_id">Profile ID %1$s</string>
+</resources>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setup</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<main class="inno">
+  <header class="hdr"><div class="ht"><b data-title>Ready to Install</b><p data-sub>Setup is now ready to begin installing the application on your computer.</p></div><img data-fill-icon width="55" height="55"></header>
+  <div class="body">
+    <section data-page="welcome" class="page wel">
+      <aside class="banner"><img data-fill-icon width="64" height="64"></aside>
+      <div class="wt">
+        <h2>Welcome to the <span data-fill="name"></span> Setup Wizard</h2>
+        <p>This will install <b data-fill="name"></b> version <span data-fill="version"></span> on your computer.</p>
+        <p data-if-desc data-fill="description"></p>
+        <p>It is recommended that you close all other applications before continuing.</p>
+        <p>Click Next to continue, or Cancel to exit Setup.</p>
+      </div>
+    </section>
+    <section data-page="location" class="page">
+      <p>Setup will install <b data-fill="name"></b> into the following folder.</p>
+      <p>To continue, click Next. If you would like to select a different folder, click Browse.</p>
+      <div class="row"><input class="field" data-bind-path spellcheck="false"><button class="ib" data-go="browse">Browse…</button></div>
+      <div class="folders" data-folders hidden></div><p class="err" data-path-error hidden></p>
+      <p class="disk">At least <span data-fill="size"></span> of free disk space is required.</p>
+    </section>
+    <section data-page="tasks" class="page">
+      <p>Which additional tasks should be performed?</p>
+      <p>Select the additional tasks you would like Setup to perform while installing <b data-fill="name"></b>, then click Next.</p>
+      <p class="grp">Shortcuts:</p>
+      <label class="ck"><input type="checkbox" data-opt="addToStart"><i></i>Add to the Start menu</label>
+      <label class="ck"><input type="checkbox" data-opt="pinToTaskbar"><i></i>Pin to the taskbar</label>
+      <label class="ck"><input type="checkbox" data-opt="createDesktopShortcut"><i></i>Create a desktop shortcut</label>
+    </section>
+    <section data-page="ready" class="page">
+      <p>Click Install to continue with the installation, or click Back if you want to review or change any settings.</p>
+      <pre class="memo" id="memo"></pre>
+    </section>
+    <section data-page="progress" class="page">
+      <p>Please wait while Setup installs <b data-fill="name"></b> on your computer.</p>
+      <p class="lab" data-label>Extracting files…</p>
+      <div class="bar" data-progress><i></i></div>
+    </section>
+    <section data-page="done" class="page wel">
+      <aside class="banner"><img data-fill-icon width="64" height="64"></aside>
+      <div class="wt"><h2>Completing the <span data-fill="name"></span> Setup Wizard</h2><p>Setup has finished installing <b data-fill="name"></b> on your computer.</p><p>Click Finish to exit Setup.</p></div>
+    </section>
+    <section data-page="error" class="page">
+      <p><b>Setup was unable to complete the installation.</b></p><p class="err" data-fill-error></p>
+    </section>
+  </div>
+  <footer class="foot"><button class="ib" data-btn="back">&lt; Back</button><button class="ib" data-btn="next">Next &gt;</button><button class="ib" data-btn="cancel">Cancel</button></footer>
+</main>
+<script src="installer.js"></script>
+</body></html>

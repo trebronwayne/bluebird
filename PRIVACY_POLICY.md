@@ -1,7 +1,7 @@
 # Bluebird Privacy Policy
 
 **Effective date:** 4 December 2026
-**Last updated:** 4 December 2026
+**Last updated:** 6 December 2026
 
 This Privacy Policy explains what information the Bluebird launcher application ("**Bluebird**", the "**App**") collects, how it is used, who receives it, and the choices available to you. "**We**", "**us**" and "**our**" refer to the Bluebird project maintainers (see [Section 14](#14-contact-us)).
 
@@ -30,6 +30,7 @@ Bluebird stores the following **locally**. We do not receive it.
 - **Preferences and layout:** theme, window and taskbar settings, pinned items, widget choices, and similar settings.
 - **Bluebird Storage:** the folder structure Bluebird creates for installed apps, the package registry, cached copies of installed packages (used for reinstalling), and the permission decisions you make for each app.
 - **App data and logs:** data that a BPK app saves in its own storage area, and diagnostic logs written on your device for apps that have the logging capability.
+- **Store profile:** if you use the Bluebird Store, a random profile identifier, the interests you tick, the Store's interest scores (built from the apps you view, search for or install, and fading over weeks), apps you mark "Not interested", and which apps were recently shown. These are kept only on your device and are never uploaded. You can turn personalisation off, reset it, or clear it from the Store's account panel.
 - **Files and media:** where you grant file or media access, Bluebird reads or lists files on your device in order to show them to you (for example in the file explorer, media player or app pickers). File contents are not uploaded by Bluebird.
 
 You can remove this data by clearing the App's storage in Android settings or by uninstalling the App.
@@ -73,12 +74,22 @@ Some features contact third-party services directly from your device. Each of th
 | Finance widget | Stooq | The list of market symbols shown in the widget. |
 | News widget | BBC News RSS feed | A standard request for the public feed. |
 | Update checks and package updates | GitHub or an HTTPS feed configured for an app | A standard request; package updates are verified by SHA-256 hash. |
+| Bluebird Store | GitHub (raw.githubusercontent.com), or a catalog address you configure in the Store | A standard request for the catalog, images and any package you choose to download. **No profile, interests, history or device information is included.** |
 
 If you do not use a feature, or do not grant the related permission, the corresponding request is not made.
 
 ### 3.5 BPK apps
 
 A **BPK app** is a package created by a third party and installed into Bluebird. Bluebird runs it in a sandbox and gives it access only to the capabilities you allow (Section 5). A BPK app that you allow to use the Internet may send information to its own servers; **we do not control and are not responsible for the privacy practices of BPK apps.** Review the publisher's own privacy policy before granting access.
+
+
+### 3.6 The Bluebird Store
+
+The Bluebird Store lets you browse and download BPK apps. To do so it downloads a public **catalog** (a list of apps with descriptions, icons and screenshots) and, when you tap **Get**, the package file. These requests go to GitHub (or to a catalog address you choose in the Store's settings) and reveal your IP address, as any web request does.
+
+**Recommendations are computed on your device.** The Store orders its shelves using your Store profile (Section 2) together with which Bluebird apps you have installed and how often you open them. This information is **not sent** to us, to GitHub or to anyone else, and the catalog request is identical for every user. Turning off *Recommendations for you* shows everyone the same neutral list and stops the Store from learning.
+
+**Integrity checks.** A downloaded package is accepted only if its SHA-256 hash and the app identifier inside it match the catalog. This confirms the file is the one the catalog describes; it is not a guarantee that the app is safe (see the Terms and Conditions).
 
 ---
 

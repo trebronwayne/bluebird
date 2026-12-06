@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setup</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<main class="vw">
+  <!-- Windows Media Player 11 style: Express / Custom -->
+  <section data-page="welcome" class="page">
+    <div class="main">
+      <h1>Welcome to <span data-fill="name"></span></h1>
+      <p class="lead">Choose the setup settings for this install.</p>
+      <label class="opt"><input type="radio" name="mode" value="express" data-express checked><i></i>
+        <span><b>Express Settings (Recommended)</b><small>Install to the default location and add <span data-fill="name"></span> to the Start menu.</small></span></label>
+      <label class="opt"><input type="radio" name="mode" value="custom" data-express><i></i>
+        <span><b>Custom Settings</b><small>Choose the install location and where the app should appear.</small></span></label>
+      <p class="meta"><span data-fill="publisher"></span> · Version <span data-fill="version"></span> · <span data-fill="size"></span></p>
+      <p class="meta" data-if-desc data-fill="description"></p>
+      <p class="meta">This app will be allowed to:</p><ul class="meta" data-perms="li"></ul>
+    </div>
+    <div class="cmd"><span class="gap"></span><button class="vb def" id="go1" data-go="install">Install</button><button class="vb" data-go="cancel">Cancel</button></div>
+  </section>
+
+  <section data-page="custom" class="page">
+    <div class="main">
+      <h1>Custom Settings</h1>
+      <label class="lbl">Install location</label>
+      <div class="row"><input class="field" data-bind-path spellcheck="false"><button class="vb" data-go="browse">Browse…</button></div>
+      <div class="folders" data-folders hidden></div><p class="err" data-path-error hidden></p>
+      <p class="lbl">Show <span data-fill="name"></span>:</p>
+      <label class="ck"><input type="checkbox" data-opt="addToStart"><i></i>In the Start menu</label>
+      <label class="ck"><input type="checkbox" data-opt="pinToTaskbar"><i></i>On the taskbar</label>
+      <label class="ck"><input type="checkbox" data-opt="createDesktopShortcut"><i></i>On the desktop</label>
+    </div>
+    <div class="cmd"><span class="gap"></span><button class="vb" data-go="page:welcome">&lt; Back</button><button class="vb def" data-go="install">Install</button><button class="vb" data-go="cancel">Cancel</button></div>
+  </section>
+
+  <section data-page="progress" class="page">
+    <div class="main mid">
+      <h1>Installing <span data-fill="name"></span></h1>
+      <p data-label>Preparing installation…</p>
+      <div class="bar" data-progress><i></i></div>
+      <p class="meta"><b data-percent>0%</b> complete</p>
+    </div>
+    <div class="cmd"><span class="gap"></span><button class="vb" disabled>Cancel</button></div>
+  </section>
+
+  <!-- WiX style finish: left banner + "Completing the … Setup Wizard" -->
+  <section data-page="done" class="page wix">
+    <div class="split">
+      <aside class="banner"><img data-fill-icon width="64" height="64"></aside>
+      <div class="main">
+        <h2>Completing the <span data-fill="name"></span> Setup Wizard</h2>
+        <p>Click the Finish button to exit the Setup Wizard.</p>
+        <p class="meta"><span data-fill="path"></span></p>
+      </div>
+    </div>
+    <div class="cmd"><span class="gap"></span><button class="vb def" data-go="finish">Finish</button></div>
+  </section>
+
+  <section data-page="error" class="page">
+    <div class="main"><h1>Setup could not finish</h1><p class="err" data-fill-error></p></div>
+    <div class="cmd"><span class="gap"></span><button class="vb def" data-go="retry">Try again</button><button class="vb" data-go="cancel">Close</button></div>
+  </section>
+</main>
+<script src="installer.js"></script>
+</body></html>

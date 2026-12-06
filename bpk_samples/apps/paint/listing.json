@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "category": "creativity",
+  "tags": [
+    "drawing",
+    "art",
+    "design",
+    "creative"
+  ],
+  "summary": "Sketch with pens, shapes, fill and eraser.",
+  "description": "Draw freely with a brush, then add lines, rectangles and ellipses, flood-fill areas and rub out mistakes. Undo and redo as often as you like; your canvas is saved automatically.",
+  "whatsNew": "Faster flood fill and a custom colour picker.",
+  "ageRating": "3+",
+  "heroColor": "#d83b01",
+  "featured": true,
+  "editorsChoice": true,
+  "released": "2026-11-15",
+  "updated": "2026-11-15"
+}

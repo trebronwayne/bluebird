@@ -1,0 +1,57 @@
+/* Windows Vista (WMP 11 setup) + WiX finish page.
+   white body · footer #f0f0f0 / #dfdfdf line · Vista buttons · green bar shared with Windows 7 sampling */
+:root{--text:#000;--head:#003399;--link:#0066cc;--cmd:#f0f0f0;--cmdline:#dfdfdf;color-scheme:light}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:#fff;color:var(--text);font:12px/16px "Segoe UI",Roboto,system-ui,sans-serif;overflow:hidden}
+.vw{height:100%;position:relative}
+.page{position:absolute;inset:0;display:flex;flex-direction:column}.page[hidden]{display:none}
+.main{flex:1;padding:20px 26px;overflow:hidden;min-height:0;display:flex;flex-direction:column;gap:6px}
+.mid{justify-content:center}
+h1{margin:0 0 2px;font-weight:400;font-size:19px;line-height:24px;color:var(--head)}
+h2{margin:0 0 10px;font-weight:700;font-size:13px;line-height:18px}
+p{margin:0}.lead{margin-bottom:8px}.meta{color:#555;font-size:11px}ul.meta{margin:0;padding-left:18px}
+.opt{display:flex;gap:10px;padding:8px 10px;border:1px solid transparent;border-radius:3px;cursor:pointer;align-items:flex-start}
+.opt:hover{background:#eaf6fd;border-color:#b8d6fb}
+.opt input{position:absolute;opacity:0}
+.opt i{width:14px;height:14px;border-radius:50%;border:1px solid #8e8f8f;background:radial-gradient(#fff,#e1e1e1);flex:none;margin-top:2px;display:grid;place-items:center}
+.opt input:checked+i::after{content:"";width:6px;height:6px;border-radius:50%;background:#1e7145}
+.opt input:checked~span b{color:var(--head)}
+.opt b{display:block}.opt small{display:block;color:#444;font-size:11px;margin-top:2px}
+.cmd{flex:none;display:flex;gap:8px;padding:12px 16px;background:var(--cmd);border-top:1px solid var(--cmdline);align-items:center}
+.gap{flex:1}
+.vb{min-width:75px;height:23px;padding:0 12px;font:inherit;color:#000;border:1px solid #707070;border-radius:3px;cursor:pointer;background:linear-gradient(#f2f2f2 0%,#ebebeb 49%,#ddd 50%,#cfcfcf 100%)}
+.vb:hover{border-color:#3c7fb1;background:linear-gradient(#eaf6fd 0%,#d9f0fc 49%,#bee6fd 50%,#a7d9f5 100%)}
+.vb.def{border-color:#3c7fb1;box-shadow:inset 0 0 0 1px #98d1ef}
+.vb:disabled{color:#838383;border-color:#adb2b5;background:#f4f4f4;pointer-events:none;box-shadow:none}
+.vb:focus-visible{outline:1px dotted #000;outline-offset:-4px}
+.lbl{margin-top:8px;font-weight:600}
+.row{display:flex;gap:8px}
+.field{flex:1;min-width:0;height:23px;border:1px solid #abadb3;border-top-color:#8e8f8f;background:#fff;font:inherit;padding:0 4px;color:#000}
+.folders{border:1px solid #abadb3;max-height:90px;overflow:hidden}
+.folder{display:block;width:100%;text-align:left;border:0;background:#fff;padding:3px 6px;font:inherit;cursor:pointer}.folder:hover{background:#cce8ff}.folder small{margin-left:8px;color:#666}
+.err{color:#c00}
+.ck{display:flex;align-items:center;gap:7px;margin:3px 0;cursor:pointer}.ck input{position:absolute;opacity:0}
+.ck i{width:13px;height:13px;border:1px solid #8e8f8f;background:linear-gradient(135deg,#ddd,#fff);flex:none;display:grid;place-items:center}
+.ck input:checked+i::after{content:"";width:3px;height:7px;border:solid #1e7145;border-width:0 2px 2px 0;transform:rotate(45deg)}
+/* same green bar as Windows 7 */
+.bar{height:15px;border:1px solid #bcbcbc;border-radius:2px;position:relative;overflow:hidden;margin:6px 0;
+  background:linear-gradient(#e8e8e8 0%,#dadada 40%,#c9c9c9 62%,#cdcdcd 75%,#e0e0e0 100%)}
+.bar i{position:absolute;left:0;top:0;bottom:0;width:var(--p,0%);transition:width .25s ease;border-right:1px solid #6aa56f;overflow:hidden;
+  background:linear-gradient(#d6fcd5 0%,#b0f1bb 22%,#9bfcab 36%,#58e572 44%,#14c831 52%,#00d326 64%,#0bd22d 78%,#2edb4b 90%,#3fc155 100%)}
+.bar i::after{content:"";position:absolute;top:0;bottom:0;width:60px;left:-60px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);animation:glow 1.6s linear infinite}
+@keyframes glow{to{left:100%}}
+/* WiX finish layout */
+.split{flex:1;display:flex;min-height:0}
+.banner{width:150px;flex:none;background:linear-gradient(170deg,#0a2f6b,#1c63c9 60%,#8cc3ff);display:grid;place-items:center}
+.banner img{filter:drop-shadow(0 2px 6px rgba(0,0,0,.4));object-fit:contain}
+
+/* Bluebird installer: fixed-size window, never scrolls, anchored to the viewport (all templates) */
+html{position:fixed;inset:0;width:100%;height:100%;overflow:hidden}
+body{position:absolute;inset:0;margin:0;height:auto;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+input,textarea{-webkit-user-select:text;user-select:text}
+[data-fill="description"]{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+[data-fill="description"][hidden]{display:none}
+[data-fill-error]{overflow-wrap:anywhere;max-height:7.5em;overflow:hidden}
+.folders{max-height:none !important;overflow:visible !important}
+.folder small{display:none !important}

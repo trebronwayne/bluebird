@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "category": "utilities",
+  "tags": [
+    "time",
+    "timer",
+    "focus",
+    "stopwatch"
+  ],
+  "summary": "World clock, stopwatch with laps, timer and focus sessions.",
+  "description": "See the time in the cities you care about, time anything with a stopwatch that records laps, count down with the timer, or stay on task with focus sessions.",
+  "whatsNew": "Lap times now show the gap to the previous lap.",
+  "ageRating": "3+",
+  "heroColor": "#7a4dc7",
+  "featured": false,
+  "editorsChoice": false,
+  "released": "2026-11-09",
+  "updated": "2026-11-09"
+}

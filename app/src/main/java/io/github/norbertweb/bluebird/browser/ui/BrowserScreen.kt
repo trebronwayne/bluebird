@@ -185,6 +185,16 @@ fun BrowserScreen(isDark1: Boolean) {
         }
     }
 
+    // Links handed over from elsewhere in Bluebird (e.g. a notification button). Opens in a new tab;
+    // if the tab limit is reached the active tab is used instead. Runs when the browser first appears
+    // as well, so a link sent while the window was closed is not lost.
+    val pendingLink = BrowserLinks.pendingUrl
+    LaunchedEffect(pendingLink) {
+        val url = pendingLink ?: return@LaunchedEffect
+        if (tabs.size < MAX_TABS) newTab(url) else navigate(url)
+        BrowserLinks.consume()
+    }
+
     // ───────── WebView events (tab-id based, safe for background tabs) ─────────
     val events = remember {
         object : WebTabEvents {

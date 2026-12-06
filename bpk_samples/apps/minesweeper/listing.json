@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "category": "games",
+  "tags": [
+    "puzzle",
+    "classic",
+    "logic",
+    "games"
+  ],
+  "summary": "The classic, with three levels and a flag mode for touch.",
+  "description": "Clear the field without touching a mine. Choose easy, medium or hard, long-press or use flag mode on touch screens, and chase your best time on every level.",
+  "whatsNew": "The first click is always safe.",
+  "ageRating": "3+",
+  "heroColor": "#107c10",
+  "featured": true,
+  "editorsChoice": false,
+  "released": "2026-11-25",
+  "updated": "2026-11-25"
+}

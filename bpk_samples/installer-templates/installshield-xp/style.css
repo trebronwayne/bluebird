@@ -1,0 +1,63 @@
+/* InstallShield Wizard (Windows XP) — values sampled from the reference:
+   body #ebe8ef · header #fff · bar border #666668 on #fff track ·
+   green blocks: vertical gradient #7acd95 → #23bc2e → #3fe756 → #2cc044 → #238d35 · 6px block + 2px gap */
+:root{--body:#ebe8ef;--text:#000;--line:#c3c3c3;--bdr:#003c74;--bdr-off:#c5c9d4;--off:#aca899;color-scheme:light}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--body);color:var(--text);font:11px/15px Tahoma,"Segoe UI",Verdana,Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+.tb{height:30px;flex:none;display:flex;align-items:center;gap:6px;padding:0 6px 0 8px;color:#fff;font:700 13px Trebuchet MS,Tahoma,sans-serif;text-shadow:1px 1px #364f77;
+  background:linear-gradient(#a8cdfa 0%,#74abee 14%,#6baadd 55%,#5a97e3 85%,#4a7fd0 100%);border-bottom:1px solid #3254ae}
+.tb[hidden]{display:none}
+.tb b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctl{display:flex;gap:2px}.ctl i{width:21px;height:21px;border:1px solid #fff;border-radius:3px;background:linear-gradient(135deg,#6aa4f0,#2a62c9)}
+.ctl i.x{background:linear-gradient(135deg,#e88a6b,#c9421f)}
+.wiz{flex:1;display:flex;flex-direction:column;min-height:0}
+.head{flex:none;height:58px;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 1px 0 #fff;display:flex;justify-content:space-between;overflow:hidden}
+.head>div:first-child{padding:10px 16px}.head b{font-size:12px}.head p{margin:3px 0 0 16px}
+.art{width:92px;opacity:.85;background:
+  radial-gradient(circle at 70% 40%,transparent 0 6px,#cfe9cf 7px 8px,transparent 9px 14px,#cfe9cf 15px 16px,transparent 17px 22px,#cfe9cf 23px 24px,transparent 25px),
+  radial-gradient(circle at 40% 80%,transparent 0 5px,#d9efd9 6px 7px,transparent 8px 13px,#d9efd9 14px 15px,transparent 16px);}
+.body{flex:1;position:relative;min-height:0}
+.page{position:absolute;inset:0;display:flex;gap:18px;padding:22px 28px 8px;overflow:hidden}
+.page[hidden]{display:none}
+.side{flex:none;width:32px;height:32px;margin-top:4px;image-rendering:auto}
+.txt{flex:1;min-width:0}
+.txt p{margin:0 0 10px}.meta{color:#333}
+ul{margin:0 0 8px;padding-left:18px}
+.st{margin:12px 0 0!important}.stv{margin:0 0 8px!important}
+.row{display:flex;gap:6px;margin-bottom:8px}
+.field{flex:1;min-width:0;height:21px;border:1px solid #7f9db9;background:#fff;font:inherit;padding:0 4px;color:#000}
+fieldset{border:1px solid #d0d0bf;border-radius:3px;margin:10px 0 0;padding:6px 10px 8px}legend{color:#0046d5;padding:0 3px}
+.ck{display:flex;align-items:center;gap:6px;margin:3px 0;cursor:pointer}.ck input{position:absolute;opacity:0}
+.ck i{width:13px;height:13px;border:1px solid #1c5180;background:linear-gradient(135deg,#dcdcd7,#fff);flex:none;display:grid;place-items:center}
+.ck input:checked+i::after{content:"";width:3px;height:7px;border:solid #21a121;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.folders{border:1px solid #7f9db9;background:#fff;max-height:84px;overflow:hidden;margin-bottom:6px}
+.folder{display:block;width:100%;text-align:left;border:0;background:#fff;padding:3px 6px;font:inherit;cursor:pointer}
+.folder:hover{background:#316ac5;color:#fff}.folder small{margin-left:8px;opacity:.7}
+.err{color:#c00}
+/* segmented progress bar */
+.xpbar{height:17px;background:#fff;border:1px solid #666668;border-radius:3px;padding:2px;box-shadow:inset 1px 1px 0 #cfcfd1}
+.fillwrap{height:100%;overflow:hidden}
+.fill{height:100%;width:0;
+  background:linear-gradient(#7acd95 0%,#4fc95a 20%,#23bc2e 38%,#3fe756 55%,#2cc044 75%,#238d35 100%);
+  -webkit-mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px);mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px)}
+.foot{flex:none;padding:0 12px 12px}
+.brand{display:flex;align-items:center;gap:6px;color:#8a8a8a;margin-bottom:10px}.brand hr{flex:1;border:0;border-top:1px solid #aaa;border-bottom:1px solid #fff;margin:0}
+.btnrow{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.xpb{min-width:76px;height:23px;padding:0 10px;font:11px Tahoma,"Segoe UI",sans-serif;color:#000;border:1px solid var(--bdr);border-radius:3px;cursor:pointer;
+  background:linear-gradient(#fff,#f3f3ec 70%,#d6d0c5)}
+.xpb:hover{box-shadow:inset 0 0 0 2px #f8b636}
+.xpb:active{background:linear-gradient(#cecbbb,#e3e2d9)}
+.xpb:disabled{color:var(--off);border-color:var(--bdr-off);background:#fdfdfd;box-shadow:none;cursor:default}
+.xpb:focus-visible{outline:1px dotted #000;outline-offset:-4px}
+.xpb.def{box-shadow:inset 0 0 0 2px #98b8ea}
+
+/* Bluebird installer: fixed-size window, never scrolls, anchored to the viewport (all templates) */
+html{position:fixed;inset:0;width:100%;height:100%;overflow:hidden}
+body{position:absolute;inset:0;margin:0;height:auto;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+input,textarea{-webkit-user-select:text;user-select:text}
+[data-fill="description"]{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+[data-fill="description"][hidden]{display:none}
+[data-fill-error]{overflow-wrap:anywhere;max-height:7.5em;overflow:hidden}
+.folders{max-height:none !important;overflow:visible !important}
+.folder small{display:none !important}

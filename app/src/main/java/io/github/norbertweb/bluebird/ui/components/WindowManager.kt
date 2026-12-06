@@ -84,6 +84,7 @@ import io.github.norbertweb.bluebird.LauncherViewModel
 import io.github.norbertweb.bluebird.WindowState
 import io.github.norbertweb.bluebird.browser.ui.BrowserScreen
 import io.github.norbertweb.bluebird.editor.ui.screens.PremiumTextEditorScreen
+import io.github.norbertweb.bluebird.store.StoreScreen
 import io.github.norbertweb.bluebird.ui.screens.CalculatorScreen
 import io.github.norbertweb.bluebird.ui.screens.CalendarScreen
 import io.github.norbertweb.bluebird.ui.screens.FileExplorerScreen
@@ -155,7 +156,7 @@ enum class SnapLayout {
 private fun defaultSizeFor(screen: LauncherScreen): Pair<Float, Float> = when (screen) {
     LauncherScreen.CALCULATOR      -> 420f to 540f
     LauncherScreen.WORD_IMPRESS           -> 420f to 600f
-    LauncherScreen.BLUEBIRD_STORE        -> 500f to 560f
+    LauncherScreen.BLUEBIRD_STORE        -> 920f to 640f
     LauncherScreen.CALENDAR        -> 560f to 480f
 
     LauncherScreen.PROGRAM_MANAGER -> 760f to 560f
@@ -1159,6 +1160,8 @@ fun WindowContent(
                 LauncherScreen.WORD_IMPRESS      -> PhoneScreen(isDark, initialPath = extras["filePath"] ?: "")
 
                 LauncherScreen.RECYCLE_BIN -> RecycleBinScreen(isDark, viewModel)
+
+                LauncherScreen.BLUEBIRD_STORE -> StoreScreen(isDark, viewModel)
 
                 LauncherScreen.PROGRAM_MANAGER -> {
                     val bpkPath = extras["bpkPath"]

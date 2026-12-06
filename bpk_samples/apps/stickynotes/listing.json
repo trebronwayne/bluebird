@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "category": "productivity",
+  "tags": [
+    "notes",
+    "quick",
+    "desktop",
+    "reminders"
+  ],
+  "summary": "Colourful sticky notes you can pin, recolour and search.",
+  "description": "Jot things down the moment you think of them. Pick a colour for every note, pin the important ones to the top and search them all in a second.",
+  "whatsNew": "Six new note colours.",
+  "ageRating": "3+",
+  "heroColor": "#f2b800",
+  "featured": false,
+  "editorsChoice": false,
+  "released": "2026-11-22",
+  "updated": "2026-11-22"
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<main class="fly">
+  <section data-page="welcome" class="page">
+    <img class="ico" data-fill-icon width="56" height="56">
+    <div class="col">
+      <h1>Install <span data-fill="name"></span>?</h1>
+      <p class="sec"><span data-fill="publisher"></span> · <span data-fill="version"></span></p>
+      <p class="desc" data-if-desc data-fill="description"></p>
+      <ul class="caps" data-perms="li"></ul>
+    </div>
+    <div class="actions"><button class="b primary" data-go="install">Install</button><button class="b" data-go="page:options">Options</button><button class="b" data-go="cancel">Cancel</button></div>
+  </section>
+
+  <section data-page="options" class="page">
+    <div class="col">
+      <h1>Options</h1>
+      <label class="lbl">Install location</label>
+      <div class="pathrow"><input class="field" data-bind-path spellcheck="false"><button class="b" data-go="browse">Browse</button></div>
+      <div class="folders" data-folders hidden></div><p class="err" data-path-error hidden></p>
+      <label class="tg"><span>Add to Start menu</span><input type="checkbox" data-opt="addToStart"><i class="sw"></i></label>
+      <label class="tg"><span>Pin to taskbar</span><input type="checkbox" data-opt="pinToTaskbar"><i class="sw"></i></label>
+      <label class="tg"><span>Create desktop shortcut</span><input type="checkbox" data-opt="createDesktopShortcut"><i class="sw"></i></label>
+    </div>
+    <div class="actions"><button class="b primary" data-go="install">Install</button><button class="b" data-go="page:welcome">Back</button></div>
+  </section>
+
+  <!-- Unity Package Manager flyout: white panel, 15px bar, #05b024 on #e6e6e6 -->
+  <section data-page="progress" class="page">
+    <h1 class="busy"><span data-fill="name"></span> Setup (busy for <span data-elapsed>00:00</span>)…</h1>
+    <div class="prog" data-progress><i></i></div>
+    <p class="status" data-label>Preparing installation…</p>
+  </section>
+
+  <section data-page="done" class="page">
+    <img class="ico" data-fill-icon width="56" height="56">
+    <div class="col"><h1><span data-fill="name"></span> installed</h1><p class="sec">Version <span data-fill="version"></span> is ready to use.</p></div>
+    <div class="actions"><button class="b primary" data-go="finish">Finish</button></div>
+  </section>
+
+  <section data-page="error" class="page">
+    <div class="col"><h1>Installation failed</h1><p class="err" data-fill-error></p></div>
+    <div class="actions"><button class="b primary" data-go="retry">Try again</button><button class="b" data-go="cancel">Close</button></div>
+  </section>
+</main>
+<script src="installer.js"></script>
+</body></html>

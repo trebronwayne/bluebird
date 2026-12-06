@@ -1,0 +1,50 @@
+/* Windows 11 flyout (Unity Package Manager look):
+   panel #fff · progress track #e6e6e6 / border #cecece · fill #05b024 · 15px bar */
+:root{--bg:#f3f3f3;--panel:#fff;--text:#1a1a1a;--sec:#5f5f5f;--accent:#0067c0;--on:#fff;--stroke:#e5e5e5;--field:#fff;--hover:rgba(0,0,0,.05);--err:#c42b1c;color-scheme:light}
+:root[data-theme="dark"]{--bg:#202020;--panel:#2b2b2b;--text:#fff;--sec:#cfcfcf;--accent:#60cdff;--on:#000;--stroke:#3a3a3a;--field:#333;--hover:rgba(255,255,255,.07);--err:#ff99a4;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:14px/20px "Segoe UI Variable Text","Segoe UI",Roboto,system-ui,sans-serif;display:flex;padding:10px}
+.fly{flex:1;background:var(--panel);border:1px solid var(--stroke);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.14);position:relative;overflow:hidden}
+.page{position:absolute;inset:0;padding:16px 18px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.page[hidden]{display:none}
+h1{font-weight:600;font-size:16px;line-height:22px;margin:0}
+p{margin:0}.sec{color:var(--sec)}.desc{font-size:13px}
+.ico{border-radius:10px;align-self:flex-start}
+.col{display:flex;flex-direction:column;gap:6px;flex:1;min-height:0}
+.caps{margin:6px 0 0;padding-left:18px;color:var(--sec);font-size:13px}
+.actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.b{min-width:92px;height:32px;padding:0 16px;border-radius:4px;border:1px solid #cecece;border-bottom-color:#b4b4b4;background:var(--field);color:var(--text);font:inherit;cursor:pointer}
+:root[data-theme="dark"] .b{border-color:#505050}
+.b:hover{background:var(--hover)}
+.b.primary{background:var(--accent);color:var(--on);border-color:transparent}.b.primary:hover{filter:brightness(1.08)}
+.b:focus-visible,.field:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.lbl{font-weight:600;margin-top:4px}
+.pathrow{display:flex;gap:8px}
+.field{flex:1;min-width:0;height:32px;border:1px solid var(--stroke);border-bottom-color:var(--sec);border-radius:4px;background:var(--field);color:var(--text);font:inherit;padding:0 10px}
+.folders{border:1px solid var(--stroke);border-radius:4px;max-height:110px;overflow:hidden}
+.folder{display:flex;flex-direction:column;width:100%;border:0;background:transparent;color:var(--text);padding:6px 10px;font:inherit;text-align:left;cursor:pointer}
+.folder:hover{background:var(--hover)}.folder small{color:var(--sec);font-size:11px}
+.err{color:var(--err);font-size:13px}
+.tg{display:flex;align-items:center;justify-content:space-between;padding:6px 0;cursor:pointer}
+.tg input{position:absolute;opacity:0}
+.sw{width:40px;height:20px;border-radius:10px;border:1px solid var(--sec);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:var(--sec);transition:.12s}
+.tg input:checked+.sw{background:var(--accent);border-color:var(--accent)}.tg input:checked+.sw::after{left:23px;background:var(--on)}
+/* progress */
+[data-page="progress"]{justify-content:center}
+.busy{font-weight:400;font-size:15px}
+.prog{height:15px;background:#e6e6e6;border:1px solid #cecece;position:relative}
+:root[data-theme="dark"] .prog{background:#3a3a3a;border-color:#505050}
+.prog i{position:absolute;left:0;top:0;bottom:0;width:var(--p,0%);background:#05b024;transition:width .25s ease}
+.status{font-size:14px}
+
+/* Bluebird installer: fixed-size window, never scrolls, anchored to the viewport (all templates) */
+html{position:fixed;inset:0;width:100%;height:100%;overflow:hidden}
+body{position:absolute;inset:0;margin:0;height:auto;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+input,textarea{-webkit-user-select:text;user-select:text}
+[data-fill="description"]{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+[data-fill="description"][hidden]{display:none}
+[data-fill-error]{overflow-wrap:anywhere;max-height:7.5em;overflow:hidden}
+.folders{max-height:none !important;overflow:visible !important}
+.folder small{display:none !important}

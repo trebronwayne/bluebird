@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "category": "utilities",
+  "tags": [
+    "math",
+    "units",
+    "everyday",
+    "travel"
+  ],
+  "summary": "Convert length, mass, temperature, volume, speed, data and time.",
+  "description": "Switch between seven categories, swap units with one tap and see every unit at once. Works fully offline.",
+  "whatsNew": "Added data-size and speed units.",
+  "ageRating": "3+",
+  "heroColor": "#008272",
+  "featured": false,
+  "editorsChoice": false,
+  "released": "2026-12-02",
+  "updated": "2026-12-02"
+}

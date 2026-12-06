@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<main class="win">
+  <!-- 1. Install prompt (Windows 11 App Installer layout) -->
+  <section data-page="welcome" class="page">
+    <div class="tile"><img data-fill-icon width="44" height="44"></div>
+    <h1>Install <span data-fill="name"></span>?</h1>
+    <a class="kind" href="#" data-go="page:options">Bluebird App</a>
+    <p>Publisher: <span data-fill="publisher"></span></p>
+    <p>Version: <span data-fill="version"></span></p>
+    <p class="gap sec">Capabilities:</p>
+    <ul class="sec caps" data-perms="li"></ul>
+    <div class="grow"></div>
+    <div class="controls">
+      <label class="check"><input type="checkbox" data-opt="addToStart"><i></i><span>Add to Start menu</span></label>
+      <div class="btns"><button class="btn" data-go="install">Install</button><button class="btn" data-go="cancel">Cancel</button></div>
+    </div>
+    <div class="info">
+      <svg class="i" viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor"/><path d="M8 7v4M8 4.8v.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      <svg class="shield" viewBox="0 0 32 36" width="32" height="36"><path d="M16 1L2 6v10c0 9 6 16 14 19 8-3 14-10 14-19V6z" fill="#ffc83d" stroke="#d9a21b" stroke-width="1"/><rect x="14.5" y="9" width="3" height="12" rx="1.5" fill="#222"/><circle cx="16" cy="25.5" r="1.8" fill="#222"/></svg>
+      <p>Bluebird apps run in a sandbox, but you should only install packages from sources you trust. <a href="#" data-go="page:details">Learn more</a></p>
+    </div>
+  </section>
+
+  <!-- 1b. Package details -->
+  <section data-page="details" class="page" hidden>
+    <h1>Package details</h1>
+    <dl class="dl"><dt>Name</dt><dd data-fill="name"></dd><dt>Identifier</dt><dd data-fill="id"></dd><dt>Package file</dt><dd data-fill="pkg"></dd>
+      <dt>Size</dt><dd data-fill="size"></dd><dt>Install location</dt><dd data-fill="path"></dd></dl>
+    <p class="sec" data-if-desc data-fill="description"></p>
+    <div class="grow"></div>
+    <div class="controls"><span></span><div class="btns"><button class="btn" data-go="page:welcome">Back</button><button class="btn" data-go="page:options">Customize</button></div></div>
+  </section>
+
+  <!-- 2. Customize -->
+  <section data-page="options" class="page" hidden>
+    <h1>Customize installation</h1>
+    <p class="sec">Choose where <b data-fill="name"></b> is installed and where it appears.</p>
+    <label class="lbl">Install location</label>
+    <div class="pathrow"><input class="field" data-bind-path spellcheck="false"><button class="btn small" data-go="browse">Browse…</button></div>
+    <div class="folders" data-folders hidden></div>
+    <p class="err" data-path-error hidden></p>
+    <div class="toggles">
+      <label class="tg"><span>Add to Start menu</span><input type="checkbox" data-opt="addToStart"><i class="sw"></i></label>
+      <label class="tg"><span>Pin to taskbar</span><input type="checkbox" data-opt="pinToTaskbar"><i class="sw"></i></label>
+      <label class="tg"><span>Create desktop shortcut</span><input type="checkbox" data-opt="createDesktopShortcut"><i class="sw"></i></label>
+    </div>
+    <div class="grow"></div>
+    <div class="controls"><span></span><div class="btns"><button class="btn" data-go="install">Install</button><button class="btn" data-go="page:welcome">Back</button></div></div>
+  </section>
+
+  <!-- 3. Progress (Windows 11 flyout progress) -->
+  <section data-page="progress" class="page" hidden>
+    <div class="tile"><img data-fill-icon width="44" height="44"></div>
+    <h1>Installing <span data-fill="name"></span></h1>
+    <p class="sec">Setup is busy for <span data-elapsed>00:00</span>…</p>
+    <div class="grow"></div>
+    <div class="prog" data-progress><i></i></div>
+    <p class="status"><span data-label>Preparing installation…</span><b data-percent>0%</b></p>
+    <div class="controls"><span></span><div class="btns"><button class="btn" disabled>Cancel</button></div></div>
+  </section>
+
+  <!-- 4. Done -->
+  <section data-page="done" class="page" hidden>
+    <div class="tile"><img data-fill-icon width="44" height="44"></div>
+    <h1><span data-fill="name"></span> is ready</h1>
+    <p class="sec">The app was installed successfully.</p>
+    <ul class="sec caps" id="summary"><li>Version <span data-fill="version"></span></li><li><span data-fill="path"></span></li></ul>
+    <div class="grow"></div>
+    <div class="controls"><span></span><div class="btns"><button class="btn" data-go="finish">Finish</button></div></div>
+  </section>
+
+  <!-- 5. Error -->
+  <section data-page="error" class="page" hidden>
+    <h1>Couldn’t install <span data-fill="name"></span></h1>
+    <p class="err" data-fill-error>Installation failed</p>
+    <div class="grow"></div>
+    <div class="controls"><span></span><div class="btns"><button class="btn" data-go="retry">Try again</button><button class="btn" data-go="cancel">Close</button></div></div>
+  </section>
+</main>
+<script src="installer.js"></script>
+</body></html>

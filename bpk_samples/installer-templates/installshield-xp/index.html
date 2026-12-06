@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setup</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<div class="tb" hidden><img data-fill-icon width="16" height="16"><b><span data-fill="name"></span> - InstallShield Wizard</b><span class="ctl"><i></i><i></i><i class="x"></i></span></div>
+<main class="wiz">
+  <header class="head"><div><b data-title>Welcome</b><p data-sub>The wizard will install the application on your computer.</p></div><div class="art"></div></header>
+  <div class="body">
+    <section data-page="welcome" class="page">
+      <img class="side" data-fill-icon width="32" height="32">
+      <div class="txt">
+        <p>The InstallShield Wizard will install <b data-fill="name"></b> on your computer. To continue, click Next.</p>
+        <p class="meta">Publisher: <span data-fill="publisher"></span><br>Version: <span data-fill="version"></span> · <span data-fill="size"></span></p>
+        <p class="meta" data-if-desc data-fill="description"></p>
+        <p class="meta">This program will be allowed to:</p><ul data-perms="li"></ul>
+      </div>
+    </section>
+    <section data-page="options" class="page">
+      <img class="side" data-fill-icon width="32" height="32">
+      <div class="txt">
+        <p>Install <b data-fill="name"></b> to:</p>
+        <div class="row"><input class="field" data-bind-path spellcheck="false"><button class="xpb" data-go="browse">Change…</button></div>
+        <div class="folders" data-folders hidden></div><p class="err" data-path-error hidden></p>
+        <fieldset><legend>Shortcuts</legend>
+          <label class="ck"><input type="checkbox" data-opt="addToStart"><i></i>Add to Start menu</label>
+          <label class="ck"><input type="checkbox" data-opt="pinToTaskbar"><i></i>Pin to taskbar</label>
+          <label class="ck"><input type="checkbox" data-opt="createDesktopShortcut"><i></i>Create desktop shortcut</label>
+        </fieldset>
+      </div>
+    </section>
+    <section data-page="progress" class="page">
+      <img class="side" data-fill-icon width="32" height="32">
+      <div class="txt">
+        <p>Please wait while the InstallShield Wizard installs <b data-fill="name"></b>. This may take several minutes.</p>
+        <p class="st">Status:</p>
+        <p class="stv" data-label>Copying new files</p>
+        <div class="xpbar" data-progress><div class="fillwrap"><div class="fill" id="xpfill"></div></div></div>
+      </div>
+    </section>
+    <section data-page="done" class="page">
+      <img class="side" data-fill-icon width="32" height="32">
+      <div class="txt"><p>The InstallShield Wizard has successfully installed <b data-fill="name"></b>. Click Finish to exit the wizard.</p></div>
+    </section>
+    <section data-page="error" class="page">
+      <img class="side" data-fill-icon width="32" height="32">
+      <div class="txt"><p>The wizard was interrupted before <b data-fill="name"></b> could be completely installed.</p><p class="err" data-fill-error></p></div>
+    </section>
+  </div>
+  <footer class="foot">
+    <div class="brand"><span>InstallShield</span><hr></div>
+    <div class="btnrow"><button class="xpb" data-btn="back">&lt; Back</button><button class="xpb" data-btn="next">Next &gt;</button><button class="xpb" data-btn="cancel">Cancel</button></div>
+  </footer>
+</main>
+<script src="installer.js"></script>
+</body></html>

@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "category": "productivity",
+  "tags": [
+    "tasks",
+    "planning",
+    "daily",
+    "reminders"
+  ],
+  "summary": "Plan your day with lists, due dates and important tasks.",
+  "description": "Capture what matters and see what is next. My Day, Important, Planned and All tasks keep everything organised, with due dates, overdue highlighting and a progress bar that shows how much you have finished.",
+  "whatsNew": "New date picker and an overdue indicator.",
+  "ageRating": "3+",
+  "heroColor": "#2564cf",
+  "featured": true,
+  "editorsChoice": true,
+  "released": "2026-11-02",
+  "updated": "2026-11-02"
+}

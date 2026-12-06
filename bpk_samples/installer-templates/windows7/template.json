@@ -1,0 +1,24 @@
+{
+  "name": "windows7",
+  "title": "Windows 7 Task Dialog",
+  "description": "A Windows 7 task dialog with the glossy green progress bar.",
+  "pages": [
+    "welcome",
+    "options",
+    "progress",
+    "done",
+    "error"
+  ],
+  "design": {
+    "width": 500,
+    "height": 340
+  },
+  "metadataInstallerJson": {
+    "width": 500,
+    "height": 340
+  },
+  "themes": [
+    "light"
+  ],
+  "sdk": "Bluebird Installer SDK v2"
+}

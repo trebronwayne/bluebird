@@ -1,0 +1,24 @@
+{
+  "name": "installshield-xp",
+  "title": "InstallShield Wizard (Windows XP)",
+  "description": "The classic XP wizard with a segmented green progress bar.",
+  "pages": [
+    "welcome",
+    "options",
+    "progress",
+    "done",
+    "error"
+  ],
+  "design": {
+    "width": 503,
+    "height": 392
+  },
+  "metadataInstallerJson": {
+    "width": 503,
+    "height": 392
+  },
+  "themes": [
+    "light"
+  ],
+  "sdk": "Bluebird Installer SDK v2"
+}

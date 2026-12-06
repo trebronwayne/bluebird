@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "category": "utilities",
+  "tags": [
+    "math",
+    "numbers",
+    "everyday",
+    "scientific"
+  ],
+  "summary": "Standard and scientific calculator with history.",
+  "description": "Everyday arithmetic and a full scientific mode with trigonometry, logarithms, powers and factorials. Tap a past result to reuse it, switch between degrees and radians, or type with a keyboard.",
+  "whatsNew": "Larger keys and clearer operators.",
+  "ageRating": "3+",
+  "heroColor": "#2b6cb0",
+  "featured": false,
+  "editorsChoice": true,
+  "released": "2026-10-20",
+  "updated": "2026-10-20"
+}

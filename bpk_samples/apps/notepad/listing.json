@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "category": "productivity",
+  "tags": [
+    "notes",
+    "writing",
+    "text",
+    "offline"
+  ],
+  "summary": "Fast multi-document notepad with autosave, find and replace.",
+  "description": "A calm, fast place to write. Keep as many notes as you like, search and replace across a note, adjust the text size and word wrap, and never worry about saving: everything is stored automatically on your device.",
+  "whatsNew": "Smoother typing on large notes and a faster document list.",
+  "ageRating": "3+",
+  "heroColor": "#0067c0",
+  "featured": true,
+  "editorsChoice": true,
+  "released": "2026-10-12",
+  "updated": "2026-10-12"
+}

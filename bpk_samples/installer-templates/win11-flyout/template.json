@@ -1,0 +1,25 @@
+{
+  "name": "win11-flyout",
+  "title": "Windows 11 Flyout",
+  "description": "A rounded Windows 11 flyout with a slim green progress bar.",
+  "pages": [
+    "welcome",
+    "options",
+    "progress",
+    "done",
+    "error"
+  ],
+  "design": {
+    "width": 480,
+    "height": 392
+  },
+  "metadataInstallerJson": {
+    "width": 480,
+    "height": 392
+  },
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "sdk": "Bluebird Installer SDK v2"
+}

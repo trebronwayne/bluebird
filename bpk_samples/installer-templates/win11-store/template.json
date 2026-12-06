@@ -1,0 +1,26 @@
+{
+  "name": "win11-store",
+  "title": "Windows 11 App Installer",
+  "description": "Install / Cancel buttons, a capabilities list, a \"Learn more\" link and a security band.",
+  "pages": [
+    "welcome",
+    "details",
+    "options",
+    "progress",
+    "done",
+    "error"
+  ],
+  "design": {
+    "width": 524,
+    "height": 428
+  },
+  "metadataInstallerJson": {
+    "width": 524,
+    "height": 428
+  },
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "sdk": "Bluebird Installer SDK v2"
+}
