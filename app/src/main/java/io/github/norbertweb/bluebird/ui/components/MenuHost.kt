@@ -9,7 +9,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,7 +53,12 @@ private object NoOpProvider : PopupPositionProvider {
 
 internal object MenuHost {
     val entries = mutableStateListOf<MenuHostEntry>()
-    var layers by mutableIntStateOf(0)
+
+    /** One token per mounted MenuHostLayer, in mount order. Only the FIRST one draws the menus. */
+    val layerTokens = mutableStateListOf<Any>()
+
+    /** Number of mounted layers (0 = no host, so HostedPopup falls back to a real Popup window). */
+    val layers: Int get() = layerTokens.size
 }
 
 /** Drop-in for Popup: same blur as the rest of the shell because it lives in the desktop window. */
@@ -82,7 +86,8 @@ fun HostedPopup(
         entry.content = content
     }
     DisposableEffect(entry) {
-        MenuHost.entries.add(entry)
+        // Never register the same entry twice: a duplicate would draw the same menu/flyout twice.
+        if (entry !in MenuHost.entries) MenuHost.entries.add(entry)
         onDispose { MenuHost.entries.remove(entry) }
     }
     // Zero-size marker: reports the bounds of the layout this popup is declared in (anchor).
@@ -100,10 +105,16 @@ fun HostedPopup(
 /** Mount once, as the LAST child of the desktop's root Box, so menus sit above every window. */
 @Composable
 fun MenuHostLayer() {
-    DisposableEffect(Unit) {
-        MenuHost.layers++
-        onDispose { MenuHost.layers-- }
+    val token = remember { Any() }
+    DisposableEffect(token) {
+        MenuHost.layerTokens.add(token)
+        onDispose { MenuHost.layerTokens.remove(token) }
     }
+    // Menus live in one global list, so if a second layer were ever mounted (a duplicated desktop,
+    // another window, a secondary display) every menu would be drawn once PER layer - the same
+    // flyout showing twice at different places. Only the first mounted layer draws; any other
+    // draws nothing.
+    if (MenuHost.layerTokens.firstOrNull() !== token) return
     val entries = MenuHost.entries
     if (entries.isEmpty()) return
     BackHandler(true) { entries.lastOrNull()?.onDismiss?.invoke() }

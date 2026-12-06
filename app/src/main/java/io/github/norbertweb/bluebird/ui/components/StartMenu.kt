@@ -1117,7 +1117,10 @@ private fun PinnedView(
         var file = File(dir, "$label.desktop")
         var n = 2
         while (file.exists()) { file = File(dir, "$label ($n).desktop"); n++ }
-        runCatching { file.writeText("type=app\nlabel=$label\nbluebirdScreen=${screen.name}\n") }
+        val ok = runCatching { file.writeText("type=app\nlabel=$label\nbluebirdScreen=${screen.name}\n") }.isSuccess
+        if (!ok) android.widget.Toast.makeText(
+            context, "Could not add to desktop. Check Bluebird's file access.", android.widget.Toast.LENGTH_SHORT
+        ).show()
     }
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -1238,7 +1241,10 @@ private fun AllAppsView(
         var file = File(dir, "$label.desktop")
         var n = 2
         while (file.exists()) { file = File(dir, "$label ($n).desktop"); n++ }
-        runCatching { file.writeText("type=app\nlabel=$label\nbluebirdScreen=${screen.name}\n") }
+        val ok = runCatching { file.writeText("type=app\nlabel=$label\nbluebirdScreen=${screen.name}\n") }.isSuccess
+        if (!ok) android.widget.Toast.makeText(
+            context, "Could not add to desktop. Check Bluebird's file access.", android.widget.Toast.LENGTH_SHORT
+        ).show()
     }
 
     Row(modifier = Modifier.fillMaxSize()) {

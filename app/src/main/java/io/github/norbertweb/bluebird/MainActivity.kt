@@ -66,6 +66,10 @@ class MainActivity : ComponentActivity() {
         // only held while a video is actually playing (browser or the
         // built-in Media Player), matching normal Android/desktop behavior.
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Draw behind the navigation bar (3 buttons or gesture pill) instead of hiding it; the taskbar
+        // adds the bar's height to itself (see bluebirdTaskbar) so nothing sits underneath the buttons.
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         hideSystemBars()
 
         // Buttons on the calendar flyout and the music card open the real apps.
@@ -263,7 +267,10 @@ class MainActivity : ComponentActivity() {
 
     private fun hideSystemBars() {
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.hide(WindowInsetsCompat.Type.systemBars())
+        // Only the status bar is hidden. The navigation bar always stays: Android requires it to be
+        // reachable, and hiding it made it pop back whenever the Start menu or a dialog took focus.
+        controller.hide(WindowInsetsCompat.Type.statusBars())
+        controller.show(WindowInsetsCompat.Type.navigationBars())
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }

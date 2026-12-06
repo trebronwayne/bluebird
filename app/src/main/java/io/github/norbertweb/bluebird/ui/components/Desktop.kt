@@ -850,11 +850,13 @@ private suspend fun loadDesktopVideoThumbnail(context: android.content.Context, 
 // missing-permission shortcut attempt crash the app outright instead of
 // showing the same "File access not granted" toast every other path uses.
 // ─────────────────────────────────────────────────────────────────
+// Now delegates to DesktopStorageAccess, which applies the right rule per Android version
+// (runtime READ+WRITE on 10 and below, "All files access" on 11+) and confirms with a real write.
+// The old check accepted READ_EXTERNAL_STORAGE alone: that passed on Android 11-12 (where it still
+// can't create /Desktop, so every write then failed with the toast) and could never pass on
+// Android 13 (where the permission no longer exists).
 fun hasDesktopFileAccess(context: android.content.Context): Boolean =
-    ContextCompat.checkSelfPermission(
-        context, Manifest.permission.READ_EXTERNAL_STORAGE
-    ) == PackageManager.PERMISSION_GRANTED ||
-            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager())
+    DesktopStorageAccess.hasAccess(context)
 
 /**
  * Loads how a desktop item should look. A custom icon (Properties → Change Icon) wins over the
@@ -1536,6 +1538,19 @@ fun Desktop(
 
         // ── File-access toast (shown when storage permission denied) ───
         var showFileAccessToast   by remember { mutableStateOf(false) }
+        // Android 10 and below: the Grant button shows the system permission dialog once; if the user
+        // still hasn't allowed it (or chose "don't ask again"), the next tap opens App info instead.
+        var legacyStorageAsks by remember { mutableStateOf(0) }
+        val legacyStorageLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) {
+            if (DesktopStorageAccess.hasAccess(context)) {
+                showFileAccessToast = false
+                viewModel.refreshDesktopFiles()
+            } else {
+                showFileAccessToast = true
+            }
+        }
 
         // ── Wallpaper state (FIX: persisted mode + indices + cycle) ──
         // FIX: On a fresh install prefs.wallpaperMode returns APPARENT (the old
@@ -3094,12 +3109,15 @@ fun Desktop(
                     TextButton(
                         onClick = {
                             showFileAccessToast = false
-                            try {
-                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                    data = Uri.fromParts("package", context.packageName, null)
-                                }
-                                context.startActivity(intent)
-                            } catch (_: ActivityNotFoundException) {}
+                            if (!DesktopStorageAccess.usesAllFilesAccess && legacyStorageAsks == 0) {
+                                // Android 10 and below: ask for READ + WRITE with the normal dialog.
+                                legacyStorageAsks++
+                                legacyStorageLauncher.launch(DesktopStorageAccess.legacyRuntimePermissions())
+                            } else {
+                                // Android 11+: straight to the "All files access" page for Bluebird
+                                // (App info doesn't offer it as a simple toggle); older: App info.
+                                DesktopStorageAccess.openGrantScreen(context)
+                            }
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                     ) {
@@ -3824,7 +3842,12 @@ private fun bluebirdFlyoutRow(
     ) {
         W11CtxRow(icon, label, tc, tcDim, hasArrow = true, enabled = enabled) { if (enabled) onToggle() }
     }
-    if (isOpen && enabled) {
+    // FIX (stray copy of the flyout in the top-left corner): rowWindowBounds starts as IntRect.Zero
+    // and only gets its real value after the row has been laid out. A flyout placed against the
+    // empty rect lands at (0,0) and is clamped to the top-left corner of the screen. Wait for a
+    // measured row before showing it, so the flyout can only ever appear beside its own row.
+    val rowMeasured = rowWindowBounds.width > 0 && rowWindowBounds.height > 0
+    if (isOpen && enabled && rowMeasured) {
         HostedPopup(
             popupPositionProvider = remember(rowWindowBounds) { FlyoutMenuPosition(rowWindowBounds, marginPx = 12) },
             onDismissRequest = onCloseFlyout,

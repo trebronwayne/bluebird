@@ -22,6 +22,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -183,6 +187,10 @@ fun bluebirdTaskbar(
     val metricsVersion = TaskbarSizePrefs.version
     val metrics = remember(metricsVersion) { TaskbarSizePrefs.metrics(context) }
     val taskbarHeight = metrics.heightDp.dp
+    // Height of the system navigation bar (3 buttons or gesture pill). The taskbar grows by this much so its
+    // background fills behind the bar while the icons stay above it. DesktopScreen measures the real height, so
+    // every flyout and the desktop icon area clear the navigation bar automatically.
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val iconSize = metrics.iconDp.dp
     val taskbarShape = RectangleShape
     val taskbarBorderColor = if (isDark) DS.borderDark else DS.borderLight
@@ -194,7 +202,7 @@ fun bluebirdTaskbar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(taskbarHeight)
+            .height(taskbarHeight + navBarBottom)
             .hazeMaterial(hazeState, windowsTaskbarMaterial(isDark), taskbarShape)
             // Windows 11: a single hairline on the top edge, no gradient wash and no outline.
             .drawBehind {
@@ -209,6 +217,7 @@ fun bluebirdTaskbar(
         Row(
             modifier = Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
