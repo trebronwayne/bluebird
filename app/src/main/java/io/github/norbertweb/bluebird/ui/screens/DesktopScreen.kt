@@ -10,7 +10,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import io.github.norbertweb.bluebird.ui.components.applySystemBarIconColors
 import io.github.norbertweb.bluebird.ui.components.applySystemBarVisibility
-import io.github.norbertweb.bluebird.ui.components.findActivity
+import io.github.norbertweb.bluebird.ui.components.findHostActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -183,10 +183,10 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
     val barContext = LocalContext.current
     val barSettingsVersion = io.github.norbertweb.bluebird.ui.components.SystemBarsPrefs.version
     SideEffect {
-        barContext.findActivity()?.applySystemBarIconColors(barStyle)
+        barContext.findHostActivity()?.applySystemBarIconColors(barStyle)
     }
     LaunchedEffect(barSettingsVersion) {
-        barContext.findActivity()?.applySystemBarVisibility()
+        barContext.findHostActivity()?.applySystemBarVisibility()
     }
 
     Box(

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.runtime.Composable
@@ -153,6 +154,7 @@ val LocalSystemBarStyle = staticCompositionLocalOf { SystemBarStyle() }
 private fun contrastColor(isDark: Boolean): Color =
     if (isDark) Color(0xFF101010) else lerp(Color(0xFFF3F3F3), Color.Black, 0.14f)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun rememberNavigationStyle(): NavigationStyle {
     val ctx = LocalContext.current
@@ -206,8 +208,8 @@ fun Activity.applySystemBarIconColors(style: SystemBarStyle) {
     controller.isAppearanceLightNavigationBars = style.navIconsDark
 }
 
-/** The Activity behind a (possibly wrapped) Context, or null. */
-fun Context.findActivity(): Activity? {
+/** The Activity behind a (possibly wrapped) Context, or null. (Named findHostActivity: PowerMenu.kt and LanguageSettings.kt already have private findActivity helpers.) */
+fun Context.findHostActivity(): Activity? {
     var c: Context? = this
     while (c is android.content.ContextWrapper) {
         if (c is Activity) return c
