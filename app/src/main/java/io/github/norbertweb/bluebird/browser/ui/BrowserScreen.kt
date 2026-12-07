@@ -122,6 +122,8 @@ fun BrowserScreen(isDark1: Boolean) {
         tabs = tabs + tab; activeId = tab.id; address = UrlUtils.displayUrl(url); panel = BrowserPanel.NONE; persist()
     }
     fun closeTabById(id: String) {
+        // Same crash guard as closing a window: the tab's WebView must not hold focus while it is removed.
+        io.github.norbertweb.bluebird.ui.components.ViewFocusGuard.releaseFocus()
         store.destroy(id)
         val idx = tabs.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return
         if (tabs.size == 1) { val r = BrowserTab(); tabs = listOf(r); activeId = r.id; address = "" }

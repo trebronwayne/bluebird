@@ -89,6 +89,10 @@ import io.github.norbertweb.bluebird.ui.components.DesktopWallpaperMode
 import io.github.norbertweb.bluebird.ui.components.LiveWallpaperRenderer
 import io.github.norbertweb.bluebird.ui.components.ShellSizePrefs
 import io.github.norbertweb.bluebird.ui.components.TaskbarSizePrefs
+import io.github.norbertweb.bluebird.ui.components.NavBarColorMode
+import io.github.norbertweb.bluebird.ui.components.NavigationStyle
+import io.github.norbertweb.bluebird.ui.components.SystemBarsPrefs
+import io.github.norbertweb.bluebird.ui.components.rememberNavigationStyle
 import io.github.norbertweb.bluebird.ui.components.TaskbarSizeSetting
 import io.github.norbertweb.bluebird.ui.components.TaskbarSizes
 import io.github.norbertweb.bluebird.ui.components.bgAnimationEmoji
@@ -489,7 +493,7 @@ private fun BackgroundPage(a: ScreenArgs) {
                                         }
                                     }) {
                                         if (resId != 0) {
-                                            Image(painterResource(id = resId), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                            AsyncImage(resId, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                         } else {
                                             Box(Modifier.fillMaxSize().background(Color(0xFF1A1A2E)))
                                         }
@@ -644,6 +648,58 @@ internal fun TaskbarPage(a: ScreenArgs) {
                 description = detail
             )
         }
+    }
+
+    // ── Status bar and navigation bar ────────────────────────────────────────
+    var showStatus by remember { mutableStateOf(SystemBarsPrefs.showStatusBar(ctx)) }
+    var immersive by remember { mutableStateOf(SystemBarsPrefs.immersiveNavBar(ctx)) }
+    var barColor by remember { mutableStateOf(SystemBarsPrefs.navBarColorMode(ctx)) }
+    var landscapeBoundary by remember { mutableStateOf(SystemBarsPrefs.landscapeBoundary(ctx)) }
+    val navigationStyle = rememberNavigationStyle()
+
+    SwSection(a, ui("Status bar")) {
+        SwToggleCard(
+            a, ui("Show status bar"), showStatus,
+            onToggle = { showStatus = !showStatus; SystemBarsPrefs.setShowStatusBar(ctx, showStatus) },
+            description = ui("Keep the Android status bar (clock, battery, signal) visible above the desktop. Off hides it for a full-screen look")
+        )
+    }
+
+    SwSection(a, ui("Navigation bar")) {
+        if (navigationStyle == NavigationStyle.GESTURE) {
+            SwInfoBar(
+                a,
+                ui("You are using gesture navigation. The options below are made for the 3-button bar (Back, Home, Recents), so they are not recommended with gestures and have little or no effect.")
+            )
+        }
+        SwToggleCard(
+            a, ui("Immersive navigation bar"), immersive,
+            onToggle = { immersive = !immersive; SystemBarsPrefs.setImmersiveNavBar(ctx, immersive) },
+            description = ui("Hide Back, Home and Recents until you swipe in from the edge. They can pop back up when a menu opens")
+        )
+        SwRadioCard(
+            a, ui("Black bar"), barColor == NavBarColorMode.BLACK,
+            onClick = { barColor = NavBarColorMode.BLACK; SystemBarsPrefs.setNavBarColorMode(ctx, barColor) },
+            description = ui("Default. A solid black bar keeps the taskbar easy to see")
+        )
+        SwRadioCard(
+            a, ui("Contrasting bar"), barColor == NavBarColorMode.CONTRAST,
+            onClick = { barColor = NavBarColorMode.CONTRAST; SystemBarsPrefs.setNavBarColorMode(ctx, barColor) },
+            description = ui("A shade close to the taskbar colour that still sets it apart, in light and dark theme")
+        )
+        SwRadioCard(
+            a, ui("Match the taskbar"), barColor == NavBarColorMode.TASKBAR,
+            onClick = { barColor = NavBarColorMode.TASKBAR; SystemBarsPrefs.setNavBarColorMode(ctx, barColor) },
+            description = ui("The taskbar colour continues behind the buttons")
+        )
+        SwToggleCard(
+            a, ui("Keep the bar outside the desktop in landscape"), landscapeBoundary,
+            onToggle = {
+                landscapeBoundary = !landscapeBoundary
+                SystemBarsPrefs.setLandscapeBoundary(ctx, landscapeBoundary)
+            },
+            description = ui("In landscape the bar stays at the edge of the screen, in black, instead of sitting under the taskbar. Adapts to the bar on the side (most phones) or at the bottom (most tablets)")
+        )
     }
 }
 

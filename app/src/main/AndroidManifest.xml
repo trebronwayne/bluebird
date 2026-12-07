@@ -7,7 +7,8 @@
 
     <!-- Storage -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- 29, not 28: Android 10 still uses legacy storage (requestLegacyExternalStorage) but only if WRITE is declared. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <!-- Android 14+: supports partial photo/video library access. -->
@@ -69,20 +70,13 @@
             </intent-filter>
         </activity>
 
-        <!-- Standalone window for web apps installed from Bluebird Browser.
-             Only used by the "Android default" and "Freeform" launch modes; the default
-             "Bluebird window" mode does not need it. -->
+        <!-- Installed websites (PWAs). Must be declared or PwaInstaller.launch() fails with ActivityNotFoundException. -->
         <activity
             android:name=".browser.pwa.PwaActivity"
             android:exported="false"
-            android:documentLaunchMode="intoExisting"
-            android:autoRemoveFromRecents="false"
-            android:launchMode="standard"
-            android:taskAffinity=""
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|keyboard|keyboardHidden|navigation|fontScale"
             android:resizeableActivity="true"
-            android:windowSoftInputMode="adjustResize"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- File Provider for sharing files -->
         <provider

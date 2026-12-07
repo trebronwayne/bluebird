@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird
 
+import io.github.norbertweb.bluebird.ui.components.applySystemBarVisibility
 import io.github.norbertweb.bluebird.browser.ui.BrowserLinks
 import io.github.norbertweb.bluebird.ui.components.FlyoutHooks
 import io.github.norbertweb.bluebird.ui.components.LocalTransparencyEnabled
@@ -266,12 +267,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hideSystemBars() {
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        // Only the status bar is hidden. The navigation bar always stays: Android requires it to be
-        // reachable, and hiding it made it pop back whenever the Start menu or a dialog took focus.
-        controller.hide(WindowInsetsCompat.Type.statusBars())
-        controller.show(WindowInsetsCompat.Type.navigationBars())
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        // Status bar shown/hidden and navigation bar immersive/visible now follow Settings
+        // (see SystemBarsPrefs). Called again on resume and focus because Android resets hidden
+        // bars whenever a menu or dialog takes focus.
+        applySystemBarVisibility()
     }
 }

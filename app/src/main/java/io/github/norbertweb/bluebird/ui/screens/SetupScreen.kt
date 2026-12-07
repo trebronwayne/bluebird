@@ -236,6 +236,17 @@ fun SetupScreen(
         permissionItems.filter { it.requiresSettingsIntent }.forEach(::refreshPermissionState)
     }
 
+    // Re-read every grant whenever the user comes back to the app. A permission switched on in Android's
+    // own Settings (or by a dialog that returned no result) used to leave its row showing "Allow".
+    val permissionLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(permissionLifecycleOwner, permissionItems) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) permissionItems.forEach(::refreshPermissionState)
+        }
+        permissionLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { permissionLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     var autoRequestingItem by remember { mutableStateOf<PermissionItem?>(null) }
 
     // Auto-drives runtime permission requests one at a time, only while the user is on the

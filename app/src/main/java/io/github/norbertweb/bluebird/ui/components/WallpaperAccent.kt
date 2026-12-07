@@ -48,19 +48,13 @@ suspend fun extractWallpaperAccent(
                 averageColors(gradientColors) ?: fallback
 
             DesktopWallpaperMode.DEFAULT -> {
-                val bitmap = runCatching {
-                    BitmapFactory.decodeResource(context.resources, imageResId)
-                }.getOrNull()
+                val bitmap = runCatching { decodeSmallResource(context, imageResId) }.getOrNull()
                 bitmap?.let { mutedAccentFrom(it) } ?: fallback
             }
 
             DesktopWallpaperMode.CUSTOM -> {
                 if (customUri.isBlank()) return@withContext fallback
-                val bitmap = runCatching {
-                    context.contentResolver.openInputStream(Uri.parse(customUri))?.use {
-                        BitmapFactory.decodeStream(it)
-                    }
-                }.getOrNull()
+                val bitmap = runCatching { decodeSmallUri(context, Uri.parse(customUri)) }.getOrNull()
                 bitmap?.let { mutedAccentFrom(it) } ?: fallback
             }
         }
@@ -104,4 +98,34 @@ private fun mutedAccentFrom(original: Bitmap): Color {
     // Blend halfway toward mid-gray — further tones down anything Palette's
     // "muted" swatch still left too saturated/bright.
     return lerp(raw, Color(0xFF808080), 0.35f)
+}
+
+// ── Small decodes ────────────────────────────────────────────────────────────
+// The accent only needs a thumbnail. Decoding the full picture (a 3840x2400 wallpaper becomes ~119 MB
+// once scaled by screen density) wasted memory and could run a low-RAM device out of it.
+private const val ACCENT_SAMPLE_PX = 160
+
+private fun sampleSizeFor(width: Int, height: Int): Int {
+    var sample = 1
+    while (width / (sample * 2) >= ACCENT_SAMPLE_PX && height / (sample * 2) >= ACCENT_SAMPLE_PX) sample *= 2
+    return sample
+}
+
+private fun decodeSmallResource(context: Context, resId: Int): android.graphics.Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
+    BitmapFactory.decodeResource(context.resources, resId, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val options = BitmapFactory.Options().apply {
+        inScaled = false
+        inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight)
+    }
+    return BitmapFactory.decodeResource(context.resources, resId, options)
+}
+
+private fun decodeSmallUri(context: Context, uri: Uri): android.graphics.Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val options = BitmapFactory.Options().apply { inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight) }
+    return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
 }

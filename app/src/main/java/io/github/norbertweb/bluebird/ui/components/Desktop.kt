@@ -2219,8 +2219,12 @@ fun Desktop(
                     DesktopWallpaperMode.DEFAULT -> {
                         val resId = DEFAULT_WALLPAPERS.getOrNull(dIdx % DEFAULT_WALLPAPERS.size) ?: 0
                         if (resId != 0) {
-                            Image(
-                                painter = painterResource(id = resId),
+                            // AsyncImage (not painterResource): it decodes the picture at the size it is
+                            // drawn. painterResource decoded the 3840x2400 wallpaper at full size, scaled
+                            // up again by screen density (~119 MB), which Android 8.1 refuses to draw
+                            // ("Canvas: trying to draw too large bitmap") and the app crashed on launch.
+                            AsyncImage(
+                                model = resId,
                                 contentDescription = null,
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
@@ -3051,7 +3055,7 @@ fun Desktop(
                 Row(
                     Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 72.dp)
+                        .padding(bottom = with(density) { liveTaskbarInsetPx.toDp() } + 12.dp)
                         .background(desktopSurfaceFill(isDark), RoundedCornerShape(8.dp))
                         .border(0.5.dp, DS.accentStart.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -3084,6 +3088,9 @@ fun Desktop(
             // above) and for a failed shortcut creation (onConfirm below) — one dialog,
             // positioned and layered exactly like the working "Desktop full" toast above,
             // instead of a separate copy that could reintroduce the same layering bug.
+            // Both toasts sit just above the taskbar's REAL measured height. They used a fixed 72 dp, which
+            // the taller taskbar presets (and the navigation bar) cover, so the Grant button could not
+            // be tapped until the taskbar was hidden.
             if (showFileAccessToast) {
                 LaunchedEffect(Unit) {
                     delay(6000)
@@ -3092,7 +3099,7 @@ fun Desktop(
                 Row(
                     Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 72.dp)
+                        .padding(bottom = with(density) { liveTaskbarInsetPx.toDp() } + 12.dp)
                         .background(desktopSurfaceFill(isDark), RoundedCornerShape(8.dp))
                         .border(0.5.dp, DS.accentStart.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                         .padding(horizontal = 14.dp, vertical = 10.dp),

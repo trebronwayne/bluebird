@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird
 
+import io.github.norbertweb.bluebird.ui.components.ViewFocusGuard
 import com.trebronwayne.aubree.AubreeState
 import io.github.norbertweb.bluebird.webapps.WebAppLauncher
 import io.github.norbertweb.bluebird.webapps.WebAppsRegistry
@@ -1847,6 +1848,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun closeWindow(windowId: String) {
+        // A window that hosts a WebView (BPK installer, Browser, web apps) must not still hold keyboard
+        // focus when Compose removes it, or removal re-enters Compose and crashes. See ViewFocusGuard.
+        ViewFocusGuard.releaseFocus()
         val state = _uiState.value
         val closing = state.openWindows.find { it.id == windowId } ?: return
         // Windows 11 reopens an app the way you left it — including maximized.

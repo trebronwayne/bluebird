@@ -74,8 +74,8 @@ internal fun DesktopThumbnail(
                     contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
                 )
             mode == DesktopWallpaperMode.DEFAULT && DEFAULT_WALLPAPERS.isNotEmpty() ->
-                Image(
-                    painter = painterResource(DEFAULT_WALLPAPERS[imageIdx.mod(DEFAULT_WALLPAPERS.size)]),
+                AsyncImage(
+                    model = DEFAULT_WALLPAPERS[imageIdx.mod(DEFAULT_WALLPAPERS.size)],
                     contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )

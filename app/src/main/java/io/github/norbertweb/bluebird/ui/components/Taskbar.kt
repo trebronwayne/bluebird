@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
@@ -190,7 +192,12 @@ fun bluebirdTaskbar(
     // Height of the system navigation bar (3 buttons or gesture pill). The taskbar grows by this much so its
     // background fills behind the bar while the icons stay above it. DesktopScreen measures the real height, so
     // every flyout and the desktop icon area clear the navigation bar automatically.
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // Only when the taskbar owns that space: if DesktopScreen already keeps the navigation bar outside
+    // the desktop (black / contrast bar, landscape boundary) the taskbar must not add it a second time.
+    val taskbarExtends = LocalSystemBarStyle.current.taskbarExtendsUnderNav
+    val navBarBottom = if (taskbarExtends) {
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    } else 0.dp
     val iconSize = metrics.iconDp.dp
     val taskbarShape = RectangleShape
     val taskbarBorderColor = if (isDark) DS.borderDark else DS.borderLight
@@ -217,7 +224,10 @@ fun bluebirdTaskbar(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.navigationBars)
+                .then(
+                    if (taskbarExtends) Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                    else Modifier
+                )
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -383,12 +393,57 @@ private fun StartButton(isActive: Boolean, isDark: Boolean, onClick: () -> Unit)
             },
         contentAlignment = Alignment.Center
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.ic_taskbar_start_logo),
-            contentDescription = stringResource(R.string.start),
-            modifier = Modifier.size(metrics.startLogoDp.dp),
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+        StartLogo(
+            description = stringResource(R.string.start),
+            modifier = Modifier.size(metrics.startLogoDp.dp)
         )
+    }
+}
+
+/**
+ * The four-square Start logo, DRAWN instead of scaled from a 250 px picture. The old picture has
+ * gaps only 6 px wide (2.4 % of the logo); shrunk to 28-36 dp the gaps came out about one screen
+ * pixel wide and uneven, so the squares looked squeezed together. Here the gap is at least two
+ * whole pixels and every square sits on a whole pixel, so the logo stays crisp at every taskbar size.
+ */
+@Composable
+private fun StartLogo(description: String, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(
+        modifier = modifier.semantics { contentDescription = description }
+    ) {
+        val side = kotlin.math.floor(minOf(size.width, size.height))
+        val gap = maxOf(2f, kotlin.math.round(side * 0.05f))
+        val tile = kotlin.math.floor((side - gap) / 2f)
+        val total = tile * 2f + gap
+        val left = kotlin.math.round((size.width - total) / 2f)
+        val top = kotlin.math.round((size.height - total) / 2f)
+        val radius = androidx.compose.ui.geometry.CornerRadius(tile * 0.16f)
+        val none = androidx.compose.ui.geometry.CornerRadius.Zero
+        val brush = androidx.compose.ui.graphics.Brush.linearGradient(
+            colors = listOf(Color(0xFF4ACFFD), Color(0xFF0179D4)),
+            start = androidx.compose.ui.geometry.Offset(left, top),
+            end = androidx.compose.ui.geometry.Offset(left + total, top + total)
+        )
+        fun square(x: Float, y: Float, tl: androidx.compose.ui.geometry.CornerRadius,
+                   tr: androidx.compose.ui.geometry.CornerRadius,
+                   br: androidx.compose.ui.geometry.CornerRadius,
+                   bl: androidx.compose.ui.geometry.CornerRadius) {
+            val path = androidx.compose.ui.graphics.Path().apply {
+                addRoundRect(
+                    androidx.compose.ui.geometry.RoundRect(
+                        left = x, top = y, right = x + tile, bottom = y + tile,
+                        topLeftCornerRadius = tl, topRightCornerRadius = tr,
+                        bottomRightCornerRadius = br, bottomLeftCornerRadius = bl
+                    )
+                )
+            }
+            drawPath(path, brush)
+        }
+        // Only the outer corner of each square is rounded, like the Windows 11 logo.
+        square(left, top, radius, none, none, none)
+        square(left + tile + gap, top, none, radius, none, none)
+        square(left, top + tile + gap, none, none, none, radius)
+        square(left + tile + gap, top + tile + gap, none, none, radius, none)
     }
 }
 

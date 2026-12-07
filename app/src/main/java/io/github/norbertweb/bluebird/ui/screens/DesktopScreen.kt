@@ -8,6 +8,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import io.github.norbertweb.bluebird.ui.components.applySystemBarIconColors
+import io.github.norbertweb.bluebird.ui.components.applySystemBarVisibility
+import io.github.norbertweb.bluebird.ui.components.findActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -167,9 +170,30 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
     }
 
     val rootView = androidx.compose.ui.platform.LocalView.current
+    // Lets closeWindow / closeTab take focus off a WebView before it is removed (see ViewFocusGuard).
+    DisposableEffect(rootView) {
+        io.github.norbertweb.bluebird.ui.components.ViewFocusGuard.attach(rootView)
+        onDispose { io.github.norbertweb.bluebird.ui.components.ViewFocusGuard.detach(rootView) }
+    }
+
+    // ── Status bar / navigation bar (Settings → Personalization → Taskbar) ──
+    // barStyle says what to keep outside the desktop and what colour to paint there; see
+    // SystemBarsPrefs.kt. The icon colours and the shown/hidden state are applied to the real window.
+    val barStyle = io.github.norbertweb.bluebird.ui.components.rememberSystemBarStyle(isDarkNow)
+    val barContext = LocalContext.current
+    val barSettingsVersion = io.github.norbertweb.bluebird.ui.components.SystemBarsPrefs.version
+    SideEffect {
+        barContext.findActivity()?.applySystemBarIconColors(barStyle)
+    }
+    LaunchedEffect(barSettingsVersion) {
+        barContext.findActivity()?.applySystemBarVisibility()
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
+            // Black behind everything: this is what shows in the strips kept outside the desktop.
+            .background(Color.Black)
             // Remember where the finger is so popup menus open at the pressed tile, not away from it.
             .trackMenuTouch(rootView)
             .pointerInput(Unit) {
@@ -187,6 +211,43 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
                 )
             }
     ) {
+        // Parts of the system bars the desktop must not draw under (see SystemBarStyle).
+        var barBoundary: WindowInsets = WindowInsets(0, 0, 0, 0)
+        if (barStyle.padStatus) {
+            barBoundary = barBoundary.union(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+        }
+        if (barStyle.padNavAll) {
+            barBoundary = barBoundary.union(WindowInsets.navigationBars)
+        } else if (barStyle.padNavBottom) {
+            barBoundary = barBoundary.union(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+        }
+        // Coloured strips in the space the boundary leaves free.
+        if (barStyle.padStatus) {
+            Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars).background(barStyle.statusColor)
+            )
+        }
+        if (barStyle.padNavAll || barStyle.padNavBottom) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .windowInsetsBottomHeight(WindowInsets.navigationBars).background(barStyle.navColor)
+            )
+        }
+        if (barStyle.padNavAll) {
+            Box(
+                Modifier.align(Alignment.CenterStart).fillMaxHeight()
+                    .windowInsetsStartWidth(WindowInsets.navigationBars).background(barStyle.navColor)
+            )
+            Box(
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight()
+                    .windowInsetsEndWidth(WindowInsets.navigationBars).background(barStyle.navColor)
+            )
+        }
+        CompositionLocalProvider(
+            io.github.norbertweb.bluebird.ui.components.LocalSystemBarStyle provides barStyle
+        ) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(barBoundary)) {
         // ── 1. Desktop ──
         // .hazeSource marks this (wallpaper + icons) as content that glass
         // panels drawn later (Taskbar, Start Menu, …) should blur through.
@@ -452,7 +513,12 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
         // ── 14. Windows 11 "Shutting down" / "Restarting" screen. LAST so it covers everything. ──
         io.github.norbertweb.bluebird.ui.components.PowerTransitionOverlay()
 
+        }   // end of the desktop area kept inside the system bars
+        }   // end of CompositionLocalProvider(LocalSystemBarStyle)
+
         // Context menus: drawn inside this window so they get the same real blur as Start / Search.
+        // Kept OUTSIDE the padded area on purpose: menu positions are window coordinates, and this
+        // layer must start at the window's own corner.
         io.github.norbertweb.bluebird.ui.components.MenuHostLayer()
     }
 }
