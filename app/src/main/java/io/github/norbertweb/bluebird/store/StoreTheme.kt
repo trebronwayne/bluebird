@@ -50,6 +50,7 @@ class StorePalette internal constructor(internal val w: SwColors, val scale: Flo
 }
 
 /** Card surface identical to Settings' `swSurface`: clip, blur haze, fill, 1 dp stroke, 4 dp corners. */
+@androidx.compose.runtime.Composable
 fun Modifier.storeCard(p: StorePalette, fill: Color = p.card, shape: RoundedCornerShape = p.cardShape): Modifier =
     this.clip(shape).cardHaze(p.isDark, shape).background(fill).border(1.dp, p.stroke, shape)
 
