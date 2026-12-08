@@ -55,8 +55,8 @@ fun GetButton(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(4.dp)
-    val h = if (compact) 30.dp else 38.dp
+    val shape = p.controlShape
+    val h = if (compact) 32.dp else 36.dp
     val w = if (compact) 84.dp else 160.dp
     val filled = status is Status.Get || status is Status.Update || status is Status.InstallReady
     when (status) {
@@ -83,7 +83,7 @@ fun GetButton(
             Box(
                 modifier = modifier.width(w).height(h).clip(shape)
                     .background(if (filled) p.accent else Color.Transparent)
-                    .border(1.dp, if (filled) p.accent else if (danger) p.danger else p.stroke, shape)
+                    .border(1.dp, if (filled) p.accent else if (danger) p.danger else p.w.controlStroke, shape)
                     .clickable { if (status is Status.Open) onOpen() else onGet() },
                 contentAlignment = Alignment.Center
             ) {
@@ -97,8 +97,8 @@ fun GetButton(
 fun StoreSectionHeader(title: String, p: StorePalette, subtitle: String? = null, action: String? = null, onAction: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = p.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            if (subtitle != null) Text(subtitle, color = p.text2, fontSize = 12.sp)
+            Text(title, color = p.text, fontSize = p.sp(20f), lineHeight = p.sp(28f), fontWeight = FontWeight.SemiBold)
+            if (subtitle != null) Text(subtitle, color = p.text2, fontSize = p.sp(12f))
         }
         if (action != null) Text(action, color = p.accent, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable(onClick = onAction).padding(6.dp))
     }
@@ -110,14 +110,14 @@ fun StoreAppCard(app: StoreApp, ui: StoreUi, caption: String?) {
     val p = ui.p
     val st = ui.statusOf(app)
     Column(
-        modifier = Modifier.width(158.dp).clip(RoundedCornerShape(8.dp)).background(p.card).border(1.dp, p.stroke, RoundedCornerShape(8.dp))
+        modifier = Modifier.width(158.dp).storeCard(p)
             .clickable { ui.openDetail(app) }.padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         StoreAppIcon(app.iconUrl, 64.dp, p)
         Spacer(Modifier.height(8.dp))
-        Text(app.name.removePrefix("Bluebird "), color = p.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(caption ?: ui.catalog.categoryName(app.category), color = p.text2, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.heightIn(min = 30.dp))
+        Text(app.name.removePrefix("Bluebird "), color = p.text, fontSize = p.sp(14f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(caption ?: ui.catalog.categoryName(app.category), color = p.text2, fontSize = p.sp(12f), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.heightIn(min = 30.dp))
         Spacer(Modifier.height(8.dp))
         GetButton(st, p, true, { ui.get(app) }, { ui.launch(app) }, { ui.cancel(app) }, Modifier.fillMaxWidth())
     }
@@ -128,16 +128,16 @@ fun StoreAppCard(app: StoreApp, ui: StoreUi, caption: String?) {
 fun StoreAppRow(app: StoreApp, ui: StoreUi, modifier: Modifier = Modifier) {
     val p = ui.p
     Row(
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(p.card).border(1.dp, p.stroke, RoundedCornerShape(8.dp))
+        modifier = modifier.fillMaxWidth().storeCard(p)
             .clickable { ui.openDetail(app) }.padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         StoreAppIcon(app.iconUrl, 56.dp, p)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(app.name, color = p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(ui.catalog.categoryName(app.category) + " · " + StoreFormat.bytes(app.sizeBytes), color = p.text3, fontSize = 11.sp, maxLines = 1)
-            Text(app.summary, color = p.text2, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(app.name, color = p.text, fontSize = p.sp(14f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(ui.catalog.categoryName(app.category) + " · " + StoreFormat.bytes(app.sizeBytes), color = p.text3, fontSize = p.sp(12f), maxLines = 1)
+            Text(app.summary, color = p.text2, fontSize = p.sp(12f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         GetButton(ui.statusOf(app), p, true, { ui.get(app) }, { ui.launch(app) }, { ui.cancel(app) })
     }
@@ -170,7 +170,7 @@ fun StoreHero(apps: List<StoreApp>, ui: StoreUi) {
     val app = apps[index.coerceIn(0, apps.lastIndex)]
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
-            modifier = Modifier.widthIn(max = 980.dp).fillMaxWidth().aspectRatio(1600f / 560f).clip(RoundedCornerShape(8.dp))
+            modifier = Modifier.widthIn(max = 980.dp).fillMaxWidth().aspectRatio(1600f / 560f).clip(p.cardShape)
                 .background(Color(app.heroColor))
                 .pointerInput(apps) {
                     var dragged = 0f
@@ -207,7 +207,7 @@ fun StoreShots(app: StoreApp, p: StorePalette, height: Dp, onOpen: (Int) -> Unit
             AsyncImage(
                 model = s.url, contentDescription = s.caption, contentScale = ContentScale.Crop,
                 modifier = Modifier.height(height).aspectRatio(if (s.isPhone) 400f / 820f else 1100f / 690f)
-                    .clip(RoundedCornerShape(6.dp)).background(p.cardAlt).border(1.dp, p.stroke, RoundedCornerShape(6.dp))
+                    .clip(p.controlShape).background(p.cardAlt).border(1.dp, p.stroke, p.controlShape)
                     .clickable { onOpen(i) }
             )
         }
@@ -216,9 +216,9 @@ fun StoreShots(app: StoreApp, p: StorePalette, height: Dp, onOpen: (Int) -> Unit
 
 @Composable
 fun StoreChip(label: String, selected: Boolean, p: StorePalette, icon: ImageVector? = null, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(10.dp)
     Row(
-        modifier = Modifier.clip(shape).background(if (selected) p.accent.copy(alpha = 0.18f) else p.card)
+        modifier = Modifier.clip(shape).background(if (selected) p.accent.copy(alpha = 0.18f) else p.w.subtleHover)
             .border(1.dp, if (selected) p.accent else p.stroke, shape).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -247,8 +247,8 @@ fun StoreEmpty(icon: ImageVector, title: String, body: String?, p: StorePalette,
 @Composable
 fun StoreSkeleton(p: StorePalette) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1600f / 560f).clip(RoundedCornerShape(8.dp)).background(p.card))
+        Box(Modifier.fillMaxWidth().aspectRatio(1600f / 560f).storeCard(p))
         Box(Modifier.width(160.dp).height(18.dp).clip(RoundedCornerShape(4.dp)).background(p.card))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { repeat(4) { Box(Modifier.width(158.dp).height(170.dp).clip(RoundedCornerShape(8.dp)).background(p.card)) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { repeat(4) { Box(Modifier.width(158.dp).height(170.dp).storeCard(p)) } }
     }
 }

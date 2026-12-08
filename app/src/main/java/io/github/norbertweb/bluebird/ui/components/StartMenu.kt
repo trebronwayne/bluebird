@@ -116,7 +116,12 @@ fun Drawable.toBitmap(): Bitmap {
     val w = if (intrinsicWidth > 0) intrinsicWidth else 1
     val h = if (intrinsicHeight > 0) intrinsicHeight else 1
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val c = Canvas(bmp); setBounds(0, 0, c.width, c.height); draw(c)
+    // Draw a private copy, never the shared icon instance. Some apps ship an AnimatedVectorDrawable icon;
+    // if the shared one has been started anywhere else, drawing it into this bitmap makes Android start the
+    // animation on the UI thread, and that crashes ("Animators may only be run on Looper threads") when this
+    // runs on a background thread, which is where icons are converted. A fresh copy has no pending animation.
+    val target = constantState?.newDrawable()?.mutate() ?: this
+    val c = Canvas(bmp); target.setBounds(0, 0, c.width, c.height); target.draw(c)
     return bmp
 }
 

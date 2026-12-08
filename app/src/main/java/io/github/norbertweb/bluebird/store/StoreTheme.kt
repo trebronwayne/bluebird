@@ -1,27 +1,57 @@
 package io.github.norbertweb.bluebird.store
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.norbertweb.bluebird.ui.components.cardHaze
+import io.github.norbertweb.bluebird.ui.screens.SwColors
+import io.github.norbertweb.bluebird.ui.screens.SwShapes
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.norbertweb.bluebird.ui.components.FluentIcon
 import io.github.norbertweb.bluebird.ui.components.InstalledBpkApp
 
-/** Windows 11 Microsoft Store look: Mica-like page, white cards, 8dp corners, accent-filled "Get". */
+/**
+ * Store palette. Now a thin wrapper over the Settings design tokens ([SwColors]) so the Store, Settings and
+ * the text editor always share the same surfaces, strokes, text ramp and accent colour.
+ */
 @Immutable
-class StorePalette(val isDark: Boolean, val accent: Color) {
-    val bg = if (isDark) Color(0xFF202020) else Color(0xFFF3F3F3)
-    val nav = if (isDark) Color(0xFF1C1C1C) else Color(0xFFEBEBEB)
-    val card = if (isDark) Color(0xFF2B2B2B) else Color.White
-    val cardAlt = if (isDark) Color(0xFF333333) else Color(0xFFF5F5F5)
-    val stroke = if (isDark) Color(0x1FFFFFFF) else Color(0x14000000)
-    val text = if (isDark) Color.White else Color(0xFF1A1A1A)
-    val text2 = if (isDark) Color(0xCCFFFFFF) else Color(0x99000000)
-    val text3 = if (isDark) Color(0x80FFFFFF) else Color(0x73000000)
-    val onAccent = if (accent.luminance() > 0.55f) Color.Black else Color.White
-    val danger = if (isDark) Color(0xFFFF99A4) else Color(0xFFC42B1C)
-    val ok = if (isDark) Color(0xFF6CCB5F) else Color(0xFF0F7B0F)
+class StorePalette internal constructor(internal val w: SwColors, val scale: Float = 1f) {
+    val isDark = w.dark
+    val accent = w.accent
+    val bg = w.base
+    /** Navigation rail sits directly on the page, exactly like the Settings rail. */
+    val nav = Color.Transparent
+    val navSelected = w.navSelected
+    val card = w.card
+    val cardHover = w.cardHover
+    val cardAlt = w.controlFill
+    val stroke = w.cardStroke
+    val text = w.text1
+    val text2 = w.text2
+    val text3 = w.text3
+    val onAccent = w.onAccent
+    val danger = w.critical
+    val ok = w.success
+    val flyout = w.flyout
+    val flyoutStroke = w.flyoutStroke
+    val scrim = w.scrim
+    val cardShape = SwShapes.Card
+    val controlShape = SwShapes.Control
+    val flyoutShape = SwShapes.Flyout
+
+    /** Scaled font size, honouring the user's text-size setting like Settings does. */
+    fun sp(size: Float) = (size * scale).sp
 }
+
+/** Card surface identical to Settings' `swSurface`: clip, blur haze, fill, 1 dp stroke, 4 dp corners. */
+fun Modifier.storeCard(p: StorePalette, fill: Color = p.card, shape: RoundedCornerShape = p.cardShape): Modifier =
+    this.clip(shape).cardHaze(p.isDark, shape).background(fill).border(1.dp, p.stroke, shape)
 
 /** Category icon names in categories.json map to icons already shipped in FluentIcon. */
 fun storeIcon(name: String): ImageVector = when (name) {

@@ -21,13 +21,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,9 +39,38 @@ import androidx.compose.ui.unit.sp
 import io.github.norbertweb.bluebird.editor.editor.core.PremiumEditorState
 import io.github.norbertweb.bluebird.editor.ui.theme.EditorColors
 import io.github.norbertweb.bluebird.ui.components.FluentIcon
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.remember as rememberOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import io.github.norbertweb.bluebird.ui.screens.ScreenArgs
+import io.github.norbertweb.bluebird.ui.screens.SwButton
+import io.github.norbertweb.bluebird.ui.screens.SwCard
+import io.github.norbertweb.bluebird.ui.screens.SwIconButton
+import io.github.norbertweb.bluebird.ui.screens.SwShapes
+import io.github.norbertweb.bluebird.ui.screens.SwSlider
+import io.github.norbertweb.bluebird.ui.screens.SwText
+import io.github.norbertweb.bluebird.ui.screens.SwTextBox
+import io.github.norbertweb.bluebird.ui.screens.SwToggle
+import io.github.norbertweb.bluebird.ui.screens.SwType
+
+/** The Settings screen's ScreenArgs, built from the editor palette so Sw* controls render identically. */
+@Composable
+private fun edArgs(c: EditorColors): ScreenArgs {
+    val ctx = LocalContext.current
+    return rememberOf(c, ctx) {
+        ScreenArgs(isDark = c.isDark, textColor = c.sw.ink, surfaceBg = c.sw.card, accent = c.sw.accent, uiState = null, vm = null, ctx = ctx, w = c.sw)
+    }
+}
 
 @Composable
-fun NotepadTabBar(s: PremiumEditorState, c: EditorColors, onNew: () -> Unit, onClose: (Int) -> Unit) {
+internal fun NotepadTabBar(s: PremiumEditorState, c: EditorColors, onNew: () -> Unit, onClose: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(44.dp).background(micaOr(c.chrome)),
         verticalAlignment = Alignment.Bottom
@@ -54,7 +80,9 @@ fun NotepadTabBar(s: PremiumEditorState, c: EditorColors, onNew: () -> Unit, onC
                 val active = index == s.activeTabIndex
                 Row(
                     Modifier.widthIn(min = 132.dp, max = 230.dp).height(40.dp)
-                        .background(if (active) c.activeTab else micaOr(c.chrome), RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp))
+                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                        .background(if (active) c.activeTab else micaOr(c.chrome))
+                        .then(if (active) Modifier.border(1.dp, c.sw.cardStroke, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)) else Modifier)
                         .clickable { s.selectTab(index) }
                         .padding(start = 12.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -64,7 +92,8 @@ fun NotepadTabBar(s: PremiumEditorState, c: EditorColors, onNew: () -> Unit, onC
                     Text(
                         text = tab.fileName + if (tab.isModified) " •" else "",
                         color = c.text,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
                         modifier = Modifier.weight(1f)
                     )
@@ -77,7 +106,7 @@ fun NotepadTabBar(s: PremiumEditorState, c: EditorColors, onNew: () -> Unit, onC
 }
 
 @Composable
-fun NotepadMenuBar(
+internal fun NotepadMenuBar(
     s: PremiumEditorState,
     c: EditorColors,
     onNew: () -> Unit,
@@ -125,7 +154,7 @@ fun NotepadMenuBar(
 private fun Menu(label: String, c: EditorColors, content: @Composable () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        Text(label, color = c.text, fontSize = 13.sp, modifier = Modifier.clickable { expanded = true }.padding(horizontal = 13.dp, vertical = 11.dp))
+        Text(label, color = c.text, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 2.dp).clip(SwShapes.Control).clickable { expanded = true }.padding(horizontal = 11.dp, vertical = 8.dp))
         BluebirdDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             MenuSurface(c) { content() }
         }
@@ -134,13 +163,19 @@ private fun Menu(label: String, c: EditorColors, content: @Composable () -> Unit
 
 @Composable
 private fun MenuSurface(c: EditorColors, content: @Composable () -> Unit) {
-    Column(Modifier.widthIn(min = 190.dp).background(c.chrome)) { content() }
+    Column(
+        Modifier.widthIn(min = 190.dp)
+            .clip(SwShapes.Flyout)
+            .background(c.sw.flyout)
+            .border(1.dp, c.sw.flyoutStroke, SwShapes.Flyout)
+            .padding(vertical = 4.dp)
+    ) { content() }
 }
 
 @Composable
 private fun MenuItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit) {
     DropdownMenuItem(
-        text = { Text(label, fontSize = 13.sp) },
+        text = { Text(label, fontSize = 14.sp) },
         onClick = onClick,
         leadingIcon = icon?.let { { Icon(it, null, Modifier.size(17.dp)) } }
     )
@@ -149,80 +184,102 @@ private fun MenuItem(label: String, icon: androidx.compose.ui.graphics.vector.Im
 @Composable
 private fun MenuCheckItem(label: String, checked: Boolean, c: EditorColors, onClick: () -> Unit) {
     DropdownMenuItem(
-        text = { Text(if (checked) "✓  $label" else "    $label", fontSize = 13.sp, color = c.text) },
+        text = { Text(if (checked) "✓  $label" else "    $label", fontSize = 14.sp, color = c.text) },
         onClick = onClick
     )
 }
 
 @Composable
-fun FindBar(s: PremiumEditorState, c: EditorColors, onDismiss: () -> Unit) {
+internal fun FindBar(s: PremiumEditorState, c: EditorColors, onDismiss: () -> Unit) {
+    val a = edArgs(c)
     Row(
-        Modifier.fillMaxWidth().background(c.chrome).border(1.dp, c.border).padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
+        Modifier.fillMaxWidth().background(micaOr(c.chrome)).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        androidx.compose.material3.OutlinedTextField(
-            value = s.findQuery,
-            onValueChange = { s.findQuery = it },
-            singleLine = true,
-            placeholder = { Text(stringResource(R.string.find)) },
-            modifier = Modifier.widthIn(min = 170.dp, max = 300.dp).weight(1f)
-        )
-        Spacer(Modifier.width(6.dp))
-        androidx.compose.material3.OutlinedTextField(
-            value = s.replaceQuery,
-            onValueChange = { s.replaceQuery = it },
-            singleLine = true,
-            placeholder = { Text(stringResource(R.string.replace)) },
-            modifier = Modifier.widthIn(min = 150.dp, max = 260.dp).weight(1f)
-        )
-        Icon(FluentIcon.NavigateBefore, stringResource(R.string.previous), tint = c.text, modifier = Modifier.size(36.dp).padding(8.dp).clickable { s.findPrevious() })
-        Icon(FluentIcon.NavigateNext, stringResource(R.string.next), tint = c.text, modifier = Modifier.size(36.dp).padding(8.dp).clickable { s.findNext() })
-        TextButton(onClick = s::replaceAll) { Text(stringResource(R.string.replace_all), fontSize = 12.sp) }
-        Icon(FluentIcon.Close, stringResource(R.string.close), tint = c.text, modifier = Modifier.size(36.dp).padding(9.dp).clickable(onClick = onDismiss))
+        SwTextBox(a, s.findQuery, { s.findQuery = it }, Modifier.widthIn(min = 170.dp, max = 300.dp).weight(1f), placeholder = stringResource(R.string.find))
+        SwTextBox(a, s.replaceQuery, { s.replaceQuery = it }, Modifier.widthIn(min = 150.dp, max = 260.dp).weight(1f), placeholder = stringResource(R.string.replace))
+        SwIconButton(a, FluentIcon.NavigateBefore, { s.findPrevious() })
+        SwIconButton(a, FluentIcon.NavigateNext, { s.findNext() })
+        SwButton(a, stringResource(R.string.replace_all), s::replaceAll)
+        SwIconButton(a, FluentIcon.Close, onDismiss)
     }
 }
 
 @Composable
-fun NotepadStatusBar(s: PremiumEditorState, c: EditorColors) {
+internal fun NotepadStatusBar(s: PremiumEditorState, c: EditorColors) {
     if (!s.settings.showStatusBar) return
-    Row(Modifier.fillMaxWidth().height(32.dp).background(micaOr(c.status)).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.ln_col, s.currentLine, s.currentColumn), color = c.secondaryText, fontSize = 11.sp)
-        Spacer(Modifier.weight(1f))
-        Text("${s.settings.fontSize.toInt()}%", color = c.secondaryText, fontSize = 11.sp)
-        Spacer(Modifier.width(18.dp))
-        Text("${s.activeTab.lineEnding.label}", color = c.secondaryText, fontSize = 11.sp)
-        Spacer(Modifier.width(18.dp))
-        Text(s.activeTab.encoding.label, color = c.secondaryText, fontSize = 11.sp)
+    Column(Modifier.fillMaxWidth().background(micaOr(c.status))) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+        Row(Modifier.fillMaxWidth().height(31.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.ln_col, s.currentLine, s.currentColumn), color = c.secondaryText, fontSize = 12.sp)
+            Spacer(Modifier.weight(1f))
+            Text("${s.settings.fontSize.toInt()}%", color = c.secondaryText, fontSize = 12.sp)
+            Spacer(Modifier.width(18.dp))
+            Text("${s.activeTab.lineEnding.label}", color = c.secondaryText, fontSize = 12.sp)
+            Spacer(Modifier.width(18.dp))
+            Text(s.activeTab.encoding.label, color = c.secondaryText, fontSize = 12.sp)
+        }
+    }
+}
+
+/** ContentDialog frame identical to Settings' SwDialog (title/body on the top surface, buttons on the command bar). */
+@Composable
+private fun EdDialog(a: ScreenArgs, title: String, onDismiss: () -> Unit, buttons: @Composable RowScope.() -> Unit, body: @Composable () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.padding(24.dp).widthIn(max = 440.dp).fillMaxWidth()
+                .shadow(16.dp, SwShapes.Dialog).clip(SwShapes.Dialog)
+                .border(1.dp, a.w.flyoutStroke, SwShapes.Dialog)
+        ) {
+            Column(Modifier.fillMaxWidth().background(a.w.dialogTop).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SwText(title, a, type = SwType.Subtitle, weight = FontWeight.SemiBold)
+                body()
+            }
+            Row(
+                Modifier.fillMaxWidth().background(a.w.dialogBottom).padding(horizontal = 24.dp, vertical = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                content = buttons
+            )
+        }
     }
 }
 
 @Composable
-fun SettingsDialog(s: PremiumEditorState, c: EditorColors) {
+internal fun SettingsDialog(s: PremiumEditorState, c: EditorColors) {
     if (!s.showSettings) return
-    AlertDialog(
-        onDismissRequest = { s.showSettings = false },
-        title = { Text(stringResource(R.string.notepad_settings), fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.font_size), fontSize = 13.sp)
-                Slider(value = s.settings.fontSize, onValueChange = { s.updateSettings { copy(fontSize = it) } }, valueRange = 9f..32f, steps = 22)
-                Text("${s.settings.fontSize.toInt()} sp", fontSize = 12.sp)
-                TextButton(onClick = { s.updateSettings { copy(wordWrap = !wordWrap) } }) { Text(stringResource(R.string.word_wrap_state, stringResource(if (s.settings.wordWrap) R.string.state_on else R.string.state_off))) }
-                TextButton(onClick = { s.updateSettings { copy(showStatusBar = !showStatusBar) } }) { Text(stringResource(R.string.status_bar_state, stringResource(if (s.settings.showStatusBar) R.string.state_on else R.string.state_off))) }
-            }
-        },
-        confirmButton = { TextButton(onClick = { s.showSettings = false }) { Text(stringResource(R.string.program_done)) } }
-    )
+    val a = edArgs(c)
+    EdDialog(
+        a, stringResource(R.string.notepad_settings), onDismiss = { s.showSettings = false },
+        buttons = { SwButton(a, stringResource(R.string.program_done), { s.showSettings = false }, Modifier.weight(1f), accent = true) }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SwCard(a, stringResource(R.string.font_size), description = "${s.settings.fontSize.toInt()} sp")
+            SwSlider(a, s.settings.fontSize, { s.updateSettings { copy(fontSize = it.toInt().toFloat()) } }, range = 9f..32f)
+            SwCard(
+                a, stringResource(R.string.word_wrap),
+                onClick = { s.updateSettings { copy(wordWrap = !wordWrap) } }
+            ) { SwToggle(a, s.settings.wordWrap) }
+            SwCard(
+                a, stringResource(R.string.status_bar),
+                onClick = { s.updateSettings { copy(showStatusBar = !showStatusBar) } }
+            ) { SwToggle(a, s.settings.showStatusBar) }
+        }
+    }
 }
 
 @Composable
-fun UnsavedChangesDialog(s: PremiumEditorState, onSave: () -> Unit, onDiscard: () -> Unit, onCancel: () -> Unit) {
+internal fun UnsavedChangesDialog(s: PremiumEditorState, c: EditorColors, onSave: () -> Unit, onDiscard: () -> Unit, onCancel: () -> Unit) {
     if (!s.showUnsavedDialog) return
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text(stringResource(R.string.save_changes)) },
-        text = { Text(stringResource(R.string.your_changes_to_havent_been_saved, s.activeTab.fileName)) },
-        confirmButton = { TextButton(onClick = onSave) { Text(stringResource(R.string.save)) } },
-        dismissButton = { Row { TextButton(onClick = onDiscard) { Text(stringResource(R.string.dont_save)) }; TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } } }
-    )
+    val a = edArgs(c)
+    EdDialog(
+        a, stringResource(R.string.save_changes), onDismiss = onCancel,
+        buttons = {
+            SwButton(a, stringResource(R.string.save), onSave, Modifier.weight(1f), accent = true)
+            SwButton(a, stringResource(R.string.dont_save), onDiscard, Modifier.weight(1f))
+            SwButton(a, stringResource(R.string.cancel), onCancel, Modifier.weight(1f))
+        }
+    ) {
+        SwText(stringResource(R.string.your_changes_to_havent_been_saved, s.activeTab.fileName), a)
+    }
 }

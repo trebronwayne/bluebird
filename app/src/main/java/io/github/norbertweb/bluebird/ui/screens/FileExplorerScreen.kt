@@ -41,6 +41,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -59,7 +61,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
@@ -315,20 +317,39 @@ private fun hasStorageAccess(context: android.content.Context): Boolean {
 // registers in FileExplorerScreen itself.
 // ────────────────────────────────────────────────────────
 
-private class FileExplorerState(initialDir: File) {
+private enum class ExplorerPage { FOLDER, HOME, THIS_PC, GALLERY }
+
+/** One place the user can be: a folder, or one of the virtual pages (Home / This PC / Gallery). */
+private data class ExplorerLoc(val dir: File, val page: ExplorerPage = ExplorerPage.FOLDER)
+
+private data class ExplorerTabSnap(
+    val loc: ExplorerLoc,
+    val back: List<ExplorerLoc>,
+    val forward: List<ExplorerLoc>
+)
+
+private class FileExplorerState(initialDir: File, startAtThisPc: Boolean, startGrid: Boolean) {
     private val externalRoot = Environment.getExternalStorageDirectory()
+
+    /** Set by the composable every frame – used for "Up" at a drive root and path labels. */
+    var volumes: List<ExplorerVolume> = emptyList()
+
     var currentDir by mutableStateOf(initialDir)
-    var isHomeDashboard by mutableStateOf(initialDir.absolutePath == externalRoot.absolutePath)
-    var isDeviceDashboard by mutableStateOf(false)
-    var pathHistory by mutableStateOf(listOf<File>())
+    var isHomeDashboard by mutableStateOf(!startAtThisPc && initialDir.absolutePath == externalRoot.absolutePath)
+    var isDeviceDashboard by mutableStateOf(startAtThisPc)
+    var isGallery by mutableStateOf(false)
+
+    /** Back / Forward history. Holds pages as well as folders, so Back from a folder returns to Home. */
+    var backStack by mutableStateOf(listOf<ExplorerLoc>())
+    var forwardStack by mutableStateOf(listOf<ExplorerLoc>())
+
     var allFiles by mutableStateOf(listOf<RealFileItem>())
 
     /**
      * Derived listing: search/sort never touches the filesystem.
      *
      * Memoized because Compose can ask for `files` many times while a lazy list/grid
-     * is measuring. Previously a large folder could be sorted repeatedly during
-     * recomposition, making an otherwise fast directory feel sluggish.
+     * is measuring.
      */
     private var cachedAllFiles: List<RealFileItem>? = null
     private var cachedQuery = ""
@@ -356,7 +377,10 @@ private class FileExplorerState(initialDir: File) {
                 else -> filtered.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
             }
             val dirs = sorted.filter { it.isDirectory }
-            val filesOnly = sorted.filter { it.file.isFile }
+            // FIX (App Data): this used to be `it.file.isFile`, which silently dropped every entry
+            // that is neither a regular file nor a directory – broken symlinks, sockets, FIFOs and
+            // anything the app-data sandbox reports oddly. They are listed now.
+            val filesOnly = sorted.filter { !it.isDirectory }
             cachedFiles = if (sortAscending) dirs + filesOnly else dirs.reversed() + filesOnly.reversed()
 
             cachedAllFiles = source
@@ -366,97 +390,256 @@ private class FileExplorerState(initialDir: File) {
             return cachedFiles
         }
     var isLoading by mutableStateOf(true)
+    /** "denied" / "missing" when the folder could not be listed, so the UI can say why it is empty. */
+    var loadError by mutableStateOf<String?>(null)
 
     // UI toggles
-    var isGridView by mutableStateOf(false)
+    var isGridView by mutableStateOf(startGrid)
     var searchQuery by mutableStateOf("")
     var selectedFiles by mutableStateOf(setOf<String>())
     var sortBy by mutableStateOf("name")
     var sortAscending by mutableStateOf(true)
-    var showHidden by mutableStateOf(false)
+    var navHidden by mutableStateOf(false)
+    var detailsOpen by mutableStateOf(false)
 
     // Dialogs
     var contextMenuFile by mutableStateOf<RealFileItem?>(null)
     var contextMenuOffset by mutableStateOf(Offset.Zero)
     var showBackgroundContextMenu by mutableStateOf(false)
     var showDeleteDialog by mutableStateOf(false)
+    var deleteTargetsOverride by mutableStateOf<List<File>?>(null)
     var propertiesTarget by mutableStateOf<RealFileItem?>(null)
+    var showFolderOptions by mutableStateOf(false)
+    var tabMenuIndex by mutableStateOf<Int?>(null)
+    var tabMenuOffset by mutableStateOf(Offset.Zero)
 
-    // Inline rename — like real Windows 11 Explorer, F2/"Rename" turns the item's own
-    // label in the list/grid into an editable field in place, instead of popping a
-    // separate dialog. Tracked by path so ListFileItem/GridFileItem can each check
-    // "is it me?" without needing the whole RealFileItem passed back down.
+    // Inline rename — F2/"Rename" turns the item's own label into an editable field in place.
     var renamingPath by mutableStateOf<String?>(null)
     var renamingDraft by mutableStateOf<String?>(null)
-    // Clipboard now lives in the ViewModel (shared with Desktop) — see vmUiState.clipboardFiles
+    // Clipboard lives in the ViewModel (shared with Desktop) — see vmUiState.clipboardFiles
 
-    fun navigateTo(dir: File) {
-        isHomeDashboard = false
-        isDeviceDashboard = false
-        if (dir != currentDir) {
-            pathHistory = pathHistory + currentDir
-            currentDir = dir
-            renamingPath = null
-            renamingDraft = null
+    // ── Location ─────────────────────────────────────────────────────────────
+    val page: ExplorerPage
+        get() = when {
+            isHomeDashboard -> ExplorerPage.HOME
+            isDeviceDashboard -> ExplorerPage.THIS_PC
+            isGallery -> ExplorerPage.GALLERY
+            else -> ExplorerPage.FOLDER
         }
-    }
 
-    fun navigateHome() {
-        val root = externalRoot
-        isHomeDashboard = true
-        isDeviceDashboard = false
-        pathHistory = emptyList()
-        currentDir = root
+    fun loc() = ExplorerLoc(currentDir, page)
+
+    private fun show(l: ExplorerLoc) {
+        currentDir = l.dir
+        isHomeDashboard = l.page == ExplorerPage.HOME
+        isDeviceDashboard = l.page == ExplorerPage.THIS_PC
+        isGallery = l.page == ExplorerPage.GALLERY
         searchQuery = ""
         selectedFiles = emptySet()
         renamingPath = null
         renamingDraft = null
     }
 
-    fun navigateDevice() {
-        isHomeDashboard = false
-        isDeviceDashboard = true
-        pathHistory = emptyList()
-        currentDir = externalRoot
-        searchQuery = ""
-        selectedFiles = emptySet()
-        renamingPath = null
-        renamingDraft = null
+    fun navigate(l: ExplorerLoc) {
+        val here = loc()
+        if (l == here) return
+        backStack = (backStack + here).takeLast(100)
+        forwardStack = emptyList()
+        show(l)
     }
+
+    fun navigateTo(dir: File) = navigate(ExplorerLoc(dir, ExplorerPage.FOLDER))
+    fun navigateHome() = navigate(ExplorerLoc(externalRoot, ExplorerPage.HOME))
+    fun navigateDevice() = navigate(ExplorerLoc(externalRoot, ExplorerPage.THIS_PC))
+    fun navigateGallery() = navigate(ExplorerLoc(externalRoot, ExplorerPage.GALLERY))
+
+    val canGoBack: Boolean get() = backStack.isNotEmpty()
+    val canGoForward: Boolean get() = forwardStack.isNotEmpty()
+    val canGoUp: Boolean get() = page == ExplorerPage.FOLDER
 
     fun goBack() {
-        if (isDeviceDashboard) {
-            navigateHome()
-            return
-        }
-        if (pathHistory.isNotEmpty()) {
-            isHomeDashboard = false
-            isDeviceDashboard = false
-            currentDir = pathHistory.last()
-            pathHistory = pathHistory.dropLast(1)
-            renamingPath = null
-            renamingDraft = null
-        }
+        val prev = backStack.lastOrNull() ?: return
+        forwardStack = forwardStack + loc()
+        backStack = backStack.dropLast(1)
+        show(prev)
+    }
+
+    fun goForward() {
+        val next = forwardStack.lastOrNull() ?: return
+        backStack = backStack + loc()
+        forwardStack = forwardStack.dropLast(1)
+        show(next)
     }
 
     fun goUp() {
-        if (isDeviceDashboard) return
-        val parent = currentDir.parentFile
-        if (parent != null && parent != currentDir) {
-            isHomeDashboard = false
-            isDeviceDashboard = false
-            pathHistory = pathHistory + currentDir
-            currentDir = parent
-            renamingPath = null
-            renamingDraft = null
+        if (page != ExplorerPage.FOLDER) return
+        val volume = ExplorerVolumes.volumeOf(volumes, currentDir)
+        // At the top of a drive "Up" leads to This PC, exactly like Explorer.
+        if (volume == null || ExplorerPaths.same(volume.root, currentDir)) {
+            navigateDevice()
+            return
+        }
+        currentDir.parentFile?.let { navigateTo(it) }
+    }
+
+    // ── Tabs ─────────────────────────────────────────────────────────────────
+    private fun snap() = ExplorerTabSnap(loc(), backStack, forwardStack)
+    private fun restore(s: ExplorerTabSnap) {
+        show(s.loc)
+        backStack = s.back
+        forwardStack = s.forward
+    }
+
+    var tabs by mutableStateOf(listOf(ExplorerTabSnap(loc(), emptyList(), emptyList())))
+    var activeTab by mutableStateOf(0)
+
+    private fun saveTab() {
+        tabs = tabs.toMutableList().also { it[activeTab] = snap() }
+    }
+
+    fun selectTab(i: Int) {
+        if (i !in tabs.indices || i == activeTab) return
+        saveTab()
+        activeTab = i
+        restore(tabs[i])
+    }
+
+    fun newTab(l: ExplorerLoc = ExplorerLoc(externalRoot, ExplorerPage.HOME)) {
+        saveTab()
+        tabs = tabs + ExplorerTabSnap(l, emptyList(), emptyList())
+        activeTab = tabs.lastIndex
+        restore(tabs[activeTab])
+    }
+
+    fun closeTab(i: Int) {
+        if (tabs.size <= 1 || i !in tabs.indices) return
+        saveTab()
+        val wasActive = i == activeTab
+        val list = tabs.toMutableList().also { it.removeAt(i) }
+        activeTab = when {
+            i < activeTab -> activeTab - 1
+            wasActive -> minOf(i, list.lastIndex)
+            else -> activeTab
+        }
+        tabs = list
+        if (wasActive) restore(tabs[activeTab])
+    }
+
+    fun closeOtherTabs(i: Int) {
+        if (i !in tabs.indices) return
+        saveTab()
+        val keep = tabs[i]
+        tabs = listOf(keep)
+        activeTab = 0
+        restore(keep)
+    }
+
+    fun closeTabsToRight(i: Int) {
+        if (i !in tabs.indices) return
+        saveTab()
+        tabs = tabs.take(i + 1)
+        if (activeTab > i) {
+            activeTab = i
+            restore(tabs[i])
         }
     }
 }
 
 @Composable
-private fun rememberFileExplorerState(initialDir: File = Environment.getExternalStorageDirectory()): FileExplorerState {
-    return remember(initialDir.absolutePath) { FileExplorerState(initialDir) }
+private fun rememberFileExplorerState(
+    initialDir: File = Environment.getExternalStorageDirectory(),
+    startAtThisPc: Boolean = false,
+    startGrid: Boolean = false
+): FileExplorerState {
+    return remember(initialDir.absolutePath) { FileExplorerState(initialDir, startAtThisPc, startGrid) }
 }
+
+/** Text shown on a tab / in the window title. */
+private fun explorerLocTitle(l: ExplorerLoc, volumes: List<ExplorerVolume>, prefs: ExplorerPrefs): String = when (l.page) {
+    ExplorerPage.HOME -> "Home"
+    ExplorerPage.THIS_PC -> "This PC"
+    ExplorerPage.GALLERY -> "Gallery"
+    ExplorerPage.FOLDER -> {
+        val v = ExplorerVolumes.volumeOf(volumes, l.dir)
+        when {
+            prefs.fullPathInTitle -> ExplorerVolumes.windowsPath(volumes, l.dir)
+            v != null && ExplorerPaths.same(v.root, l.dir) -> v.label(prefs.showDriveLetters)
+            else -> l.dir.name.ifEmpty { l.dir.absolutePath }
+        }
+    }
+}
+
+private fun explorerLocIcon(l: ExplorerLoc, volumes: List<ExplorerVolume>): Int = when (l.page) {
+    ExplorerPage.HOME -> R.drawable.ic_explorer_home
+    ExplorerPage.THIS_PC -> R.drawable.ic_explorer_device
+    ExplorerPage.GALLERY -> R.drawable.ic_explorer_gallery
+    ExplorerPage.FOLDER -> {
+        val v = ExplorerVolumes.volumeOf(volumes, l.dir)
+        if (v != null && ExplorerPaths.same(v.root, l.dir)) v.iconRes else fileIconRes(true, "")
+    }
+}
+
+private fun buildCrumbs(state: FileExplorerState, volumes: List<ExplorerVolume>, showLetters: Boolean): List<Win11Crumb> {
+    return when (state.page) {
+        ExplorerPage.HOME -> listOf(Win11Crumb("Home") { state.navigateHome() })
+        ExplorerPage.THIS_PC -> listOf(Win11Crumb("This PC") { state.navigateDevice() })
+        ExplorerPage.GALLERY -> listOf(Win11Crumb("Gallery") { state.navigateGallery() })
+        ExplorerPage.FOLDER -> {
+            val list = mutableListOf(Win11Crumb("This PC") { state.navigateDevice() })
+            val dir = state.currentDir
+            val v = ExplorerVolumes.volumeOf(volumes, dir)
+            if (v == null) {
+                list += Win11Crumb(dir.name.ifEmpty { dir.absolutePath }) { state.navigateTo(dir) }
+                return list
+            }
+            list += Win11Crumb(v.label(showLetters)) { state.navigateTo(v.root) }
+            val rel = ExplorerPaths.canonical(dir).removePrefix(ExplorerPaths.canonical(v.root)).trimStart(File.separatorChar)
+            var cur = v.root
+            rel.split(File.separatorChar).filter { it.isNotEmpty() }.forEach { part ->
+                cur = File(cur, part)
+                val target = cur
+                list += Win11Crumb(part) { state.navigateTo(target) }
+            }
+            list
+        }
+    }
+}
+
+/**
+ * Accepts what people type into Explorer's address bar: `D:\cache`, `C:\Download`, `/storage/emulated/0/DCIM`,
+ * a path relative to the current folder, or the names "Home" / "This PC".
+ */
+private sealed class TypedPath {
+    data class Dir(val dir: File) : TypedPath()
+    data class FileIn(val file: File) : TypedPath()
+    object ThisPc : TypedPath()
+    object Home : TypedPath()
+    object NotFound : TypedPath()
+}
+
+private fun resolveTypedPath(raw: String, current: File, volumes: List<ExplorerVolume>): TypedPath {
+    val text = raw.trim().trim('"')
+    if (text.isEmpty()) return TypedPath.NotFound
+    when (text.lowercase()) {
+        "this pc", "this device", "computer" -> return TypedPath.ThisPc
+        "home", "quick access" -> return TypedPath.Home
+    }
+    val candidate: File = when {
+        text.length >= 2 && text[1] == ':' && text[0].isLetter() -> {
+            val v = volumes.firstOrNull { it.letter.equals(text[0], ignoreCase = true) } ?: return TypedPath.NotFound
+            val rel = text.substring(2).replace('\\', '/').trim('/')
+            if (rel.isEmpty()) v.root else File(v.root, rel)
+        }
+        text.startsWith("/") -> File(text)
+        else -> File(current, text.replace('\\', '/'))
+    }
+    return when {
+        candidate.isDirectory -> TypedPath.Dir(candidate)
+        candidate.exists() -> TypedPath.FileIn(candidate)
+        else -> TypedPath.NotFound
+    }
+}
+
 
 // ────────────────────────────────────────────────────────
 // Main Entry Point — now tiny, delegates everything
@@ -497,6 +680,8 @@ fun FileExplorerScreen(
         isDark = isDark,
         viewModel = viewModel,
         startDir = startDir,
+        // "Open File Explorer to: This PC" (Folder Options → General) – only when no folder was requested.
+        startAtThisPc = startPath == null && ExplorerPrefs.get(context).openToDevice,
         hazeState = hazeState,
         wallpaperAccent = wallpaperAccent
     )
@@ -586,7 +771,7 @@ PngIcon(res = R.drawable.ic_folder_locked, modifier = Modifier.size(48.dp))
 }
 
 // ────────────────────────────────────────────────────────
-// Main Content — extracted composable
+// Main Content — measures the window, then hands the width bucket to the body
 // ────────────────────────────────────────────────────────
 
 @Composable
@@ -594,39 +779,79 @@ private fun FileExplorerContent(
     isDark: Boolean,
     viewModel: LauncherViewModel?,
     startDir: File = Environment.getExternalStorageDirectory(),
+    startAtThisPc: Boolean = false,
     hazeState: HazeState? = null,
     wallpaperAccent: Color = ExplorerAccentBlue
 ) {
+    // The Explorer is a resizable window inside the desktop shell, so the layout follows the
+    // WINDOW's width, not the screen's: Compact < 520dp, Medium < 880dp, Expanded beyond.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        ExplorerBody(
+            isDark = isDark,
+            viewModel = viewModel,
+            startDir = startDir,
+            startAtThisPc = startAtThisPc,
+            width = win11WidthFor(maxWidth)
+        )
+    }
+}
+
+/** Everything the dialogs / menus / list need to call back into the screen. */
+private class ExplorerActions(
+    val reload: () -> Unit,
+    val copy: (List<File>, Boolean) -> Unit,
+    val paste: (File) -> Unit,
+    val newFolder: () -> Unit,
+    val newTextFile: () -> Unit,
+    val beginRename: (RealFileItem) -> Unit,
+    val share: (List<File>) -> Unit,
+    val compress: (List<File>) -> Unit,
+    val copyPath: (List<File>) -> Unit,
+    val open: (RealFileItem) -> Unit,
+    val delete: (List<File>) -> Unit,
+    val toast: (String) -> Unit
+)
+
+@Composable
+private fun ExplorerBody(
+    isDark: Boolean,
+    viewModel: LauncherViewModel?,
+    startDir: File,
+    startAtThisPc: Boolean,
+    width: Win11Width
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val prefs = rememberExplorerPrefs()
+    val p = Win11Palettes.of(isDark)
+    val compact = width == Win11Width.Compact
+
     val appDataRoot = remember(context) { BluebirdStorage.appDataRoot(context) }
-    val state = rememberFileExplorerState(startDir)
+    val volumes = remember(appDataRoot) { ExplorerVolumes.discover(appDataRoot) }
+    val state = rememberFileExplorerState(startDir, startAtThisPc, prefs.bool(PrefKey.GRID_VIEW))
+    state.volumes = volumes
+
     // Shared clipboard state (same one Desktop reads/writes) — collected here so the
-    // Ribbon's paste button reacts live to a cut/copy made on Desktop or in another window.
+    // Paste button reacts live to a cut/copy made on Desktop or in another window.
     val vmUiState = viewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val clipboardActive = vmUiState?.clipboardFiles?.isNotEmpty() == true
 
-    val textColor = if (isDark) ExplorerDarkText else ExplorerLightText
-    val bgColor = if (isDark) ExplorerDarkBackground else ExplorerLightBackground
-    val surfaceBg = if (isDark) ExplorerDarkSurface else ExplorerLightSurface
-    val navBg = if (isDark) ExplorerDarkNav else ExplorerLightNav
-    val contentBorder = textColor.copy(alpha = if (isDark) 0.10f else 0.08f)
+    // App Data is full of dot-files; it is always listed completely (see ExplorerVolume.alwaysShowHidden).
+    val currentVolume = ExplorerVolumes.volumeOf(volumes, state.currentDir)
+    val showHiddenNow = prefs.showHidden || currentVolume?.alwaysShowHidden == true
+    val hiddenNow by rememberUpdatedState(showHiddenNow)
 
-    // ── Auto-collapsing nav pane ────────────────────────────────────────────
-    // Same pattern as the Settings screen's nav rail: one progress value
-    // drives both the width and the label fade, so they're always in sync —
-    // two independently-timed animations (an instant show/hide plus a
-    // separately-tweened width) is what causes a collapse to visibly
-    // "snap" partway through. This stays fully open while the pane itself
-    // is being scrolled, and re-opens instantly on any tap inside it.
+    // ── Auto-collapsing nav pane (same behaviour as before, new widths) ──────
     val navScrollState = rememberScrollState()
     var navInteractionTick by remember { mutableStateOf(0) }
-    var isNavExpanded by remember { mutableStateOf(true) }
+    var isNavExpanded by remember { mutableStateOf(!compact) }
     val pokeNav: () -> Unit = { navInteractionTick++ }
     LaunchedEffect(navInteractionTick, navScrollState.isScrollInProgress) {
-        isNavExpanded = true
-        if (!navScrollState.isScrollInProgress) {
-            // One minute of inactivity (was 3s). Double-tap empty space to collapse now.
-            delay(60_000L)
+        if (navInteractionTick > 0) isNavExpanded = true
+        if (!navScrollState.isScrollInProgress && isNavExpanded) {
+            // Phone-sized windows fold the pane back into its icon rail after a few seconds;
+            // bigger windows keep it open for a minute. Double-tap empty space to collapse now.
+            delay(if (compact) 4_000L else 60_000L)
             isNavExpanded = false
         }
     }
@@ -635,55 +860,274 @@ private fun FileExplorerContent(
         animationSpec = tween(320, easing = FastOutSlowInEasing),
         label = "explorerNavExpandProgress"
     )
-    val navWidth = lerp(64.dp, 214.dp, navExpandProgress)
-    // Labels fade out before the pane is visibly cramped, and only fade back
-    // in once it's mostly re-opened, so text is never shown squeezed.
+    val navWidth = lerp(Win11Metrics.NavWidthRail, Win11Metrics.NavWidthExpanded, navExpandProgress)
     val navLabelAlpha = ((navExpandProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
 
     val explorerFocusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
     var ctrlMouseSelection by remember { mutableStateOf(false) }
     var shiftMouseSelection by remember { mutableStateOf(false) }
     var selectionAnchor by remember { mutableStateOf<String?>(null) }
-    var isRibbonVisible by remember { mutableStateOf(true) }
-    var ribbonActivityTick by remember { mutableIntStateOf(0) }
+    var galleryRefresh by remember { mutableIntStateOf(0) }
 
-    // Explorer's command strip gently fades after three seconds of inactivity.
-    // It never reappears just because the user selects a file; the address-bar
-    // command button is the deliberate way to bring it back.
-    LaunchedEffect(isRibbonVisible, ribbonActivityTick) {
-        if (isRibbonVisible) {
-            delay(3000)
-            isRibbonVisible = false
+    fun toast(msg: String) = android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+
+    val quickAccess = remember {
+        listOf(
+            "Downloads" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "Documents" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
+            "Pictures" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+            "Music" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
+            "Movies" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+            "DCIM" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
+            "Internal Storage" to Environment.getExternalStorageDirectory()
+        ).filter { (_, dir) -> dir.exists() }
+    }
+    val galleryRoots = remember {
+        listOf(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM)
+        ).filter { it.exists() }
+    }
+
+    // ── File Loading ──
+    // `silent = true` (our own operations, the folder watcher, ON_RESUME) leaves `isLoading`
+    // alone so the list never blanks to a spinner when a row is added or removed in place.
+    var loadGeneration by remember { mutableIntStateOf(0) }
+    val loadFiles: (File, Boolean) -> Unit = { dir, silent ->
+        val generation = loadGeneration + 1
+        loadGeneration = generation
+        val includeHidden = hiddenNow
+        scope.launch {
+            if (!silent) state.isLoading = true
+            // FIX (App Data): an unreadable folder used to come back as an *empty* list with no
+            // explanation. The reason is now reported and shown by the list area.
+            val result: Pair<List<RealFileItem>, String?> = withContext(Dispatchers.IO) {
+                try {
+                    if (!dir.exists()) {
+                        Pair(emptyList(), "missing")
+                    } else {
+                        val raw = dir.listFiles()
+                        if (raw == null) Pair(emptyList(), "denied")
+                        else Pair(
+                            raw.asSequence()
+                                .filter { includeHidden || !it.name.startsWith(".") }
+                                .map { RealFileItem(it) }
+                                .toList(),
+                            null
+                        )
+                    }
+                } catch (e: SecurityException) {
+                    Pair(emptyList(), "denied")
+                }
+            }
+            if (generation == loadGeneration && dir == state.currentDir) {
+                val loaded = result.first
+                state.allFiles = loaded
+                state.loadError = result.second
+                val loadedPaths = loaded.asSequence().map { it.file.absolutePath }.toHashSet()
+                state.selectedFiles = state.selectedFiles.filterTo(linkedSetOf()) { it in loadedPaths }
+                if (state.renamingPath != null && state.renamingPath !in loadedPaths) {
+                    state.renamingPath = null
+                    state.renamingDraft = null
+                }
+                state.isLoading = false
+            }
         }
     }
-    val revealRibbon: () -> Unit = {
-        ribbonActivityTick++
-        isRibbonVisible = true
+
+    fun reload() {
+        if (state.page == ExplorerPage.FOLDER) loadFiles(state.currentDir, true) else galleryRefresh++
     }
 
-    // Desktop keyboard commands. Text fields such as Search keep their normal
-    // editing shortcuts.
+    LaunchedEffect(state.currentDir, state.page, hiddenNow) {
+        if (state.page == ExplorerPage.FOLDER) loadFiles(state.currentDir, false)
+    }
+
+    // Windows re-reads the folder whenever its window regains focus (ON_RESUME on Android).
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, state.currentDir) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && state.page == ExplorerPage.FOLDER) {
+                loadFiles(state.currentDir, true)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // FIX (App Data): the folder is now watched live. Anything that changes it – a copy job, another
+    // window, the app itself writing a cache file – refreshes the list without a manual refresh.
+    DirectoryWatcher(state.currentDir, enabled = state.page == ExplorerPage.FOLDER) {
+        loadFiles(state.currentDir, true)
+    }
+
+    // Refresh once a copy/move job that targets this folder finishes.
+    LaunchedEffect(vmUiState?.copyJobs, state.currentDir) {
+        val justFinished = vmUiState?.copyJobs?.any {
+            it.destDir == state.currentDir.absolutePath &&
+                it.status != io.github.norbertweb.bluebird.CopyJobStatus.RUNNING &&
+                it.status != io.github.norbertweb.bluebird.CopyJobStatus.SCANNING
+        } ?: false
+        if (justFinished && state.page == ExplorerPage.FOLDER) loadFiles(state.currentDir, true)
+    }
+
+    // ── Actions ──────────────────────────────────────────────────────────────
     fun selectedItems(): List<RealFileItem> = state.files.filter { it.file.absolutePath in state.selectedFiles }
     fun primarySelection(): RealFileItem? = selectedItems().firstOrNull()
-    fun openSelection() {
-        primarySelection()?.let {
-            if (it.isDirectory) state.navigateTo(it.file) else openFileFromExplorer(it, context, viewModel)
+
+    fun openItem(item: RealFileItem) {
+        if (item.isDirectory) state.navigateTo(item.file) else openFileFromExplorer(item, context, viewModel)
+    }
+
+    fun beginRename(item: RealFileItem) {
+        state.selectedFiles = setOf(item.file.absolutePath)
+        state.renamingPath = item.file.absolutePath
+        state.renamingDraft = item.name
+        state.contextMenuFile = null
+        state.showBackgroundContextMenu = false
+    }
+
+    fun copyToClipboard(files: List<File>, cut: Boolean) {
+        if (files.isEmpty()) return
+        ExplorerClipboard.set(files, cut)
+        viewModel?.setClipboard(files, cut = cut)
+    }
+
+    // Pastes that involve App Data go through ExplorerFileOps (copy+delete across filesystems,
+    // canonical paths, honest failure reporting). Everything else still uses the shared engine.
+    fun paste(dest: File) {
+        val mirror = ExplorerClipboard.files
+        val mirrorValid = mirror.isNotEmpty() && vmUiState?.clipboardFiles?.size == mirror.size
+        if (mirrorValid && ExplorerClipboard.touchesAppData(volumes, dest)) {
+            scope.launch {
+                val r = ExplorerClipboard.pasteInto(dest)
+                if (!r.ok) toast("${ui(context, "Some items could not be pasted")}: ${r.failed.first()}")
+                if (ExplorerClipboard.files.isEmpty()) viewModel?.setClipboard(emptyList(), cut = false)
+                reload()
+            }
+        } else {
+            viewModel?.pasteClipboard(dest)
         }
     }
-    fun beginRename() {
-        primarySelection()?.let {
-            state.renamingPath = it.file.absolutePath
-            state.renamingDraft = it.name
-            state.contextMenuFile = null
+
+    fun deleteFiles(targets: List<File>) {
+        if (targets.isEmpty()) return
+        val needsPermanent = targets.any { ExplorerVolumes.volumeOf(volumes, it)?.supportsRecycleBin == false }
+        if (!needsPermanent && viewModel != null) {
+            targets.forEach { viewModel.deleteToRecycleBin(it.absolutePath) }
+            val label = if (targets.size == 1) "Deleted \"${targets[0].name}\"" else "Deleted ${targets.size} items"
+            viewModel.showUndoAction(label) {
+                targets.forEach { viewModel.restoreFromRecycleBinByOriginalPath(it.absolutePath) }
+            }
+            reload()
+        } else {
+            // FIX (App Data): the recycle bin cannot rename across onto the private /data partition, so
+            // deletes there used to fail silently. They are real, recursive and verified now.
+            scope.launch {
+                val r = ExplorerFileOps.delete(targets)
+                if (!r.ok) toast("${ui(context, "Could not delete")}: ${r.failed.first()}")
+                reload()
+            }
+        }
+        state.selectedFiles = state.selectedFiles - targets.map { it.absolutePath }.toSet()
+    }
+
+    fun createNewFolder() {
+        // Explorer numbers these "New folder (2)", not "New folder - Copy".
+        var name = "New folder"
+        var suffix = 2
+        while (File(state.currentDir, name).exists()) { name = "New folder ($suffix)"; suffix++ }
+        val folder = File(state.currentDir, name)
+        if (folder.mkdir()) {
+            state.selectedFiles = setOf(folder.absolutePath)
+            state.renamingPath = folder.absolutePath
+            state.renamingDraft = folder.name
+            loadFiles(state.currentDir, true)
+        } else {
+            toast(ui(context, "Could not create folder"))
         }
     }
-    fun beginDelete() {
-        if (state.selectedFiles.isNotEmpty()) {
-            state.contextMenuFile = null
-            state.showDeleteDialog = true
+
+    fun createNewTextFile() {
+        var index = 0
+        var name: String
+        do {
+            name = if (index == 0) "New Text Document.txt" else "New Text Document ($index).txt"
+            index++
+        } while (File(state.currentDir, name).exists())
+        val created = File(state.currentDir, name)
+        if (runCatching { created.createNewFile() }.getOrDefault(false)) {
+            state.selectedFiles = setOf(created.absolutePath)
+            state.renamingPath = created.absolutePath
+            state.renamingDraft = name
+        } else {
+            toast(ui(context, "Could not create file"))
+        }
+        loadFiles(state.currentDir, true)
+    }
+
+    fun shareFiles(files: List<File>) {
+        val list = files.filter { it.isFile }
+        if (list.isEmpty()) { toast(ui(context, "Only files can be shared")); return }
+        try {
+            val uris = ArrayList(list.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) })
+            val intent = if (uris.size == 1) {
+                Intent(Intent.ACTION_SEND).apply { type = getMimeType(list[0]); putExtra(Intent.EXTRA_STREAM, uris[0]) }
+            } else {
+                Intent(Intent.ACTION_SEND_MULTIPLE).apply { type = "*/*"; putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris) }
+            }
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(Intent.createChooser(intent, ui(context, "Share")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            toast(ui(context, "This item can't be shared"))
         }
     }
+
+    fun compressFiles(files: List<File>) {
+        if (files.isEmpty()) return
+        val base = if (files.size == 1) files[0].nameWithoutExtension.ifEmpty { files[0].name } else "Archive"
+        val dest = ExplorerFileOps.uniqueTarget(state.currentDir, "$base.zip")
+        scope.launch {
+            val ok = ExplorerFileOps.zip(files, dest)
+            toast(if (ok) "${ui(context, "Created")} ${dest.name}" else ui(context, "Could not compress"))
+            reload()
+        }
+    }
+
+    fun copyPathOf(files: List<File>) {
+        if (files.isEmpty()) return
+        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("path", files.joinToString("\n") { "\"${it.absolutePath}\"" }))
+        toast(ui(context, "Path copied"))
+    }
+
+    fun submitPath(text: String) {
+        when (val r = resolveTypedPath(text, state.currentDir, volumes)) {
+            is TypedPath.Dir -> state.navigateTo(r.dir)
+            is TypedPath.FileIn -> {
+                r.file.parentFile?.let { state.navigateTo(it) }
+                state.selectedFiles = setOf(r.file.absolutePath)
+            }
+            TypedPath.ThisPc -> state.navigateDevice()
+            TypedPath.Home -> state.navigateHome()
+            TypedPath.NotFound -> toast("${ui(context, "Windows can't find")} '${text.trim()}'")
+        }
+    }
+
+    val actions = ExplorerActions(
+        reload = { reload() },
+        copy = { files, cut -> copyToClipboard(files, cut) },
+        paste = { dest -> paste(dest) },
+        newFolder = { createNewFolder() },
+        newTextFile = { createNewTextFile() },
+        beginRename = { beginRename(it) },
+        share = { shareFiles(it) },
+        compress = { compressFiles(it) },
+        copyPath = { copyPathOf(it) },
+        open = { openItem(it) },
+        delete = { deleteFiles(it) },
+        toast = { toast(it) }
+    )
 
     fun selectFile(path: String) {
         val items = state.files
@@ -710,6 +1154,11 @@ private fun FileExplorerContent(
         }
     }
 
+    fun toggleSelect(path: String) {
+        state.selectedFiles = if (path in state.selectedFiles) state.selectedFiles - path else state.selectedFiles + path
+        selectionAnchor = path
+    }
+
     fun moveSelection(delta: Int, extend: Boolean = false) {
         val items = state.files
         if (items.isEmpty()) return
@@ -733,157 +1182,44 @@ private fun FileExplorerContent(
         }
     }
 
-    // FIX: the explorer root requests focus so hardware-keyboard shortcuts (Ctrl+C,
-    // Delete, arrow-key navigation) work without needing a click first — but focusing
-    // a plain non-text-editable node like this can still make Android pop the on-screen
-    // keyboard on some devices, since focus and IME visibility aren't strictly coupled
-    // to "is this actually a text field". Explicitly hiding it right after keeps the
-    // shortcut-handling focus while stopping the keyboard from appearing uninvited.
-    // The Search field is unaffected — it only shows the keyboard when the user
-    // actually taps into it, same as Media Player's search box already does.
-    // Do not request focus when Explorer first opens. On some Android IMEs,
-    // focusing the root focus target can activate the software keyboard even
-    // though no text field was tapped. Search/rename fields request focus only
-    // after explicit user interaction.
+    fun selectedFilesList(): List<File> = state.selectedFiles.map { File(it) }
 
-    val quickAccess = remember {
-        listOf(
-            "Downloads" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "Documents" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
-            "Pictures" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-            "Music" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
-            "Movies" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-            "DCIM" to Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
-            "Internal Storage" to Environment.getExternalStorageDirectory()
-        ).filter { (_, dir) -> dir.exists() }
-    }
-
-    // ── File Loading ──
-    // Windows 11 Explorer never blanks the pane to a spinner when you create,
-    // delete, or rename something inside the folder you're already looking at —
-    // the list just gains or loses a row in place. It only shows a loading state
-    // when you *navigate* into a folder it hasn't read yet. `silent = true` is
-    // used for refreshes triggered by our own file operations (new folder, delete,
-    // rename, paste) so `state.isLoading` — which drives the full-pane spinner in
-    // FileListArea — is left untouched; `silent = false` (the default, used by the
-    // navigation LaunchedEffect below) shows it normally.
-    var loadGeneration by remember { mutableIntStateOf(0) }
-    val loadFiles: (File, Boolean) -> Unit = { dir, silent ->
-        val generation = loadGeneration + 1
-        loadGeneration = generation
-        scope.launch {
-            if (!silent) state.isLoading = true
-            withContext(Dispatchers.IO) {
-                try {
-                    if (!dir.exists() || !dir.canRead()) {
-                        withContext(Dispatchers.Main.immediate) { state.allFiles = emptyList() }
-                        return@withContext
-                    }
-                    // Metadata-only scan. Expensive .exe/.bpk artwork is deliberately
-                    // not decoded here; package icons are loaded lazily by visible tiles.
-                    val rawFiles = dir.listFiles()
-                    val loaded = if (rawFiles == null) {
-                        emptyList()
-                    } else {
-                        rawFiles.asSequence()
-                            .filter { state.showHidden || !it.name.startsWith(".") }
-                            .map { file -> RealFileItem(file) }
-                            .toList()
-                    }
-                    withContext(Dispatchers.Main.immediate) {
-                        if (generation == loadGeneration && dir == state.currentDir) {
-                            // Publish one immutable snapshot. Search and sorting are derived locally.
-                            state.allFiles = loaded
-                            val loadedPaths = loaded.asSequence().map { it.file.absolutePath }.toHashSet()
-                            state.selectedFiles = state.selectedFiles.filterTo(linkedSetOf()) { it in loadedPaths }
-                            // An inline rename field that's still open for a file which just
-                            // vanished from disk (deleted elsewhere, or the rename's own
-                            // renameTo() already succeeded) would otherwise be left floating
-                            // with nothing backing it — drop it along with the stale selection.
-                            if (state.renamingPath != null && state.renamingPath !in loadedPaths) {
-                                state.renamingPath = null
-                                state.renamingDraft = null
-                            }
-                        }
-                    }
-                } catch (e: SecurityException) {
-                    withContext(Dispatchers.Main.immediate) { state.allFiles = emptyList() }
-                } finally {
-                    withContext(Dispatchers.Main.immediate) {
-                        if (generation == loadGeneration && dir == state.currentDir) {
-                            state.isLoading = false
-                        }
-                    }
-                }
-            }
+    fun requestDelete() {
+        if (state.selectedFiles.isNotEmpty()) {
+            state.contextMenuFile = null
+            state.deleteTargetsOverride = null
+            state.showDeleteDialog = true
         }
     }
 
-    LaunchedEffect(state.currentDir, state.showHidden) {
-        loadFiles(state.currentDir, false)
+    fun openProperties() {
+        val target = primarySelection() ?: RealFileItem(state.currentDir)
+        state.propertiesTarget = target
     }
 
-    // Windows 11 Explorer silently re-reads the folder whenever its window regains
-    // focus, so deleting an app (or a file) from outside Explorer — e.g. finishing
-    // an uninstall confirmation, or a share-sheet action that deletes a temp copy —
-    // is reflected the moment you're looking at the list again, with no manual
-    // refresh needed. ON_RESUME is the Android equivalent of "window regained focus".
-    // This is also silent: focus regaining shouldn't blank the list either.
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, state.currentDir) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                loadFiles(state.currentDir, true)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    // Keep the title bar / tab text and address field in step with the location.
+    val currentTitle = explorerLocTitle(state.loc(), volumes, prefs)
+    val tabInfos = state.tabs.mapIndexed { i, snap ->
+        val l = if (i == state.activeTab) state.loc() else snap.loc
+        Win11TabInfo(explorerLocTitle(l, volumes, prefs), explorerLocIcon(l, volumes))
+    }
+    val crumbs = remember(state.currentDir, state.page, volumes, prefs.showDriveLetters) {
+        buildCrumbs(state, volumes, prefs.showDriveLetters)
     }
 
-    // Auto-refresh this folder's listing once a copy/move job that targets it finishes —
-    // paste/copy now runs asynchronously in the shared engine instead of the old
-    // synchronous copyTo() that could refresh inline right after.
-    LaunchedEffect(vmUiState?.copyJobs, state.currentDir) {
-        val justFinished = vmUiState?.copyJobs?.any {
-            it.destDir == state.currentDir.absolutePath &&
-                it.status != io.github.norbertweb.bluebird.CopyJobStatus.RUNNING &&
-                it.status != io.github.norbertweb.bluebird.CopyJobStatus.SCANNING
-        } ?: false
-        if (justFinished) loadFiles(state.currentDir, true)
-    }
-
-    // Real Windows 11 Explorer never asks "what do you want to call it?" up front —
-    // New Folder appears instantly as "New folder" (auto-numbered if that name is
-    // taken) and is immediately in rename mode so you can just start typing over
-    // it. No modal, no extra tap to confirm a name you're likely to change anyway.
-    fun createNewFolder() {
-        var name = "New folder"
-        var suffix = 2
-        while (File(state.currentDir, name).exists()) {
-            name = "New folder ($suffix)"
-            suffix++
-        }
-        val folder = File(state.currentDir, name)
-        if (folder.mkdir()) {
-            state.selectedFiles = setOf(folder.absolutePath)
-            state.renamingPath = folder.absolutePath
-            state.renamingDraft = name
-            loadFiles(state.currentDir, true)
-        } else {
-            android.widget.Toast.makeText(context, ui(context, "Could not create folder"), android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
+    val selectedItemsNow = selectedItems()
+    val selectedBytes: Long? = if (selectedItemsNow.isNotEmpty() && selectedItemsNow.none { it.isDirectory })
+        selectedItemsNow.sumOf { it.size } else null
+    val navShown = !state.navHidden
+    val detailsAvailable = !compact
 
     // ── Layout ──
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(micaOr(bgColor))
+            .background(micaOr(p.tabStrip))
             .focusRequester(explorerFocusRequester)
             .onKeyEvent { event ->
-                // Keep modifier state available to pointer clicks so Ctrl/Shift-click
-                // behaves like a desktop file manager. Key events are delivered while
-                // this root owns focus, including when the pointer is over a file tile.
                 ctrlMouseSelection = event.nativeKeyEvent.isCtrlPressed
                 shiftMouseSelection = event.nativeKeyEvent.isShiftPressed
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -891,26 +1227,26 @@ private fun FileExplorerContent(
                 val shift = event.nativeKeyEvent.isShiftPressed
                 val alt = event.nativeKeyEvent.isAltPressed
                 when {
+                    alt && event.key == Key.DirectionUp -> { state.goUp(); true }
+                    alt && event.key == Key.DirectionLeft -> { state.goBack(); true }
+                    alt && event.key == Key.DirectionRight -> { state.goForward(); true }
+                    alt && event.key == Key.Enter -> { openProperties(); true }
+                    ctrl && event.key == Key.T -> { state.newTab(); true }
+                    ctrl && event.key == Key.W -> { state.closeTab(state.activeTab); true }
+                    ctrl && shift && event.key == Key.N -> { createNewFolder(); true }
+                    ctrl && shift && event.key == Key.C -> { copyPathOf(selectedFilesList()); true }
                     ctrl && event.key == Key.A -> {
                         state.selectedFiles = state.files.mapTo(linkedSetOf()) { it.file.absolutePath }
                         selectionAnchor = state.files.firstOrNull()?.file?.absolutePath
                         true
                     }
-                    ctrl && event.key == Key.C -> {
-                        if (state.selectedFiles.isNotEmpty()) viewModel?.setClipboard(state.selectedFiles.map { File(it) }, cut = false)
-                        true
-                    }
-                    ctrl && event.key == Key.X -> {
-                        if (state.selectedFiles.isNotEmpty()) viewModel?.setClipboard(state.selectedFiles.map { File(it) }, cut = true)
-                        true
-                    }
-                    ctrl && event.key == Key.V -> {
-                        viewModel?.pasteClipboard(state.currentDir)
-                        true
-                    }
-                    event.key == Key.F2 -> { beginRename(); true }
-                    event.key == Key.Delete -> { beginDelete(); true }
-                    event.key == Key.Enter -> { openSelection(); true }
+                    ctrl && event.key == Key.C -> { copyToClipboard(selectedFilesList(), false); true }
+                    ctrl && event.key == Key.X -> { copyToClipboard(selectedFilesList(), true); true }
+                    ctrl && event.key == Key.V -> { if (state.page == ExplorerPage.FOLDER) paste(state.currentDir); true }
+                    event.key == Key.F5 -> { reload(); true }
+                    event.key == Key.F2 -> { primarySelection()?.let { beginRename(it) }; true }
+                    event.key == Key.Delete -> { requestDelete(); true }
+                    event.key == Key.Enter -> { primarySelection()?.let { openItem(it) }; true }
                     event.key == Key.DirectionDown || event.key == Key.DirectionRight -> {
                         moveSelection(1, extend = shift); true
                     }
@@ -925,8 +1261,6 @@ private fun FileExplorerContent(
                     }
                     event.key == Key.Escape -> {
                         if (state.renamingPath != null) {
-                            // Windows 11: Escape while renaming only cancels the rename
-                            // and keeps the item selected — it doesn't also clear selection.
                             state.renamingPath = null
                             state.renamingDraft = null
                         } else {
@@ -937,443 +1271,311 @@ private fun FileExplorerContent(
                         }
                         true
                     }
-                    alt && event.key == Key.DirectionUp -> { state.goUp(); true }
                     event.key == Key.Backspace && !ctrl && !shift -> { state.goBack(); true }
                     else -> false
                 }
             }
     ) {
+        Win11TabStrip(
+            tabs = tabInfos,
+            activeIndex = state.activeTab,
+            isDark = isDark,
+            width = width,
+            onSelect = { state.selectTab(it) },
+            onClose = { state.closeTab(it) },
+            onNew = { state.newTab() },
+            onTabMenu = { index, offset -> state.tabMenuIndex = index; state.tabMenuOffset = offset }
+        )
 
-        CommandBar(
+        Win11AddressRow(
+            isDark = isDark,
+            width = width,
+            canBack = state.canGoBack,
+            canForward = state.canGoForward,
+            canUp = state.canGoUp,
             onBack = { state.goBack() },
+            onForward = { state.goForward() },
             onUp = { state.goUp() },
-            onRefresh = { loadFiles(state.currentDir, true) },
-            pathParts = when {
-                state.isHomeDashboard -> listOf("Home" to Environment.getExternalStorageDirectory())
-                state.isDeviceDashboard -> listOf("This Device" to Environment.getExternalStorageDirectory())
-                else -> remember(state.currentDir, appDataRoot.absolutePath) {
-                    val currentPath = state.currentDir.absolutePath
-                    val appDataPath = appDataRoot.absolutePath
-                    val externalRoot = Environment.getExternalStorageDirectory()
-                    val parts = mutableListOf<Pair<String, File>>()
-                    val breadcrumbRoot: File
-                    val breadcrumbLabel: String
-                    if (currentPath == appDataPath || currentPath.startsWith(appDataPath + File.separator)) {
-                        breadcrumbRoot = appDataRoot
-                        breadcrumbLabel = "App Data"
-                    } else {
-                        breadcrumbRoot = externalRoot
-                        breadcrumbLabel = "Home"
-                    }
-                    parts.add(breadcrumbLabel to breadcrumbRoot)
-                    val relative = currentPath.removePrefix(breadcrumbRoot.absolutePath).trimStart(File.separatorChar)
-                    var curr = breadcrumbRoot
-                    relative.split(File.separatorChar).filter { it.isNotEmpty() }.forEach { part ->
-                        curr = File(curr, part)
-                        parts.add(part to curr)
-                    }
-                    parts
-                }
+            onRefresh = { reload() },
+            crumbs = crumbs,
+            leadingIconRes = explorerLocIcon(state.loc(), volumes),
+            editablePath = when (state.page) {
+                ExplorerPage.FOLDER -> ExplorerVolumes.windowsPath(volumes, state.currentDir)
+                else -> currentTitle
             },
-            onNavigate = { dir ->
-                if (state.isDeviceDashboard && dir == Environment.getExternalStorageDirectory()) state.navigateDevice()
-                else state.navigateTo(dir)
-            },
-            isGridView = state.isGridView,
-            onToggleView = { state.isGridView = !state.isGridView },
+            onSubmitPath = { submitPath(it) },
+            // Placeholder: Explorer's "recent locations" drop-down. Connect to your history store.
+            onChevron = { },
             searchQuery = state.searchQuery,
             onSearchChange = { state.searchQuery = it },
-            searchHome = state.isHomeDashboard || state.isDeviceDashboard,
-            textColor = textColor,
-            surfaceBg = surfaceBg,
-            isDark = isDark,
-            onShowCommands = { revealRibbon() },
-            hazeState = hazeState,
-            wallpaperAccent = wallpaperAccent
+            searchHint = "${ui(context, "Search")} $currentTitle"
         )
 
-        AnimatedVisibility(
-            visible = isRibbonVisible,
-            enter = fadeIn(animationSpec = tween(180)),
-            exit = fadeOut(animationSpec = tween(300))
-        ) {
-        Ribbon(
-            onNewFolder = { createNewFolder() },
-            onCut = {
-                if (state.selectedFiles.isNotEmpty() && viewModel != null) {
-                    viewModel.setClipboard(state.selectedFiles.map { File(it) }, cut = true)
-                }
-            },
-            onCopy = {
-                if (state.selectedFiles.isNotEmpty() && viewModel != null) {
-                    viewModel.setClipboard(state.selectedFiles.map { File(it) }, cut = false)
-                }
-            },
-            onPaste = {
-                viewModel?.pasteClipboard(state.currentDir)
-            },
-            onRename = { beginRename() },
-            onDelete = {
-                if (state.selectedFiles.isNotEmpty()) {
-                    state.showDeleteDialog = true
-                }
-            },
-            onSelectAll = {
-                state.selectedFiles = if (state.selectedFiles.size == state.files.size) emptySet()
-                else state.files.mapTo(linkedSetOf()) { it.file.absolutePath }
-            },
-            sortBy = state.sortBy,
-            sortAscending = state.sortAscending,
-            onSortChange = { by, asc -> state.sortBy = by; state.sortAscending = asc },
-            showHidden = state.showHidden,
-            onToggleHidden = { state.showHidden = !state.showHidden },
+        Win11CommandBar(
+            isDark = isDark,
+            width = width,
             hasSelection = state.selectedFiles.isNotEmpty(),
             isSingleSelection = state.selectedFiles.size == 1,
-            clipboardActive = vmUiState?.clipboardFiles?.isNotEmpty() ?: false,
-            textColor = textColor,
-            surfaceBg = surfaceBg,
-            isDark = isDark,
-            itemCount = state.files.size,
-            onInteraction = { ribbonActivityTick++ },
-            hazeState = hazeState,
-            wallpaperAccent = wallpaperAccent
+            selectionIsFile = selectedItemsNow.isNotEmpty() && selectedItemsNow.none { it.isDirectory },
+            clipboardActive = clipboardActive,
+            isGridView = state.isGridView,
+            sortBy = state.sortBy,
+            sortAscending = state.sortAscending,
+            showHidden = prefs.showHidden,
+            showExtensions = !prefs.hideExtensions,
+            useCheckBoxes = prefs.useCheckBoxes,
+            navVisible = navShown,
+            detailsVisible = state.detailsOpen && detailsAvailable,
+            detailsAvailable = detailsAvailable,
+            onNewFolder = { createNewFolder() },
+            onNewTextFile = { createNewTextFile() },
+            onCut = { copyToClipboard(selectedFilesList(), true) },
+            onCopy = { copyToClipboard(selectedFilesList(), false) },
+            onPaste = { if (state.page == ExplorerPage.FOLDER) paste(state.currentDir) },
+            onRename = { primarySelection()?.let { beginRename(it) } },
+            onShare = { shareFiles(selectedFilesList()) },
+            onDelete = { requestDelete() },
+            onSortChange = { by, asc -> state.sortBy = by; state.sortAscending = asc },
+            onSetGridView = { state.isGridView = it },
+            onSelectAll = {
+                state.selectedFiles = state.files.mapTo(linkedSetOf()) { it.file.absolutePath }
+            },
+            onSelectNone = { state.selectedFiles = emptySet() },
+            onInvertSelection = {
+                val all = state.files.mapTo(linkedSetOf()) { it.file.absolutePath }
+                state.selectedFiles = all - state.selectedFiles
+            },
+            onToggleHidden = { prefs.toggle(PrefKey.SHOW_HIDDEN) },
+            onToggleExtensions = { prefs.toggle(PrefKey.HIDE_EXTENSIONS) },
+            onToggleCheckBoxes = { prefs.toggle(PrefKey.CHECK_BOXES) },
+            onToggleNav = { state.navHidden = !state.navHidden },
+            onToggleDetails = { state.detailsOpen = !state.detailsOpen },
+            onProperties = { openProperties() },
+            onOptions = { state.showFolderOptions = true },
+            onInteraction = pokeNav
         )
-        }
 
-        Row(modifier = Modifier
-            .fillMaxWidth()
-            .weight(1f) ) {
-            NavigationPane(
-                quickAccess = quickAccess,
-                currentDir = state.currentDir,
-                isHomeDashboard = state.isHomeDashboard,
-                isDeviceDashboard = state.isDeviceDashboard,
-                appDataRoot = appDataRoot,
-                onNavigate = { state.navigateTo(it) },
-                onHome = { state.navigateHome() },
-                onDevice = { state.navigateDevice() },
-                textColor = textColor,
-                navBg = navBg,
-                surfaceBg = surfaceBg,
-                isDark = isDark,
-                navWidth = navWidth,
-                expandProgress = navExpandProgress,
-                labelAlpha = navLabelAlpha,
-                scrollState = navScrollState,
-                onInteract = pokeNav,
-                onCollapse = { isNavExpanded = false },
-                hazeState = hazeState,
-                wallpaperAccent = wallpaperAccent
-            )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .background(p.content)
+        ) {
+            if (navShown && !compact) {
+                Win11NavigationPane(
+                    currentDir = state.currentDir,
+                    isHomeDashboard = state.isHomeDashboard,
+                    isDeviceDashboard = state.isDeviceDashboard,
+                    isGallery = state.isGallery,
+                    volumes = volumes,
+                    prefs = prefs,
+                    isDark = isDark,
+                    navWidth = navWidth,
+                    expandProgress = navExpandProgress,
+                    labelAlpha = navLabelAlpha,
+                    overlay = false,
+                    scrollState = navScrollState,
+                    onNavigate = { state.navigateTo(it) },
+                    onHome = { state.navigateHome() },
+                    onGallery = { state.navigateGallery() },
+                    onDevice = { state.navigateDevice() },
+                    onInteract = pokeNav,
+                    onCollapse = { isNavExpanded = false }
+                )
+            }
 
-            if (state.isHomeDashboard) {
-                HomeDashboard(
-                    quickAccess = quickAccess,
-                    textColor = textColor,
-                    bgColor = bgColor,
-                    surfaceBg = surfaceBg,
-                    isDark = isDark,
-                    context = context,
-                    viewModel = viewModel,
-                    onNavigate = { state.navigateTo(it) }
-                )
-            } else if (state.isDeviceDashboard) {
-                DeviceStorageDashboard(
-                    textColor = textColor,
-                    bgColor = bgColor,
-                    surfaceBg = surfaceBg,
-                    isDark = isDark,
-                    onNavigate = { state.navigateTo(it) }
-                )
-            } else {
-                FileListArea(
-                    state = state,
-                    bgColor = bgColor,
-                    surfaceBg = surfaceBg,
-                    textColor = textColor,
-                    isDark = isDark,
-                    context = context,
-                    viewModel = viewModel,
-                    onSelectFile = { path -> selectFile(path) },
-                    onBackgroundContextMenu = { offset ->
-                        state.contextMenuOffset = offset
-                        state.showBackgroundContextMenu = true
-                        state.contextMenuFile = null
-                    },
-                    onReload = { loadFiles(state.currentDir, true) }
-                )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxSize()
+                        // Phone-sized windows keep a permanent icon rail; the expanded pane floats over this.
+                        .padding(start = if (navShown && compact) Win11Metrics.NavWidthRail else 0.dp)
+                ) {
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        when (state.page) {
+                            ExplorerPage.HOME -> Win11HomeDashboard(
+                                isDark = isDark,
+                                prefs = prefs,
+                                quickAccess = quickAccess,
+                                onNavigate = { state.navigateTo(it) },
+                                onOpenFile = { openItem(it) },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            ExplorerPage.THIS_PC -> Win11ThisPcDashboard(
+                                isDark = isDark,
+                                prefs = prefs,
+                                volumes = volumes,
+                                onNavigate = { state.navigateTo(it) },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            ExplorerPage.GALLERY -> Win11GalleryView(
+                                roots = galleryRoots,
+                                isDark = isDark,
+                                width = width,
+                                selected = state.selectedFiles,
+                                refreshKey = galleryRefresh,
+                                onToggleSelect = { toggleSelect(it) },
+                                onOpen = { openItem(it) },
+                                onContextMenu = { item, offset ->
+                                    if (item.file.absolutePath !in state.selectedFiles) state.selectedFiles = setOf(item.file.absolutePath)
+                                    state.contextMenuOffset = offset
+                                    state.contextMenuFile = item
+                                    state.showBackgroundContextMenu = false
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            ExplorerPage.FOLDER -> FileListArea(
+                                state = state,
+                                prefs = prefs,
+                                isDark = isDark,
+                                width = width,
+                                context = context,
+                                onSelectFile = { selectFile(it) },
+                                onToggleSelect = { toggleSelect(it) },
+                                onOpenItem = { openItem(it) },
+                                onBackgroundContextMenu = { offset ->
+                                    state.contextMenuOffset = offset
+                                    state.showBackgroundContextMenu = true
+                                    state.contextMenuFile = null
+                                },
+                                onReload = { reload() }
+                            )
+                        }
+                    }
+
+                    if (state.detailsOpen && detailsAvailable &&
+                        (state.page == ExplorerPage.FOLDER || state.page == ExplorerPage.GALLERY)
+                    ) {
+                        val detailPath = state.selectedFiles.firstOrNull()
+                        val detailItem = remember(detailPath, state.allFiles) {
+                            detailPath?.let { path ->
+                                state.allFiles.firstOrNull { it.file.absolutePath == path } ?: RealFileItem(File(path))
+                            }
+                        }
+                        Win11DetailsPane(
+                            item = detailItem,
+                            selectionCount = state.selectedFiles.size,
+                            isDark = isDark,
+                            volumes = volumes,
+                            onShare = { shareFiles(selectedFilesList()) },
+                            onProperties = { openProperties() }
+                        )
+                    }
+                }
+
+                if (navShown && compact) {
+                    Win11NavigationPane(
+                        currentDir = state.currentDir,
+                        isHomeDashboard = state.isHomeDashboard,
+                        isDeviceDashboard = state.isDeviceDashboard,
+                        isGallery = state.isGallery,
+                        volumes = volumes,
+                        prefs = prefs,
+                        isDark = isDark,
+                        navWidth = navWidth,
+                        expandProgress = navExpandProgress,
+                        labelAlpha = navLabelAlpha,
+                        overlay = true,
+                        scrollState = navScrollState,
+                        onNavigate = { state.navigateTo(it) },
+                        onHome = { state.navigateHome() },
+                        onGallery = { state.navigateGallery() },
+                        onDevice = { state.navigateDevice() },
+                        onInteract = pokeNav,
+                        onCollapse = { isNavExpanded = false }
+                    )
+                }
             }
         }
 
-        StatusBar(
-            textColor = textColor,
-            itemCount = when {
-                state.isHomeDashboard -> quickAccess.size
-                state.isDeviceDashboard -> 1
-                else -> state.files.size
-            },
-            selectedCount = if (state.isHomeDashboard || state.isDeviceDashboard) 0 else state.selectedFiles.size
-        )
+        if (prefs.showStatusBar && state.page != ExplorerPage.GALLERY) {
+            Win11StatusBar(
+                isDark = isDark,
+                width = width,
+                itemCount = when (state.page) {
+                    ExplorerPage.HOME -> quickAccess.size
+                    ExplorerPage.THIS_PC -> volumes.size
+                    else -> state.files.size
+                },
+                selectedCount = if (state.page == ExplorerPage.FOLDER) state.selectedFiles.size else 0,
+                selectedBytes = selectedBytes,
+                isGridView = state.isGridView,
+                onSetGridView = { state.isGridView = it }
+            )
+        }
     }
 
-    // ── Overlays (dialogs, menus) — extracted ──
-    FileExplorerDialogs(
+    // ── Overlays (menus, dialogs) ──
+    ExplorerOverlays(
         state = state,
-        viewModel = viewModel,
+        prefs = prefs,
+        volumes = volumes,
         isDark = isDark,
+        viewModel = viewModel,
         context = context,
-        clipboardActive = vmUiState?.clipboardFiles?.isNotEmpty() == true,
-        onReload = { loadFiles(state.currentDir, true) },
-        onCreateNewFolder = { createNewFolder() },
-        hazeState = hazeState,
-        wallpaperAccent = wallpaperAccent
+        clipboardActive = clipboardActive,
+        actions = actions
     )
 }
 
 // ────────────────────────────────────────────────────────
-// Home Dashboard — Bluebird-native landing page
-// ────────────────────────────────────────────────────────
-private data class HomeQuickLink(
-    val label: String,
-    val directory: File,
-    val icon: Int
-)
-
-@Composable
-private fun HomeDashboard(
-    quickAccess: List<Pair<String, File>>,
-    textColor: Color,
-    bgColor: Color,
-    surfaceBg: Color,
-    isDark: Boolean,
-    context: android.content.Context,
-    viewModel: LauncherViewModel?,
-    onNavigate: (File) -> Unit
-) {
-    val homeLinks = remember(quickAccess) {
-        val iconFor = mapOf(
-            "Downloads" to R.drawable.ic_explorer_downloads,
-            "Documents" to R.drawable.ic_explorer_documents,
-            "Pictures" to R.drawable.ic_explorer_pictures,
-            "Music" to R.drawable.ic_explorer_music,
-            "Movies" to R.drawable.ic_explorer_videos,
-            "DCIM" to R.drawable.ic_explorer_pictures,
-            "Internal Storage" to R.drawable.ic_explorer_storage
-        )
-        quickAccess
-            .filter { it.first != "DCIM" && it.first != "Internal Storage" }
-            .mapNotNull { (label, dir) ->
-                if (!dir.exists()) null else HomeQuickLink(label, dir, iconFor[label] ?: R.drawable.ic_explorer_storage)
-            }
-    }
-
-    var recentFiles by remember { mutableStateOf<List<RealFileItem>>(emptyList()) }
-    val recentRootsKey = remember(quickAccess) { quickAccess.map { it.second.absolutePath } }
-
-    LaunchedEffect(recentRootsKey) {
-        recentFiles = withContext(Dispatchers.IO) {
-            quickAccess
-                .filter { it.second.exists() && it.second.isDirectory }
-                .flatMap { (_, dir) ->
-                    runCatching {
-                        dir.listFiles()
-                            ?.asSequence()
-                            ?.filter { it.isFile && !it.name.startsWith(".") }
-                            ?.map { RealFileItem(it) }
-                            ?.toList()
-                            ?: emptyList()
-                    }.getOrDefault(emptyList())
-                }
-                .sortedByDescending { it.lastModified }
-                .take(6)
-        }
-    }
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(micaLayerOr(bgColor, isDark))
-            .verticalScroll(rememberScrollState())
-    ) {
-        val columns = if (maxWidth >= 760.dp) 3 else 2
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(stringResource(R.string.quick_access),
-                color = textColor,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            homeLinks.chunked(columns).forEach { rowLinks ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    rowLinks.forEach { link ->
-                        Surface(
-                            modifier = Modifier.weight(1f).clickable { onNavigate(link.directory) },
-                            shape = RoundedCornerShape(4.dp),
-                            color = Color.Transparent,
-                            border = null
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(link.icon),
-                                    contentDescription = link.label,
-                                    tint = Color.Unspecified,
-                                    modifier = Modifier.size(38.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        link.label,
-                                        color = textColor,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(stringResource(R.string.this_device),
-                                        color = textColor.copy(alpha = 0.48f),
-                                        fontSize = 10.5.sp,
-                                        maxLines = 1
-                                    )
-                                }
-                                Icon(
-                                    FluentIcons.Regular.ChevronRight,
-                                    contentDescription = null,
-                                    tint = textColor.copy(alpha = 0.35f),
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-                    }
-                    repeat(columns - rowLinks.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.recent_files),
-                    color = textColor,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                if (recentFiles.size > 0) {
-                    Text(
-                        pluralText(R.plurals.plural_items, recentFiles.size),
-                        color = textColor.copy(alpha = 0.45f),
-                        fontSize = 11.sp
-                    )
-                }
-            }
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(4.dp),
-                color = Color.Transparent,
-                border = null
-            ) {
-                if (recentFiles.isEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(18.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            stringResource(R.string.recent_files_will_appear_here),
-                            color = textColor.copy(alpha = 0.48f),
-                            fontSize = 12.sp
-                        )
-                    }
-                } else {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        recentFiles.forEachIndexed { index, item ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .clickable {
-                                        if (item.isDirectory) onNavigate(item.file)
-                                        else openFileFromExplorer(item, context, viewModel)
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-PngIcon(res = fileIconRes(item.isDirectory, item.extension), modifier = Modifier.size(22.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        item.name,
-                                        color = textColor,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        item.file.parentFile?.name ?: "This Device",
-                                        color = textColor.copy(alpha = 0.45f),
-                                        fontSize = 10.5.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Text(
-                                    formatDate(item.lastModified),
-                                    color = textColor.copy(alpha = 0.42f),
-                                    fontSize = 10.5.sp,
-                                    maxLines = 1
-                                )
-                            }
-                            if (index < recentFiles.lastIndex) {
-                                HorizontalDivider(color = textColor.copy(alpha = 0.055f))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ────────────────────────────────────────────────────────
-// File List Area — extracted composable
+// File List Area — Details list / icon grid, Windows 11 style
 // ────────────────────────────────────────────────────────
 
 // A Compose Popup's PopupPositionProvider always works in *window-relative*
-// coordinates (its `windowSize` param is the window's size, not the screen's).
-// The previous helper added the view's on-screen location on top of that,
-// double-counting the window's own screen offset — every context menu opened
-// with a fixed, wrong offset whenever this Explorer window wasn't drawn at the
-// screen's (0,0), which is normal for a windowed/multi-window desktop shell.
-// Plain positionInWindow() is the correct, sufficient value.
+// coordinates, so plain positionInWindow() is the correct value for menu anchors.
 private fun LayoutCoordinates.windowRelativePosition(): Offset = positionInWindow()
+
+private val ExplorerRowDate: java.text.DateFormat by lazy {
+    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+}
+
+/** Mouse right-click → context menu (touch long-press is handled by detectTapGestures). */
+private fun Modifier.onSecondaryClick(key: Any?, onClick: (Offset) -> Unit): Modifier =
+    pointerInput(key) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent()
+                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                    event.changes.firstOrNull()?.let { change ->
+                        onClick(change.position)
+                        change.consume()
+                    }
+                }
+            }
+        }
+    }
+
+private class ListColumns(val date: Dp, val type: Dp, val size: Dp)
+
+private fun listColumnsFor(width: Win11Width): ListColumns? = when (width) {
+    Win11Width.Expanded -> ListColumns(date = 150.dp, type = 112.dp, size = 80.dp)
+    Win11Width.Medium -> ListColumns(date = 136.dp, type = 0.dp, size = 76.dp)
+    Win11Width.Compact -> null
+}
 
 @Composable
 private fun FileListArea(
     state: FileExplorerState,
-    bgColor: Color,
-    surfaceBg: Color,
-    textColor: Color,
+    prefs: ExplorerPrefs,
     isDark: Boolean,
+    width: Win11Width,
     context: android.content.Context,
-    viewModel: LauncherViewModel?,
     onSelectFile: (String) -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onOpenItem: (RealFileItem) -> Unit,
     onBackgroundContextMenu: (Offset) -> Unit,
     onReload: () -> Unit
 ) {
+    val p = Win11Palettes.of(isDark)
     var listOrigin by remember { mutableStateOf(Offset.Zero) }
     val focusManager = LocalFocusManager.current
 
-    // Shared by both the grid and list rename fields: validates + performs the
-    // rename, updates selection/renaming state, and reloads the folder so the
-    // sorted listing (and any icon it affects, e.g. extension change) is correct.
+    // Validates + performs the rename, updates selection/renaming state, and reloads the folder.
     fun commitRename(fileItem: RealFileItem, newName: String): Boolean {
         val target = fileItem.file
         if (target.isFile && target.extension.equals("desktop", ignoreCase = true)) {
@@ -1402,7 +1604,6 @@ private fun FileListArea(
             return false
         }
         return commitInlineRename(target, newName, context) { dest ->
-            // Keep a folder/file's custom icon and Start pin attached across the rename.
             io.github.norbertweb.bluebird.ui.components.ItemCustomization.migrate(context, target, dest)
             io.github.norbertweb.bluebird.ui.components.StartPinnedItems.migrate(context, target, dest)
             state.renamingPath = null
@@ -1422,27 +1623,35 @@ private fun FileListArea(
 
     fun showItemContextMenu(fileItem: RealFileItem, offset: Offset) {
         val path = fileItem.file.absolutePath
-        // Windows Explorer selects an unselected item before opening its context menu;
-        // if the item is already part of a multi-selection, preserve that selection.
+        // Explorer selects an unselected item before opening its menu; an item that is already part
+        // of a multi-selection keeps that selection.
         if (path !in state.selectedFiles) state.selectedFiles = setOf(path)
         state.contextMenuOffset = offset
         state.contextMenuFile = fileItem
         state.showBackgroundContextMenu = false
     }
 
-    BoxWithConstraints(
+    val singleClick = prefs.singleClick
+    fun clickItem(item: RealFileItem) {
+        if (!commitActiveRenameBeforeInteraction()) return
+        if (singleClick) onOpenItem(item) else onSelectFile(item.file.absolutePath)
+    }
+    fun doubleClickItem(item: RealFileItem) {
+        if (commitActiveRenameBeforeInteraction()) onOpenItem(item)
+    }
+
+    Box(
         modifier = Modifier
-            .fillMaxHeight()
-            .background(micaLayerOr(bgColor, isDark))
-            .onGloballyPositioned { coords ->
-                listOrigin = coords.windowRelativePosition()
-            }
+            .fillMaxSize()
+            .background(p.content)
+            .onGloballyPositioned { coords -> listOrigin = coords.windowRelativePosition() }
+            .onSecondaryClick(state.renamingPath) { onBackgroundContextMenu(listOrigin + it) }
             .pointerInput(state.renamingPath, state.renamingDraft) {
                 detectTapGestures(
                     onTap = {
-                        // Clicking empty space clears edit focus; the field commits once
-                        // through its focus-loss handler and remains open if the name is invalid.
-                        commitActiveRenameBeforeInteraction()
+                        // Clicking empty space commits an open rename (through its focus-loss handler)
+                        // and clears the selection, like Explorer.
+                        if (commitActiveRenameBeforeInteraction()) state.selectedFiles = emptySet()
                     },
                     onLongPress = { onBackgroundContextMenu(listOrigin + it) }
                 )
@@ -1452,436 +1661,575 @@ private fun FileListArea(
             state.isLoading -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-Aubree(state = AubreeState.WAIT, size = 72.dp, contentDescription = "")
+                        Aubree(state = AubreeState.WAIT, size = 72.dp, contentDescription = "")
                         Spacer(Modifier.height(8.dp))
-                        Text(stringResource(R.string.loading), color = textColor.copy(alpha = 0.5f), fontSize = 12.5.sp)
+                        Text(stringResource(R.string.loading), color = p.textTertiary, fontSize = 12.5.sp)
                     }
                 }
             }
             state.files.isEmpty() -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
                         Aubree(state = AubreeState.EMPTY, size = 112.dp, contentDescription = "")
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            if (state.searchQuery.isNotBlank()) stringResource(R.string.no_matching_files) else stringResource(R.string.this_folder_is_empty),
-                            color = textColor.copy(alpha = 0.55f),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
+                            when {
+                                state.loadError == "denied" -> ui("This folder can't be opened")
+                                state.loadError == "missing" -> ui("This folder no longer exists")
+                                state.searchQuery.isNotBlank() -> stringResource(R.string.no_matching_files)
+                                else -> ui("This folder is empty.")
+                            },
+                            color = p.textSecondary,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
                         )
-                        if (state.searchQuery.isNotBlank()) {
+                        if (state.loadError == "denied") {
                             Text(
-                                stringResource(R.string.try_a_different_search),
-                                color = textColor.copy(alpha = 0.35f),
-                                fontSize = 12.5.sp
+                                ui("Bluebird doesn't have permission to list its contents."),
+                                color = p.textTertiary,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
                             )
+                        } else if (state.searchQuery.isNotBlank()) {
+                            Text(stringResource(R.string.try_a_different_search), color = p.textTertiary, fontSize = 12.sp)
                         }
                     }
                 }
             }
             state.isGridView -> {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 104.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
-                    horizontalArrangement = Arrangement.spacedBy(0.dp)
-                ) {
-                    items(state.files, key = { it.file.absolutePath }) { fileItem ->
-                        GridFileItem(
-                            item = fileItem,
-                            isSelected = fileItem.file.absolutePath in state.selectedFiles,
-                            isRenaming = fileItem.file.absolutePath == state.renamingPath,
-                            textColor = textColor,
-                            isDark = isDark,
-                            onClick = {
-                                val path = fileItem.file.absolutePath
-                                if (commitActiveRenameBeforeInteraction()) onSelectFile(path)
-                            },
-                            onDoubleClick = {
-                                if (commitActiveRenameBeforeInteraction()) {
-                                    if (fileItem.isDirectory) state.navigateTo(fileItem.file)
-                                    else openFileFromExplorer(fileItem, context, viewModel)
-                                }
-                            },
-                            onLongPress = { offset -> showItemContextMenu(fileItem, offset) },
-                            onCommitRename = { newName -> commitRename(fileItem, newName) },
-                            onDraftChange = { state.renamingDraft = it },
-                            onCancelRename = { state.renamingPath = null; state.renamingDraft = null }
-                        )
-                    }
-                }
-            }
-            else -> {
-                Column {
-                    FileListHeader(surfaceBg = surfaceBg, textColor = textColor)
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(bottom = 8.dp)
+                val gridState = rememberLazyGridState()
+                Box(Modifier.fillMaxSize()) {
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Adaptive(minSize = if (width == Win11Width.Compact) 84.dp else 100.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         items(state.files, key = { it.file.absolutePath }) { fileItem ->
-                            ListFileItem(
+                            val path = fileItem.file.absolutePath
+                            Win11GridTile(
                                 item = fileItem,
-                                isSelected = fileItem.file.absolutePath in state.selectedFiles,
-                                isRenaming = fileItem.file.absolutePath == state.renamingPath,
-                                textColor = textColor,
+                                isSelected = path in state.selectedFiles,
+                                isRenaming = path == state.renamingPath,
                                 isDark = isDark,
-                                onClick = {
-                                    val path = fileItem.file.absolutePath
-                                    if (commitActiveRenameBeforeInteraction()) onSelectFile(path)
-                                },
-                                onDoubleClick = {
-                                    if (commitActiveRenameBeforeInteraction()) {
-                                        if (fileItem.isDirectory) state.navigateTo(fileItem.file)
-                                        else openFileFromExplorer(fileItem, context, viewModel)
-                                    }
-                                },
+                                prefs = prefs,
+                                onClick = { clickItem(fileItem) },
+                                onDoubleClick = if (singleClick) null else ({ doubleClickItem(fileItem) }),
                                 onLongPress = { offset -> showItemContextMenu(fileItem, offset) },
+                                onToggleCheck = { onToggleSelect(path) },
                                 onCommitRename = { newName -> commitRename(fileItem, newName) },
                                 onDraftChange = { state.renamingDraft = it },
                                 onCancelRename = { state.renamingPath = null; state.renamingDraft = null }
                             )
                         }
                     }
+                    Win11Scrollbar(gridState, p, Modifier.align(Alignment.CenterEnd))
+                }
+            }
+            else -> {
+                val listState = rememberLazyListState()
+                val columns = listColumnsFor(width)
+                Column(Modifier.fillMaxSize()) {
+                    if (columns != null) {
+                        Win11ListHeader(
+                            p = p,
+                            columns = columns,
+                            showType = width == Win11Width.Expanded,
+                            checkSpace = prefs.useCheckBoxes,
+                            sortBy = state.sortBy,
+                            ascending = state.sortAscending,
+                            onSort = { key ->
+                                if (state.sortBy == key) state.sortAscending = !state.sortAscending
+                                else { state.sortBy = key; state.sortAscending = true }
+                            }
+                        )
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 4.dp, end = 14.dp, top = 2.dp, bottom = 8.dp)
+                        ) {
+                            items(state.files, key = { it.file.absolutePath }) { fileItem ->
+                                val path = fileItem.file.absolutePath
+                                Win11ListRow(
+                                    item = fileItem,
+                                    isSelected = path in state.selectedFiles,
+                                    isRenaming = path == state.renamingPath,
+                                    isDark = isDark,
+                                    width = width,
+                                    columns = columns,
+                                    prefs = prefs,
+                                    onClick = { clickItem(fileItem) },
+                                    onDoubleClick = if (singleClick) null else ({ doubleClickItem(fileItem) }),
+                                    onLongPress = { offset -> showItemContextMenu(fileItem, offset) },
+                                    onToggleCheck = { onToggleSelect(path) },
+                                    onCommitRename = { newName -> commitRename(fileItem, newName) },
+                                    onDraftChange = { state.renamingDraft = it },
+                                    onCancelRename = { state.renamingPath = null; state.renamingDraft = null }
+                                )
+                            }
+                        }
+                        Win11Scrollbar(listState, p, Modifier.align(Alignment.CenterEnd))
+                    }
                 }
             }
         }
     }
 }
 
+// ────────────────────────────────────────────────────────
+// Column header (Name | Date modified | Type | Size) — clicking a column sorts by it
+// ────────────────────────────────────────────────────────
+
 @Composable
-private fun FileListHeader(surfaceBg: Color, textColor: Color) {
+private fun Win11ListHeader(
+    p: Win11Palette,
+    columns: ListColumns,
+    showType: Boolean,
+    checkSpace: Boolean,
+    sortBy: String,
+    ascending: Boolean,
+    onSort: (String) -> Unit
+) {
+    @Composable
+    fun Cell(label: String, key: String, modifier: Modifier, alignEnd: Boolean = false) {
+        val interaction = remember { MutableInteractionSource() }
+        val hovered by interaction.collectIsHoveredAsState()
+        Row(
+            modifier = modifier
+                .fillMaxHeight()
+                .background(if (hovered) p.hover else Color.Transparent)
+                .hoverable(interaction)
+                .clickable(interactionSource = interaction, indication = null) { onSort(key) }
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start
+        ) {
+            Text(ui(label), color = p.textSecondary, fontSize = 12.sp, maxLines = 1)
+            if (sortBy == key) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    if (ascending) FluentIcons.Regular.ChevronUp else FluentIcons.Regular.ChevronDown,
+                    null, tint = p.textSecondary, modifier = Modifier.size(10.dp)
+                )
+            }
+        }
+    }
+
+    @Composable
+    fun Separator() = Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 5.dp).background(p.divider))
+
+    Row(
+        modifier = Modifier.fillMaxWidth().height(28.dp).background(p.content).padding(start = 4.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Name sits over the file names: row padding (8) + [check box (26)] + icon (20) + gap (8) – cell padding (8)
+        Cell("Name", "name", Modifier.weight(1f).padding(start = if (checkSpace) 26.dp else 0.dp))
+        Separator()
+        Cell("Date modified", "date", Modifier.width(columns.date))
+        Separator()
+        if (showType) {
+            Cell("Type", "type", Modifier.width(columns.type))
+            Separator()
+        }
+        Cell("Size", "size", Modifier.width(columns.size), alignEnd = true)
+    }
+}
+
+// ────────────────────────────────────────────────────────
+// List row
+// ────────────────────────────────────────────────────────
+
+@Composable
+private fun Win11ListRow(
+    item: RealFileItem,
+    isSelected: Boolean,
+    isRenaming: Boolean,
+    isDark: Boolean,
+    width: Win11Width,
+    columns: ListColumns?,
+    prefs: ExplorerPrefs,
+    onClick: () -> Unit,
+    onDoubleClick: (() -> Unit)?,
+    onLongPress: (Offset) -> Unit,
+    onToggleCheck: () -> Unit,
+    onCommitRename: (String) -> Boolean,
+    onDraftChange: (String) -> Unit,
+    onCancelRename: () -> Unit
+) {
+    val p = Win11Palettes.of(isDark)
+    var rowOrigin by remember { mutableStateOf(Offset.Zero) }
+    // hoverable() only fires for a real pointer; plain touch taps never set it, so this is purely additive.
+    val hoverSource = remember { MutableInteractionSource() }
+    val isHovered by hoverSource.collectIsHoveredAsState()
+    val rowColor = when {
+        isRenaming -> p.itemSelected
+        isSelected && isHovered -> p.itemSelectedHover
+        isSelected -> p.itemSelected
+        isHovered -> p.itemHover
+        else -> Color.Transparent
+    }
+    val compactRow = columns == null
+    val shown = remember(item.file.absolutePath, item.lastModified, prefs.hideExtensions) {
+        io.github.norbertweb.bluebird.ui.components.ItemCustomization.shortcutLabel(item.file) ?: displayFileName(item, prefs)
+    }
+    val underline = prefs.singleClick && (prefs.underlineAlways || isHovered)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(30.dp)
-            .background(micaOr(surfaceBg))
+            .height(if (compactRow) 48.dp else Win11Metrics.ListRowHeight)
+            .padding(vertical = 1.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(rowColor)
+            .hoverable(hoverSource)
+            .focusable()
+            .onGloballyPositioned { coords -> rowOrigin = coords.windowRelativePosition() }
+            .onSecondaryClick(item.file.absolutePath) { onLongPress(rowOrigin + it) }
+            .pointerInput(item.file.absolutePath, isRenaming, onDoubleClick == null) {
+                if (isRenaming) return@pointerInput
+                detectTapGestures(
+                    onTap = { onClick() },
+                    onDoubleTap = onDoubleClick?.let { dbl -> { _: Offset -> dbl() } },
+                    onLongPress = { offset -> onLongPress(rowOrigin + offset) }
+                )
+            }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(stringResource(R.string.name), color = textColor.copy(alpha = 0.62f), fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(16.dp))
-        Text(stringResource(R.string.date_modified), color = textColor.copy(alpha = 0.58f), fontSize = 11.sp, modifier = Modifier.width(120.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(stringResource(R.string.type), color = textColor.copy(alpha = 0.58f), fontSize = 11.sp, modifier = Modifier.width(64.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(stringResource(R.string.size), color = textColor.copy(alpha = 0.58f), fontSize = 11.sp, modifier = Modifier.width(62.dp), textAlign = TextAlign.End)
+        if (prefs.useCheckBoxes) {
+            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                if (isHovered || isSelected) Win11Checkbox(isSelected, { onToggleCheck() }, p)
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+        FileExplorerThumbnail(
+            item = item,
+            modifier = Modifier.size(if (compactRow) 28.dp else 22.dp).clip(RoundedCornerShape(3.dp)),
+            iconSize = if (compactRow) 24.dp else 20.dp,
+            thumbnails = !prefs.alwaysIcons
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            if (isRenaming) {
+                InlineRenameField(
+                    item = item,
+                    isDark = isDark,
+                    isGrid = false,
+                    modifier = Modifier.fillMaxWidth(),
+                    onCommit = onCommitRename,
+                    onDraftChange = onDraftChange,
+                    onCancel = onCancelRename
+                )
+            } else {
+                Text(
+                    shown,
+                    color = p.textPrimary,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (underline) androidx.compose.ui.text.style.TextDecoration.Underline else null
+                )
+            }
+            if (compactRow && !isRenaming) {
+                Text(
+                    buildString {
+                        append(ExplorerRowDate.format(java.util.Date(item.lastModified)))
+                        if (!item.isDirectory) append("  ·  ").append(formatFileSize(item.size))
+                    },
+                    color = p.textTertiary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (columns != null) {
+            Text(
+                ExplorerRowDate.format(java.util.Date(item.lastModified)),
+                color = p.textSecondary, fontSize = 12.sp, maxLines = 1,
+                modifier = Modifier.width(columns.date).padding(horizontal = 8.dp)
+            )
+            if (width == Win11Width.Expanded) {
+                Text(
+                    when {
+                        item.isDirectory -> ui("File folder")
+                        item.extension.isEmpty() -> ui("File")
+                        else -> "${item.extension.uppercase()} ${ui("File")}"
+                    },
+                    color = p.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(columns.type).padding(horizontal = 8.dp)
+                )
+            }
+            Text(
+                if (item.isDirectory) "" else formatFileSize(item.size),
+                color = p.textSecondary, fontSize = 12.sp, maxLines = 1, textAlign = TextAlign.End,
+                modifier = Modifier.width(columns.size).padding(horizontal = 8.dp)
+            )
+        }
     }
 }
 
 // ────────────────────────────────────────────────────────
-// All Dialogs — extracted composable
+// Icon tile (Medium icons)
 // ────────────────────────────────────────────────────────
 
 @Composable
-private fun FileExplorerDialogs(
-    state: FileExplorerState,
-    viewModel: LauncherViewModel?,
+private fun Win11GridTile(
+    item: RealFileItem,
+    isSelected: Boolean,
+    isRenaming: Boolean,
     isDark: Boolean,
+    prefs: ExplorerPrefs,
+    onClick: () -> Unit,
+    onDoubleClick: (() -> Unit)?,
+    onLongPress: (Offset) -> Unit,
+    onToggleCheck: () -> Unit,
+    onCommitRename: (String) -> Boolean,
+    onDraftChange: (String) -> Unit,
+    onCancelRename: () -> Unit
+) {
+    val p = Win11Palettes.of(isDark)
+    // The tap offset is local to THIS tile; the menu needs a window-relative point.
+    var tileOrigin by remember { mutableStateOf(Offset.Zero) }
+    val hoverSource = remember { MutableInteractionSource() }
+    val isHovered by hoverSource.collectIsHoveredAsState()
+    val cardColor = when {
+        isRenaming -> p.itemSelected
+        isSelected && isHovered -> p.itemSelectedHover
+        isSelected -> p.itemSelected
+        isHovered -> p.itemHover
+        else -> Color.Transparent
+    }
+    val shown = remember(item.file.absolutePath, item.lastModified, prefs.hideExtensions) {
+        io.github.norbertweb.bluebird.ui.components.ItemCustomization.shortcutLabel(item.file) ?: displayFileName(item, prefs)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 86.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(cardColor)
+            .then(if (isSelected) Modifier.border(1.dp, p.itemSelectedBorder, RoundedCornerShape(4.dp)) else Modifier)
+            .hoverable(hoverSource)
+            .focusable()
+            .onGloballyPositioned { coords -> tileOrigin = coords.windowRelativePosition() }
+            .onSecondaryClick(item.file.absolutePath) { onLongPress(tileOrigin + it) }
+            .pointerInput(item.file.absolutePath, isRenaming, onDoubleClick == null) {
+                if (isRenaming) return@pointerInput
+                detectTapGestures(
+                    onTap = { onClick() },
+                    onDoubleTap = onDoubleClick?.let { dbl -> { _: Offset -> dbl() } },
+                    onLongPress = { offset -> onLongPress(tileOrigin + offset) }
+                )
+            }
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)
+        ) {
+            FileExplorerThumbnail(
+                item = item,
+                modifier = Modifier.size(48.dp),
+                iconSize = 46.dp,
+                thumbnails = !prefs.alwaysIcons
+            )
+            Spacer(Modifier.height(4.dp))
+            if (isRenaming) {
+                InlineRenameField(
+                    item = item,
+                    isDark = isDark,
+                    isGrid = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    onCommit = onCommitRename,
+                    onDraftChange = onDraftChange,
+                    onCancel = onCancelRename
+                )
+            } else {
+                Text(
+                    shown,
+                    color = p.textPrimary,
+                    fontSize = 12.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    textDecoration = if (prefs.singleClick && (prefs.underlineAlways || isHovered))
+                        androidx.compose.ui.text.style.TextDecoration.Underline else null
+                )
+            }
+        }
+        if (prefs.useCheckBoxes && (isHovered || isSelected)) {
+            Win11Checkbox(isSelected, { onToggleCheck() }, p, Modifier.align(Alignment.TopStart).padding(4.dp))
+        }
+    }
+}
+
+// ────────────────────────────────────────────────────────
+// All menus and dialogs — extracted composable
+// ────────────────────────────────────────────────────────
+
+@Composable
+private fun ExplorerOverlays(
+    state: FileExplorerState,
+    prefs: ExplorerPrefs,
+    volumes: List<ExplorerVolume>,
+    isDark: Boolean,
+    viewModel: LauncherViewModel?,
     context: android.content.Context,
     clipboardActive: Boolean,
-    onReload: () -> Unit,
-    onCreateNewFolder: () -> Unit,
-    hazeState: HazeState? = null,
-    wallpaperAccent: Color = ExplorerAccentBlue
+    actions: ExplorerActions
 ) {
-    // Context Menu
+    // ── Item context menu ──
     state.contextMenuFile?.let { fileItem ->
         val isPartOfMultiSelection = fileItem.file.absolutePath in state.selectedFiles && state.selectedFiles.size > 1
-        val selectionCount = if (isPartOfMultiSelection) state.selectedFiles.size else 1
-        FileContextMenu(
+        val targets: List<File> = if (isPartOfMultiSelection) state.selectedFiles.map { File(it) } else listOf(fileItem.file)
+        val close = { state.contextMenuFile = null }
+        Win11FileContextMenu(
             fileItem = fileItem,
-            selectionCount = selectionCount,
+            selectionCount = targets.size,
             offset = state.contextMenuOffset,
             isDark = isDark,
-            hazeState = hazeState,
-            wallpaperAccent = wallpaperAccent,
-            onDismiss = { state.contextMenuFile = null },
-            onOpen = {
-                state.contextMenuFile = null
-                openFileFromExplorer(fileItem, context, viewModel)
-            },
-            onCopy = {
-                val targets = if (fileItem.file.absolutePath in state.selectedFiles && state.selectedFiles.size > 1)
-                    state.selectedFiles.map { File(it) } else listOf(fileItem.file)
-                viewModel?.setClipboard(targets, cut = false)
-                state.contextMenuFile = null
-            },
-            onCut = {
-                val targets = if (fileItem.file.absolutePath in state.selectedFiles && state.selectedFiles.size > 1)
-                    state.selectedFiles.map { File(it) } else listOf(fileItem.file)
-                viewModel?.setClipboard(targets, cut = true)
-                state.contextMenuFile = null
-            },
-            onPaste = if (fileItem.isDirectory && clipboardActive) ({
-                viewModel?.pasteClipboard(fileItem.file)
-                state.contextMenuFile = null
+            onDismiss = { close() },
+            onOpen = { close(); actions.open(fileItem) },
+            onOpenInNewTab = if (fileItem.isDirectory && !isPartOfMultiSelection) ({
+                close()
+                state.newTab(ExplorerLoc(fileItem.file, ExplorerPage.FOLDER))
             }) else null,
-            onRename = {
-                state.renamingPath = fileItem.file.absolutePath
-                state.renamingDraft = fileItem.name
+            onOpenWith = if (!fileItem.isDirectory && !isPartOfMultiSelection) ({
+                close()
+                viewModel?.openFileWithSystem(context, fileItem.file.absolutePath)
+            }) else null,
+            onCut = { actions.copy(targets, true); close() },
+            onCopy = { actions.copy(targets, false); close() },
+            onPaste = if (fileItem.isDirectory && !isPartOfMultiSelection && clipboardActive) ({
+                actions.paste(fileItem.file)
+                close()
+            }) else null,
+            onRename = { actions.beginRename(fileItem) },
+            onShare = { actions.share(targets); close() },
+            onDelete = {
+                state.deleteTargetsOverride = targets
                 state.contextMenuFile = null
+                state.showDeleteDialog = true
             },
-            onDelete = { state.showDeleteDialog = true },
+            onCompress = { actions.compress(targets); close() },
+            onCopyPath = { actions.copyPath(targets); close() },
             onCreateShortcut = {
                 viewModel?.addDesktopShortcutFromFile(fileItem.file.absolutePath, fileItem.name)
-                state.contextMenuFile = null
+                close()
             },
+            // Placeholder: wire to your Quick access / Favorites store.
+            onAddToFavorites = { actions.toast(ui(context, "Favorites will be connected to your Quick access")); close() },
             onProperties = {
                 state.propertiesTarget = fileItem
-                state.contextMenuFile = null
+                close()
             }
         )
     }
 
+    // ── Empty-space context menu ──
     if (state.showBackgroundContextMenu) {
-        ExplorerBackgroundContextMenu(
+        Win11BackgroundContextMenu(
             offset = state.contextMenuOffset,
             isDark = isDark,
             hasPaste = clipboardActive,
-            hazeState = hazeState,
-            wallpaperAccent = wallpaperAccent,
+            isGridView = state.isGridView,
+            sortBy = state.sortBy,
+            sortAscending = state.sortAscending,
+            showHidden = prefs.showHidden,
             onDismiss = { state.showBackgroundContextMenu = false },
-            onRefresh = { onReload() },
-            onPaste = { viewModel?.pasteClipboard(state.currentDir) },
-            onNewFolder = { onCreateNewFolder() },
-            onNewTextFile = {
-                var index = 0
-                var name: String
-                do {
-                    name = if (index == 0) "New Text Document.txt" else "New Text Document ($index).txt"
-                    index++
-                } while (File(state.currentDir, name).exists())
-                val created = File(state.currentDir, name)
-                if (runCatching { created.createNewFile() }.getOrDefault(false)) {
-                    // Same "land straight in rename mode" treatment as New Folder —
-                    // Explorer doesn't make you confirm a name you'll likely retype anyway.
-                    state.selectedFiles = setOf(created.absolutePath)
-                    state.renamingPath = created.absolutePath
-                    state.renamingDraft = name
-                }
-                onReload()
-            },
+            onSetGridView = { state.isGridView = it },
+            onSortChange = { by, asc -> state.sortBy = by; state.sortAscending = asc },
+            onRefresh = { actions.reload() },
+            onPaste = { actions.paste(state.currentDir) },
+            onNewFolder = { actions.newFolder() },
+            onNewTextFile = { actions.newTextFile() },
             onSelectAll = { state.selectedFiles = state.files.mapTo(linkedSetOf()) { it.file.absolutePath } },
-            onToggleHidden = { state.showHidden = !state.showHidden }
+            onToggleHidden = { prefs.toggle(PrefKey.SHOW_HIDDEN) },
+            onProperties = { state.propertiesTarget = RealFileItem(state.currentDir) }
         )
     }
 
-    // Delete Dialog — deletes the right-clicked file (or the whole multi-selection, if
-    // the right-clicked file is part of it), matching real Explorer's selection semantics.
-    val deleteTargets: List<File> = if (state.showDeleteDialog) {
-        val ctx = state.contextMenuFile
-        if (ctx != null) {
-            if (ctx.file.absolutePath in state.selectedFiles && state.selectedFiles.size > 1)
-                state.selectedFiles.map { File(it) } else listOf(ctx.file)
-        } else {
-            state.selectedFiles.map { File(it) }
-        }
-    } else emptyList()
+    // ── Tab context menu ──
+    state.tabMenuIndex?.let { index ->
+        Win11TabContextMenu(
+            offset = state.tabMenuOffset,
+            isDark = isDark,
+            canCloseOthers = state.tabs.size > 1,
+            canCloseRight = index < state.tabs.lastIndex,
+            onDismiss = { state.tabMenuIndex = null },
+            onClose = { state.closeTab(index) },
+            onCloseOthers = { state.closeOtherTabs(index) },
+            onCloseRight = { state.closeTabsToRight(index) }
+        )
+    }
 
+    // ── Delete confirmation ──
+    // Deletes the right-clicked item (or the whole multi-selection if it is part of one).
+    val deleteTargets: List<File> =
+        if (state.showDeleteDialog) state.deleteTargetsOverride ?: state.selectedFiles.map { File(it) } else emptyList()
     if (state.showDeleteDialog && deleteTargets.isNotEmpty()) {
-        DeleteDialog(
+        Win11DeleteDialog(
             targets = deleteTargets,
+            // App Data lives on the private partition – there is no recycle bin there, so say so.
+            permanent = deleteTargets.any { ExplorerVolumes.volumeOf(volumes, it)?.supportsRecycleBin == false },
             isDark = isDark,
             onConfirm = {
-                deleteTargets.forEach { viewModel?.deleteToRecycleBin(it.absolutePath) }
-                val label = if (deleteTargets.size == 1) "Deleted \"${deleteTargets[0].name}\"" else "Deleted ${deleteTargets.size} items"
-                viewModel?.showUndoAction(label) {
-                    deleteTargets.forEach { viewModel.restoreFromRecycleBinByOriginalPath(it.absolutePath) }
-                }
+                actions.delete(deleteTargets)
                 state.showDeleteDialog = false
-                state.contextMenuFile = null
-                onReload()
+                state.deleteTargetsOverride = null
             },
-            onDismiss = { state.showDeleteDialog = false; state.contextMenuFile = null }
+            onDismiss = { state.showDeleteDialog = false; state.deleteTargetsOverride = null }
         )
     }
 
+    // ── Properties ──
     state.propertiesTarget?.let { target ->
-        androidx.compose.runtime.LaunchedEffect(target) {
-            viewModel?.openWindow(
-                io.github.norbertweb.bluebird.LauncherScreen.PROPERTIES,
-                mapOf("path" to target.file.absolutePath)
-            )
-            state.propertiesTarget = null
-        }
-    }
-    // Reload after Properties applied a rename / icon change.
-    androidx.compose.runtime.LaunchedEffect(io.github.norbertweb.bluebird.ui.components.ItemPropertiesBus.version) {
-        if (io.github.norbertweb.bluebird.ui.components.ItemPropertiesBus.version > 0) onReload()
-    }
-
-}
-
-// ────────────────────────────────────────────────────────
-// Individual Dialog Composables
-// ────────────────────────────────────────────────────────
-
-@Composable
-private fun DeleteDialog(
-    targets: List<File>,
-    isDark: Boolean,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val colors = rememberWin11DialogColors(isDark)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.bg,
-        shape = RoundedCornerShape(8.dp),
-        title = { Text(stringResource(R.string.delete), color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) },
-        text = {
-            Text(
-                if (targets.size == 1) "Move '${targets[0].name}' to Recycle Bin?"
-                else "Move ${targets.size} items to Recycle Bin?",
-                color = colors.text.copy(alpha = 0.85f),
-                fontSize = 13.sp
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                shape = RoundedCornerShape(4.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = bluebirdColors.DangerRed)
-            ) { Text(stringResource(R.string.delete)) }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(4.dp)) { Text(stringResource(R.string.cancel)) }
-        }
-    )
-}
-
-// ────────────────────────────────────────────────────────
-// Shared Win11-style dialog chrome — rounded corners, accent-colored focus
-// ring/buttons, and a consistent surface color instead of Material3's defaults.
-// ────────────────────────────────────────────────────────
-
-private data class Win11DialogColors(val bg: Color, val text: Color, val accent: Color, val fieldBg: Color, val border: Color)
-
-@Composable
-private fun rememberWin11DialogColors(isDark: Boolean): Win11DialogColors {
-    val textColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-    val bg = if (isDark) ExplorerDarkSurface else ExplorerLightSurface
-    val fieldBg = if (isDark) ExplorerDarkField else Color(0xFFFEFEFE)
-    val border = textColor.copy(alpha = if (isDark) 0.16f else 0.18f)
-    return Win11DialogColors(bg, textColor, bluebirdColors.AccentBlue, fieldBg, border)
-}
-
-@Composable
-private fun Win11Dialog(
-    isDark: Boolean,
-    title: String,
-    onDismissRequest: () -> Unit,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onCancel: () -> Unit,
-    content: @Composable (Win11DialogColors) -> Unit
-) {
-    val colors = rememberWin11DialogColors(isDark)
-    AlertDialog(
-        onDismissRequest = onDismissRequest,
-        containerColor = colors.bg,
-        shape = RoundedCornerShape(8.dp),
-        title = { Text(title, color = colors.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) },
-        text = { content(colors) },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                shape = RoundedCornerShape(4.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accent)
-            ) { Text(confirmLabel) }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onCancel, shape = RoundedCornerShape(4.dp)) { Text(stringResource(R.string.cancel)) }
-        }
-    )
-}
-
-@Composable
-private fun Win11TextField(
-    value: androidx.compose.ui.text.input.TextFieldValue,
-    onValueChange: (androidx.compose.ui.text.input.TextFieldValue) -> Unit,
-    colors: Win11DialogColors,
-    modifier: Modifier = Modifier
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        textStyle = TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
-        shape = RoundedCornerShape(4.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = colors.accent,
-            unfocusedBorderColor = colors.border,
-            focusedTextColor = colors.text,
-            unfocusedTextColor = colors.text,
-            cursorColor = colors.accent,
-            focusedContainerColor = colors.fieldBg,
-            unfocusedContainerColor = colors.fieldBg
-        ),
-        modifier = modifier.fillMaxWidth()
-    )
-}
-
-@Composable
-private fun FilePropertiesDialog(
-    target: RealFileItem,
-    isDark: Boolean,
-    onDismiss: () -> Unit
-) {
-    val file = target.file
-    val type = when {
-        target.isDirectory -> stringResource(R.string.folder)
-        target.extension.isBlank() -> stringResource(R.string.file)
-        else -> stringResource(R.string.file_type_suffix, target.extension.uppercase())
-    }
-    val unknownLabel = stringResource(R.string.unknown)
-    val modified = remember(target.lastModified, unknownLabel) {
-        if (target.lastModified > 0L) formatDate(target.lastModified) else unknownLabel
-    }
-    val location = file.parentFile?.absolutePath ?: file.absolutePath
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(14.dp),
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        PngIcon(res = fileIconRes(target.isDirectory, target.extension), modifier = Modifier.size(26.dp))
+        Win11PropertiesDialog(
+            target = target,
+            volumes = volumes,
+            isDark = isDark,
+            onDismiss = { state.propertiesTarget = null },
+            onRename = { file, newName ->
+                commitInlineRename(file, newName, context) { dest ->
+                    io.github.norbertweb.bluebird.ui.components.ItemCustomization.migrate(context, file, dest)
+                    io.github.norbertweb.bluebird.ui.components.StartPinnedItems.migrate(context, file, dest)
+                    state.selectedFiles = state.selectedFiles.mapTo(linkedSetOf()) {
+                        if (it == file.absolutePath) dest.absolutePath else it
                     }
+                    actions.reload()
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(target.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                    Text(type, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            },
+            onChangeOpensWith = { viewModel?.openFileWithSystem(context, target.file.absolutePath) },
+            // The old Properties window still owns Change icon, shortcut options, etc.
+            onAdvanced = {
+                viewModel?.openWindow(LauncherScreen.PROPERTIES, mapOf("path" to target.file.absolutePath))
+                state.propertiesTarget = null
             }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PropertyRow(stringResource(R.string.location), location)
-                PropertyRow(stringResource(R.string.size), if (target.isDirectory) stringResource(R.string.folder) else formatFileSize(target.size))
-                PropertyRow(stringResource(R.string.modified), modified)
-                PropertyRow(stringResource(R.string.path), file.absolutePath)
-                PropertyRow(stringResource(R.string.readable), if (file.canRead()) stringResource(R.string.yes) else stringResource(R.string.no))
-                PropertyRow(stringResource(R.string.writable), if (file.canWrite()) stringResource(R.string.yes) else stringResource(R.string.no))
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } }
-    )
-}
+        )
+    }
+    // Reload after the Properties window applied a rename / icon change.
+    LaunchedEffect(io.github.norbertweb.bluebird.ui.components.ItemPropertiesBus.version) {
+        if (io.github.norbertweb.bluebird.ui.components.ItemPropertiesBus.version > 0) actions.reload()
+    }
 
-@Composable
-private fun PropertyRow(label: String, value: String) {
-    Column {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    // ── Folder Options ──
+    if (state.showFolderOptions) {
+        Win11FolderOptionsDialog(
+            isDark = isDark,
+            prefs = prefs,
+            isGridViewNow = state.isGridView,
+            onDismiss = { state.showFolderOptions = false },
+            onApplyViewToFolders = { grid -> prefs.set(PrefKey.GRID_VIEW, grid) },
+            onResetFolders = { prefs.set(PrefKey.GRID_VIEW, false); state.isGridView = false }
+        )
     }
 }
+
 
 // ────────────────────────────────────────────────────────
 // Inline Rename Commit — shared by ListFileItem/GridFileItem's inline text field
@@ -1993,779 +2341,6 @@ private fun openFileFromExplorer(
 }
 
 // ────────────────────────────────────────────────────────
-// UI Composables (unchanged from original)
-// ────────────────────────────────────────────────────────
-
-@Composable
-private fun CommandBar(
-    onBack: () -> Unit,
-    onUp: () -> Unit,
-    onRefresh: () -> Unit,
-    pathParts: List<Pair<String, File>>,
-    onNavigate: (File) -> Unit,
-    isGridView: Boolean,
-    onToggleView: () -> Unit,
-    searchQuery: String,
-    onSearchChange: (String) -> Unit,
-    searchHome: Boolean,
-    textColor: Color,
-    surfaceBg: Color,
-    isDark: Boolean,
-    onShowCommands: () -> Unit,
-    hazeState: HazeState? = null,
-    wallpaperAccent: Color = ExplorerAccentBlue
-) {
-    val controlBg = if (isDark) ExplorerDarkSurface else ExplorerLightSurface
-    val fieldBg = if (isDark) ExplorerDarkField else ExplorerLightField
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        // Transparent over the window's Mica backdrop (see WindowBackdrop.kt); flat colour otherwise.
-        color = micaOr(if (isDark) ExplorerDarkBackground else ExplorerLightField),
-        border = null
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(38.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                listOf(
-                    Triple(FluentIcons.Regular.ArrowLeft, "Back", onBack),
-                    Triple(FluentIcons.Regular.ArrowUp, "Up", onUp),
-                    Triple(FluentIcons.Regular.ArrowClockwise, "Refresh", onRefresh)
-                ).forEach { (icon, label, action) ->
-                    Surface(
-                        shape = RoundedCornerShape(9.dp),
-                        color = controlBg,
-                        border = null
-                    ) {
-                        IconButton(onClick = action, modifier = Modifier.size(34.dp)) {
-                            Icon(icon, label, tint = textColor.copy(alpha = 0.82f), modifier = Modifier.size(17.dp))
-                        }
-                    }
-                }
-
-                BreadcrumbBar(
-                    parts = pathParts,
-                    onNavigate = onNavigate,
-                    onShowCommands = onShowCommands,
-                    textColor = textColor,
-                    surfaceBg = fieldBg,
-                    modifier = Modifier.weight(1f).height(36.dp)
-                )
-
-                Surface(
-                    modifier = Modifier.width(250.dp).height(36.dp),
-                    shape = RoundedCornerShape(9.dp),
-                    color = fieldBg,
-                    border = null
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            FluentIcons.Regular.Search,
-                            contentDescription = stringResource(R.string.search),
-                            tint = textColor.copy(alpha = 0.48f),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    if (searchHome) stringResource(R.string.search_home) else stringResource(R.string.search_this_folder),
-                                    color = textColor.copy(alpha = 0.40f),
-                                    fontSize = 12.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = onSearchChange,
-                                singleLine = true,
-                                textStyle = TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current, color = textColor, fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
-                                cursorBrush = SolidColor(bluebirdColors.AccentBlue),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }, modifier = Modifier.size(22.dp)) {
-                                Icon(
-                                    FluentIcons.Regular.DiamondDismiss,
-                                    contentDescription = stringResource(R.string.clear_search),
-                                    tint = textColor.copy(alpha = 0.50f),
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(9.dp),
-                    color = if (isGridView) bluebirdColors.AccentBlue.copy(alpha = 0.12f) else controlBg,
-                    border = null
-                ) {
-                    IconButton(onClick = onToggleView, modifier = Modifier.size(34.dp)) {
-                        Icon(
-                            if (isGridView) FluentIcons.Regular.List else FluentIcons.Regular.Grid,
-                            if (isGridView) stringResource(R.string.list_view) else stringResource(R.string.grid_view),
-                            tint = if (isGridView) bluebirdColors.AccentBlue else textColor.copy(alpha = 0.82f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BreadcrumbBar(
-    parts: List<Pair<String, File>>,
-    onNavigate: (File) -> Unit,
-    onShowCommands: () -> Unit,
-    textColor: Color,
-    surfaceBg: Color,
-    modifier: Modifier
-) {
-    // The parent command bar already owns the Mica haze effect. Keep this
-    // address segment translucent without nesting the same HazeState twice.
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(9.dp),
-        color = surfaceBg.copy(alpha = 0.72f),
-        border = null
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                parts.forEachIndexed { index, (label, dir) ->
-                    if (index > 0) {
-                        Icon(
-                            FluentIcons.Regular.ChevronRight,
-                            null,
-                            tint = textColor.copy(alpha = 0.28f),
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    Text(
-                        ui(label),
-                        color = if (index == parts.lastIndex) textColor else bluebirdColors.AccentBlueLight,
-                        fontSize = 12.5.sp,
-                        fontWeight = if (index == parts.lastIndex) FontWeight.Medium else FontWeight.Normal,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .clickable { onNavigate(dir) }
-                            .padding(horizontal = 5.dp, vertical = 4.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            IconButton(
-                onClick = onShowCommands,
-                modifier = Modifier.size(30.dp)
-            ) {
-                Icon(
-                    FluentIcons.Regular.ChevronDown,
-                    contentDescription = stringResource(R.string.show_commands),
-                    tint = bluebirdColors.AccentBlue,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun Ribbon(
-    onNewFolder: () -> Unit,
-    onCut: () -> Unit,
-    onCopy: () -> Unit,
-    onPaste: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
-    onSelectAll: () -> Unit,
-    sortBy: String,
-    sortAscending: Boolean,
-    onSortChange: (String, Boolean) -> Unit,
-    showHidden: Boolean,
-    onToggleHidden: () -> Unit,
-    hasSelection: Boolean,
-    isSingleSelection: Boolean,
-    clipboardActive: Boolean,
-    textColor: Color,
-    surfaceBg: Color,
-    isDark: Boolean,
-    itemCount: Int,
-    onInteraction: () -> Unit,
-    hazeState: HazeState? = null,
-    wallpaperAccent: Color = ExplorerAccentBlue
-) {
-    val barBg = if (isDark) ExplorerDarkNav else ExplorerLightSurface
-    val controlBg = if (isDark) ExplorerDarkSurface else Color(0xFFFEFEFE)
-    // Fluent dims a command's icon+label together rather than just disabling the
-    // click target, so "nothing selected" or "clipboard empty" reads instantly.
-    val activeTint = textColor
-    val dimmedTint = textColor.copy(alpha = 0.32f)
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = micaOr(barBg),
-        border = null
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            CommandPill(stringResource(R.string.new_label), FluentIcons.Regular.FolderAdd, { onInteraction(); onNewFolder() }, activeTint, controlBg)
-
-            // Cut/Copy/Delete need at least one selected item to act on, exactly
-            // like Explorer's ribbon greys these out over an empty selection.
-            CommandPill(
-                stringResource(R.string.cut), FluentIcons.Regular.Cut, { onInteraction(); onCut() },
-                if (hasSelection) activeTint else dimmedTint, controlBg, enabled = hasSelection
-            )
-            CommandPill(
-                stringResource(R.string.copy), FluentIcons.Regular.Copy, { onInteraction(); onCopy() },
-                if (hasSelection) activeTint else dimmedTint, controlBg, enabled = hasSelection
-            )
-            CommandPill(
-                stringResource(R.string.paste),
-                FluentIcons.Regular.ClipboardPaste,
-                { onInteraction(); onPaste() },
-                if (clipboardActive) bluebirdColors.AccentBlue else dimmedTint,
-                controlBg,
-                enabled = clipboardActive
-            )
-            // Rename only ever targets exactly one item — Explorer disables it the
-            // moment a second item joins the selection instead of renaming "the first one".
-            CommandPill(
-                stringResource(R.string.rename), FluentIcons.Regular.Rename, { onInteraction(); onRename() },
-                if (isSingleSelection) activeTint else dimmedTint, controlBg, enabled = isSingleSelection
-            )
-            CommandPill(
-                stringResource(R.string.delete), FluentIcons.Regular.Delete, { onInteraction(); onDelete() },
-                if (hasSelection) activeTint else dimmedTint, controlBg, enabled = hasSelection
-            )
-
-            Spacer(Modifier.width(3.dp))
-            VerticalDivider(modifier = Modifier.height(22.dp), color = textColor.copy(alpha = 0.09f))
-            Spacer(Modifier.width(3.dp))
-
-            SortMenuButton(
-                sortBy = sortBy,
-                sortAscending = sortAscending,
-                onSortChange = { by, ascending -> onInteraction(); onSortChange(by, ascending) },
-                textColor = textColor,
-                controlBg = controlBg
-            )
-
-            CommandPill(stringResource(R.string.select_all), FluentIcons.Regular.SelectAllOn, { onInteraction(); onSelectAll() }, activeTint, controlBg)
-            CommandPill(
-                if (showHidden) stringResource(R.string.hide_hidden) else stringResource(R.string.hidden_items),
-                if (showHidden) FluentIcons.Regular.EyeOff else FluentIcons.Regular.Eye,
-                { onInteraction(); onToggleHidden() },
-                activeTint,
-                controlBg
-            )
-
-            Spacer(Modifier.weight(1f))
-            Text(
-                pluralText(R.plurals.plural_items, itemCount),
-                color = textColor.copy(alpha = 0.40f),
-                fontSize = 10.5.sp,
-                modifier = Modifier.padding(end = 3.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun CommandPill(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    tint: Color,
-    background: Color,
-    enabled: Boolean = true
-) {
-    val hoverInteractionSource = remember { MutableInteractionSource() }
-    val isHovered by hoverInteractionSource.collectIsHoveredAsState()
-    // Explorer's ribbon buttons brighten very slightly in place on hover — a soft
-    // neutral lift, not a tint toward the accent color — well before any click.
-    val fillColor = when {
-        !enabled -> background.copy(alpha = 0.55f)
-        isHovered -> androidx.compose.ui.graphics.lerp(background, tint, 0.06f)
-        else -> background
-    }
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = fillColor,
-        border = null
-    ) {
-        TextButton(
-            onClick = onClick,
-            enabled = enabled,
-            interactionSource = hoverInteractionSource,
-            contentPadding = PaddingValues(horizontal = 8.dp),
-            modifier = Modifier.height(32.dp)
-        ) {
-            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(5.dp))
-            Text(label, color = tint, fontSize = 11.sp, maxLines = 1)
-        }
-    }
-}
-
-private val sortFields = listOf("name" to "Name", "date" to "Date modified", "type" to "Type", "size" to "Size")
-
-@Composable
-private fun SortMenuButton(
-    sortBy: String,
-    sortAscending: Boolean,
-    onSortChange: (String, Boolean) -> Unit,
-    textColor: Color,
-    controlBg: Color
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = controlBg,
-            border = null
-        ) {
-            TextButton(
-                onClick = { expanded = true },
-                contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier.height(32.dp)
-            ) {
-                Icon(
-                    FluentIcons.Regular.ArrowUp,
-                    stringResource(R.string.sort),
-                    tint = textColor.copy(alpha = 0.78f),
-                    modifier = Modifier
-                        .size(15.dp)
-                        .rotate(if (sortAscending) 0f else 180f)
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(stringResource(R.string.sort), color = textColor.copy(alpha = 0.84f), fontSize = 11.sp)
-                Spacer(Modifier.width(2.dp))
-                Icon(FluentIcons.Regular.ChevronDown, null, tint = textColor.copy(alpha = 0.50f), modifier = Modifier.size(13.dp))
-            }
-        }
-        BluebirdDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier.width(196.dp)
-        ) {
-            // Section 1: which field to sort by — its own radio group, independent
-            // of direction, exactly like Explorer's "Sort by" flyout.
-            SortMenuSectionLabel(stringResource(R.string.sort_by))
-            sortFields.forEach { (key, label) ->
-                SortRadioItem(
-                    label = ui(label),
-                    selected = sortBy == key,
-                    onClick = {
-                        onSortChange(key, sortAscending)
-                        expanded = false
-                    }
-                )
-            }
-            Divider(Modifier.padding(vertical = 4.dp), color = textColor.copy(alpha = 0.08f))
-            // Section 2: direction — a second, independent radio group. Explorer never
-            // makes re-clicking the same field flip direction; direction has its own row.
-            SortRadioItem(
-                label = stringResource(R.string.ascending),
-                selected = sortAscending,
-                onClick = {
-                    onSortChange(sortBy, true)
-                    expanded = false
-                }
-            )
-            SortRadioItem(
-                label = stringResource(R.string.descending),
-                selected = !sortAscending,
-                onClick = {
-                    onSortChange(sortBy, false)
-                    expanded = false
-                }
-            )
-        }
-    }
-}
-
-@Composable
-private fun SortMenuSectionLabel(label: String) {
-    Text(
-        label,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-        fontSize = 10.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-    )
-}
-
-@Composable
-private fun SortRadioItem(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val accent = bluebirdColors.AccentBlue
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    DropdownMenuItem(
-        text = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // A real radio dot rather than an arrow glyph standing in for two
-                // different meanings — Fluent's own Sort by menu uses radio buttons.
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .border(
-                            width = 1.4.dp,
-                            color = if (selected) accent else onSurface.copy(alpha = 0.35f),
-                            shape = CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (selected) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(accent, CircleShape)
-                        )
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    label,
-                    fontSize = 13.sp,
-                    color = onSurface,
-                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
-                )
-            }
-        },
-        onClick = onClick
-    )
-}
-
-@Composable
-private fun ExplorerAction(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    tint: Color,
-    enabled: Boolean = true
-) {
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.size(30.dp)
-    ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(16.dp))
-    }
-}
-
-@Composable
-private fun DeviceStorageDashboard(
-    textColor: Color,
-    bgColor: Color,
-    surfaceBg: Color,
-    isDark: Boolean,
-    onNavigate: (File) -> Unit
-) {
-    val internalStorage = Environment.getExternalStorageDirectory()
-    val removableStorage = remember {
-        File("/storage").listFiles()
-            ?.filter { it.isDirectory && it.name !in setOf("emulated", "self") && it.canRead() }
-            ?.sortedBy { it.name.lowercase() }
-            ?: emptyList()
-    }
-    val storageEntries = buildList {
-        add("Internal Storage" to internalStorage)
-        removableStorage.forEach { add(it.name to it) }
-    }
-    Column(
-        modifier = Modifier.fillMaxSize().background(micaLayerOr(bgColor, isDark)).verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(stringResource(R.string.this_device), color = textColor, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-        Text(stringResource(R.string.storage_available_on_this_device), color = textColor.copy(alpha = 0.62f), fontSize = 12.5.sp)
-        Spacer(Modifier.height(2.dp))
-        storageEntries.forEach { (label, directory) ->
-            val stat = remember(directory.absolutePath) { runCatching { StatFs(directory.path) }.getOrNull() }
-            val totalBytes = stat?.totalBytes ?: 0L
-            val freeBytes = stat?.availableBytes ?: 0L
-            val usedBytes = (totalBytes - freeBytes).coerceAtLeast(0L)
-            val fraction = if (totalBytes > 0L) (usedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
-            val isInternal = directory.absolutePath == internalStorage.absolutePath
-            val icon = if (isInternal) R.drawable.ic_explorer_storage else R.drawable.ic_explorer_sd_card
-            Column(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp))
-                    .clickable { onNavigate(directory) }.padding(horizontal = 4.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(painter = painterResource(icon), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(46.dp))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(ui(label), color = textColor, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-                        Text(stringResource(R.string.free_of, formatFileSize(freeBytes), formatFileSize(totalBytes)), color = textColor.copy(alpha = 0.62f), fontSize = 11.sp)
-                    }
-                    Icon(FluentIcons.Regular.ChevronRight, contentDescription = null, tint = textColor.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
-                }
-                // Broad, low-profile Windows-style capacity meter: used space first,
-                // free space as the remaining track, without a surrounding drive card.
-                Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(2.dp)).background(if (isDark) Color(0xFF3A3A3A) else Color(0xFFE5E5E5))) {
-                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(if (isDark) Color(0xFF60CDFF) else Color(0xFF1683D8)))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NavigationPane(
-    quickAccess: List<Pair<String, File>>,
-    currentDir: File,
-    isHomeDashboard: Boolean,
-    isDeviceDashboard: Boolean,
-    appDataRoot: File,
-    onNavigate: (File) -> Unit,
-    onHome: () -> Unit,
-    onDevice: () -> Unit,
-    textColor: Color,
-    navBg: Color,
-    surfaceBg: Color,
-    isDark: Boolean,
-    navWidth: Dp,
-    expandProgress: Float,
-    labelAlpha: Float,
-    scrollState: ScrollState,
-    onInteract: () -> Unit,
-    onCollapse: () -> Unit = {},
-    hazeState: HazeState? = null,
-    wallpaperAccent: Color = ExplorerAccentBlue
-) {
-    val homeDir = Environment.getExternalStorageDirectory()
-    val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-    val documents = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
-    val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-    val music = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
-    val videos = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
-    val desktop = File(homeDir, "Desktop")
-
-    // "Gallery" (under Home) and "Pictures" (under Folders) used to both point at the
-    // same DIRECTORY_PICTURES folder, so the same folder showed up twice in the nav
-    // pane — confusing, and it made two separate rows highlight together whenever you
-    // were inside Pictures. Gallery is the canonical entry for this folder now; it's
-    // dropped from Folders so each real folder appears exactly once.
-    val primary = listOf(
-        ExplorerNavDestination("Home", homeDir, R.drawable.ic_explorer_home),
-        ExplorerNavDestination("Gallery", pictures, R.drawable.ic_explorer_gallery)
-    )
-    val folders = listOf(
-        ExplorerNavDestination(stringResource(R.string.desktop), desktop, R.drawable.ic_explorer_desktop),
-        ExplorerNavDestination("Downloads", downloads, R.drawable.ic_explorer_downloads),
-        ExplorerNavDestination("Documents", documents, R.drawable.ic_explorer_documents),
-        ExplorerNavDestination("Music", music, R.drawable.ic_explorer_music),
-        ExplorerNavDestination(stringResource(R.string.videos), videos, R.drawable.ic_explorer_videos)
-    ).filter { it.directory.exists() }
-
-    Column(
-        modifier = Modifier
-            .width(navWidth)
-            .fillMaxHeight()
-            .background(micaOr(navBg))
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { onInteract() }, onDoubleTap = { onCollapse() })
-            }
-            .verticalScroll(scrollState)
-            .padding(horizontal = 8.dp, vertical = 10.dp)
-    ) {
-        NavSectionHeader(ui("Home"), textColor, expandProgress, labelAlpha)
-        primary.forEach { item ->
-            NavItem(
-                label = item.label,
-                iconRes = item.icon,
-                isSelected = when (item.label) {
-                    "Home" -> isHomeDashboard
-                    "Gallery" -> !isHomeDashboard && currentDir == item.directory
-                    else -> false
-                },
-                textColor = textColor,
-                selectionBackground = if (isDark) ExplorerDarkSelection else ExplorerSelectionBlue,
-                accentColor = if (isDark) ExplorerDarkAccent else ExplorerAccentBlue,
-                expandProgress = expandProgress,
-                labelAlpha = labelAlpha,
-                onClick = {
-                    onInteract()
-                    if (item.label == "Home") onHome() else onNavigate(item.directory)
-                }
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 6.dp), color = textColor.copy(alpha = 0.07f))
-        Spacer(Modifier.height(8.dp))
-
-        NavSectionHeader(stringResource(R.string.folders), textColor, expandProgress, labelAlpha)
-        folders.forEach { item ->
-            NavItem(
-                label = item.label,
-                iconRes = item.icon,
-                isSelected = currentDir == item.directory,
-                textColor = textColor,
-                selectionBackground = if (isDark) ExplorerDarkSelection else ExplorerSelectionBlue,
-                accentColor = if (isDark) ExplorerDarkAccent else ExplorerAccentBlue,
-                expandProgress = expandProgress,
-                labelAlpha = labelAlpha,
-                onClick = { onInteract(); onNavigate(item.directory) }
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 6.dp), color = textColor.copy(alpha = 0.07f))
-        Spacer(Modifier.height(8.dp))
-
-        NavSectionHeader(stringResource(R.string.storage), textColor, expandProgress, labelAlpha)
-
-        NavItem(
-            label = stringResource(R.string.this_device_2),
-            iconRes = R.drawable.ic_explorer_device,
-            isSelected = isDeviceDashboard,
-            textColor = textColor,
-            selectionBackground = if (isDark) ExplorerDarkSelection else ExplorerSelectionBlue,
-            accentColor = if (isDark) ExplorerDarkAccent else ExplorerAccentBlue,
-            expandProgress = expandProgress,
-            labelAlpha = labelAlpha,
-            onClick = { onInteract(); onDevice() }
-        )
-
-        NavItem(
-            label = stringResource(R.string.app_data),
-            iconRes = R.drawable.ic_explorer_storage,
-            isSelected = !isHomeDashboard && !isDeviceDashboard &&
-                (currentDir.absolutePath == appDataRoot.absolutePath ||
-                 currentDir.absolutePath.startsWith(appDataRoot.absolutePath + File.separator)),
-            textColor = textColor,
-            selectionBackground = if (isDark) ExplorerDarkSelection else ExplorerSelectionBlue,
-            accentColor = if (isDark) ExplorerDarkAccent else ExplorerAccentBlue,
-            expandProgress = expandProgress,
-            labelAlpha = labelAlpha,
-            onClick = { onInteract(); onNavigate(appDataRoot) }
-        )
-    }
-}
-
-// Section headers ("Home" / "Folders" / "Storage") have no icon counterpart
-// in the collapsed icon-only rail, so they fade out early and drop out of
-// composition once fully invisible — same threshold/curve as the item
-// labels, so nothing in the pane fades out of step with anything else.
-@Composable
-private fun NavSectionHeader(label: String, textColor: Color, expandProgress: Float, labelAlpha: Float) {
-    if (expandProgress > 0.001f) {
-        Text(
-            label,
-            color = textColor.copy(alpha = 0.45f),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .alpha(labelAlpha)
-                .padding(horizontal = 10.dp, vertical = 5.dp)
-        )
-    }
-}
-
-@Composable
-private fun NavItem(
-    label: String,
-    iconRes: Int,
-    isSelected: Boolean,
-    textColor: Color,
-    selectionBackground: Color,
-    accentColor: Color,
-    expandProgress: Float = 1f,
-    labelAlpha: Float = 1f,
-    onClick: () -> Unit
-) {
-    Row(
-        // Padding/arrangement are fixed regardless of collapse state — only the
-        // label's own composition + alpha change — so the icon never jumps
-        // position mid-transition the way it would if these were swapped on
-        // the isNavExpanded boolean instead of following the same progress
-        // curve as the width.
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(
-                if (isSelected) selectionBackground
-                else Color.Transparent
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = label,
-            tint = Color.Unspecified,
-            modifier = Modifier.size(18.dp)
-        )
-        if (expandProgress > 0.001f) {
-            Text(
-                ui(label),
-                color = if (isSelected) accentColor else textColor.copy(alpha = 0.88f),
-                fontSize = 12.5.sp,
-                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.alpha(labelAlpha)
-            )
-        }
-    }
-}
-
-@Composable
-private fun StatusBar(textColor: Color, itemCount: Int, selectedCount: Int) {
-    Row(
-        modifier = Modifier.fillMaxWidth().height(26.dp)
-            .background(textColor.copy(alpha = 0.045f))
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(pluralText(R.plurals.plural_items, itemCount), color = textColor.copy(alpha = 0.45f), fontSize = 11.sp)
-            if (selectedCount > 0) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = bluebirdColors.AccentBlue.copy(alpha = 0.12f)
-                ) {
-                    Text(
-                        stringResource(R.string.selected, selectedCount),
-                        color = bluebirdColors.AccentBlue,
-                        fontSize = 10.5.sp,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ────────────────────────────────────────────────────────
 // List & Grid Items
 // ────────────────────────────────────────────────────────
 
@@ -2799,12 +2374,14 @@ private suspend fun loadExplorerVideoThumbnail(context: android.content.Context,
 private fun FileExplorerThumbnail(
     item: RealFileItem,
     modifier: Modifier,
-    iconSize: Dp
+    iconSize: Dp,
+    /** Folder Options → "Always show icons, never thumbnails" turns this off. */
+    thumbnails: Boolean = true
 ) {
     val context = LocalContext.current
     val extension = item.extension
-    val isImage = !item.isDirectory && extension in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
-    val isVideo = !item.isDirectory && extension in setOf("mp4", "mkv", "avi", "mov", "webm", "3gp")
+    val isImage = thumbnails && !item.isDirectory && extension in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
+    val isVideo = thumbnails && !item.isDirectory && extension in setOf("mp4", "mkv", "avi", "mov", "webm", "3gp")
     val needsPackageIcon = !item.isDirectory && extension in setOf("exe", "bpk")
 
     // Custom package artwork is now loaded only for visible Explorer tiles. This keeps
@@ -2943,9 +2520,10 @@ private fun InlineRenameField(
         runCatching { focusRequester.requestFocus() }
     }
 
-    val accent = if (isDark) ExplorerDarkAccent else ExplorerAccentBlue
-    val fieldBg = if (isDark) Color(0xFF25282B) else Color.White
-    val textColor = if (isDark) ExplorerDarkText else ExplorerLightText
+    val wp = Win11Palettes.of(isDark)
+    val accent = wp.accent
+    val fieldBg = wp.fieldBg
+    val textColor = wp.textPrimary
 
     fun commit() {
         if (commitInProgress) return
@@ -2968,8 +2546,8 @@ private fun InlineRenameField(
         singleLine = true,
         textStyle = TextStyle(fontFamily = io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily.current,
             color = textColor,
-            fontSize = if (isGrid) 12.5.sp else 13.5.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = if (isGrid) 12.sp else 13.sp,
+            fontWeight = FontWeight.Normal,
             textAlign = if (isGrid) TextAlign.Center else TextAlign.Start
         ),
         cursorBrush = SolidColor(accent),
@@ -2998,434 +2576,3 @@ private fun InlineRenameField(
             }
     )
 }
-
-@Composable
-private fun ListFileItem(
-    item: RealFileItem,
-    isSelected: Boolean,
-    isRenaming: Boolean,
-    textColor: Color,
-    isDark: Boolean,
-    onClick: () -> Unit,
-    onDoubleClick: () -> Unit,
-    onLongPress: (Offset) -> Unit,
-    onCommitRename: (String) -> Boolean = { true },
-    onDraftChange: (String) -> Unit = {},
-    onCancelRename: () -> Unit = {}
-) {
-    // Same fix as GridFileItem: report this row's own window position so the
-    // context menu opens exactly under the long-press, not near the top of the list.
-    var rowOrigin by remember { mutableStateOf(Offset.Zero) }
-    // Real Windows 11 Explorer highlights a row the instant a mouse crosses it,
-    // well before any click — that subtle pre-click feedback is a big part of why
-    // it reads as "premium" rather than flat. hoverable() only fires for an actual
-    // pointer (mouse/stylus/trackpad); plain touch taps don't trigger a hover state,
-    // so this is purely additive on touch-only devices.
-    val hoverInteractionSource = remember { MutableInteractionSource() }
-    val isHovered by hoverInteractionSource.collectIsHoveredAsState()
-    val hoverTint = if (isDark) ExplorerHoverDark else ExplorerHoverLight
-    // Fluent uses a slightly stronger fill while renaming to make clear the row is
-    // "in edit mode", on top of the same selection tint it already had.
-    val rowColor = when {
-        isRenaming -> bluebirdColors.AccentBlue.copy(alpha = if (isDark) 0.22f else 0.15f)
-        isSelected && isHovered -> bluebirdColors.AccentBlue.copy(alpha = if (isDark) FluentSelectedHoverAlpha + 0.06f else FluentSelectedHoverAlpha)
-        isSelected -> bluebirdColors.AccentBlue.copy(alpha = if (isDark) 0.18f else 0.12f)
-        isHovered -> hoverTint.copy(alpha = FluentHoverAlpha)
-        else -> Color.Transparent
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(42.dp)
-            .clip(RoundedCornerShape(7.dp))
-            .background(rowColor)
-            .hoverable(hoverInteractionSource)
-            .focusable()
-            .onGloballyPositioned { coords -> rowOrigin = coords.windowRelativePosition() }
-            .pointerInput(item.file.absolutePath, isRenaming) {
-                if (isRenaming) return@pointerInput
-                detectTapGestures(
-                    onTap = { onClick() },
-                    onDoubleTap = { onDoubleClick() },
-                    onLongPress = { offset -> onLongPress(rowOrigin + offset) }
-                )
-            }
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        FileExplorerThumbnail(
-            item = item,
-            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)),
-            iconSize = 19.dp
-        )
-        Spacer(Modifier.width(6.dp))
-        if (isRenaming) {
-            InlineRenameField(
-                item = item,
-                isDark = isDark,
-                isGrid = false,
-                modifier = Modifier.weight(1f),
-                onCommit = onCommitRename,
-                onDraftChange = onDraftChange,
-                onCancel = onCancelRename
-            )
-        } else {
-            Text(
-                remember(item.file.absolutePath, item.lastModified) {
-                    io.github.norbertweb.bluebird.ui.components.ItemCustomization.shortcutLabel(item.file) ?: item.name
-                },
-                color = textColor,
-                fontSize = 13.5.sp,
-                fontWeight = if (item.isDirectory) FontWeight.SemiBold else FontWeight.Medium,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Text(
-            formatDate(item.lastModified),
-            color = textColor.copy(alpha = 0.48f),
-            fontSize = 11.sp,
-            modifier = Modifier.padding(start = 16.dp).width(120.dp),
-            maxLines = 1
-        )
-        Text(
-            if (item.isDirectory) stringResource(R.string.folder) else item.extension.uppercase().ifEmpty { stringResource(R.string.file) },
-            color = textColor.copy(alpha = 0.48f),
-            fontSize = 11.sp,
-            modifier = Modifier.padding(start = 12.dp).width(64.dp),
-            maxLines = 1
-        )
-        Text(
-            if (item.isDirectory) "" else formatFileSize(item.size),
-            color = textColor.copy(alpha = 0.48f),
-            fontSize = 11.sp,
-            modifier = Modifier.padding(start = 12.dp).width(62.dp),
-            maxLines = 1,
-            textAlign = TextAlign.End
-        )
-    }
-}
-
-@Composable
-private fun GridFileItem(
-    item: RealFileItem,
-    isSelected: Boolean,
-    isRenaming: Boolean,
-    textColor: Color,
-    isDark: Boolean,
-    onClick: () -> Unit,
-    onDoubleClick: () -> Unit,
-    onLongPress: (Offset) -> Unit,
-    onCommitRename: (String) -> Boolean = { true },
-    onDraftChange: (String) -> Unit = {},
-    onCancelRename: () -> Unit = {}
-) {
-    // The tap offset from detectTapGestures is local to THIS tile, not the list.
-    // The context menu needs a window-relative point, so we track this tile's own
-    // window position and add the local tap offset to it — previously the caller
-    // added only the list area's origin, which ignored where in the (scrolled) grid
-    // this particular tile actually was, so the menu opened in the wrong place for
-    // any item that wasn't right at the top-left of the visible list.
-    var tileOrigin by remember { mutableStateOf(Offset.Zero) }
-    val hoverInteractionSource = remember { MutableInteractionSource() }
-    val isHovered by hoverInteractionSource.collectIsHoveredAsState()
-    val hoverTint = if (isDark) ExplorerHoverDark else ExplorerHoverLight
-    val cardColor = when {
-        isRenaming -> bluebirdColors.AccentBlue.copy(alpha = if (isDark) 0.22f else 0.15f)
-        isSelected && isHovered -> bluebirdColors.AccentBlue.copy(alpha = if (isDark) 0.13f else 0.09f)
-        isSelected -> bluebirdColors.AccentBlue.copy(alpha = if (isDark) 0.11f else 0.075f)
-        isHovered -> hoverTint.copy(alpha = FluentHoverAlpha)
-        else -> Color.Transparent
-    }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 70.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(cardColor)
-            .hoverable(hoverInteractionSource)
-            .focusable()
-            .onGloballyPositioned { coords -> tileOrigin = coords.windowRelativePosition() }
-            .pointerInput(item.file.absolutePath, isRenaming) {
-                if (isRenaming) return@pointerInput
-                detectTapGestures(
-                    onTap = { onClick() },
-                    onDoubleTap = { onDoubleClick() },
-                    onLongPress = { offset -> onLongPress(tileOrigin + offset) }
-                )
-            }
-            .padding(horizontal = 2.dp, vertical = 3.dp)
-    ) {
-        FileExplorerThumbnail(
-            item = item,
-            modifier = Modifier.size(44.dp),
-            iconSize = 42.dp
-        )
-        Spacer(Modifier.height(3.dp))
-        if (isRenaming) {
-            InlineRenameField(
-                item = item,
-                isDark = isDark,
-                isGrid = true,
-                modifier = Modifier.fillMaxWidth(),
-                onCommit = onCommitRename,
-                onDraftChange = onDraftChange,
-                onCancel = onCancelRename
-            )
-        } else {
-            Text(
-                remember(item.file.absolutePath, item.lastModified) {
-                    io.github.norbertweb.bluebird.ui.components.ItemCustomization.shortcutLabel(item.file) ?: item.name
-                },
-                color = textColor,
-                fontSize = 12.sp,
-                fontWeight = if (item.isDirectory) FontWeight.Medium else FontWeight.Normal,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                lineHeight = 13.sp
-            )
-        }
-        if (!item.isDirectory && !isRenaming) {
-            Text(
-                formatFileSize(item.size),
-                color = textColor.copy(alpha = 0.38f),
-                fontSize = 10.5.sp,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-// ────────────────────────────────────────────────────────
-// Context Menu
-// ────────────────────────────────────────────────────────
-
-/**
- * Real Windows 11 varies this menu by what's actually selected:
- *  - A single file shows "Open" (using its associated app) as the bold default action.
- *  - A folder never shows "Open" as a separate command — double-click/Enter already
- *    opens it — but folders are the only targets that can receive a Paste.
- *  - Video/audio/image files show a media-appropriate open verb ("Play"/"Preview")
- *    instead of the generic "Open", the same way Explorer's default verb changes
- *    per file association.
- *  - Multi-selection drops single-file-only actions (Rename, Create shortcut,
- *    Properties for a mixed set) since they don't have one unambiguous target.
- * Every command that doesn't apply stays visible but dimmed, matching Explorer's
- * own "always show the row, greyed out if it can't run" behavior, rather than the
- * menu changing shape (and item count) with every different selection.
- */
-@Composable
-private fun FileContextMenu(
-    fileItem: RealFileItem,
-    selectionCount: Int,
-    offset: Offset,
-    isDark: Boolean,
-    hazeState: HazeState? = null,
-    wallpaperAccent: Color = ExplorerAccentBlue,
-    onDismiss: () -> Unit,
-    onOpen: () -> Unit,
-    onCopy: () -> Unit,
-    onCut: () -> Unit,
-    onPaste: (() -> Unit)? = null,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
-    onCreateShortcut: () -> Unit,
-    onProperties: () -> Unit
-) {
-    val isMultiSelect = selectionCount > 1
-    val openLabel = when {
-        fileItem.isDirectory -> stringResource(R.string.open)
-        fileItem.extension in setOf("mp4", "mkv", "avi", "mov", "webm", "3gp") -> stringResource(R.string.play)
-        fileItem.extension in setOf("mp3", "wav", "ogg", "flac", "aac", "m4a") -> stringResource(R.string.play)
-        fileItem.extension in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp") -> stringResource(R.string.preview)
-        else -> stringResource(R.string.open)
-    }
-    ExplorerContextPopup(
-        offset = offset,
-        isDark = isDark,
-        hazeState = hazeState,
-        wallpaperAccent = wallpaperAccent,
-        onDismiss = onDismiss
-    ) {
-        if (isMultiSelect) {
-            ContextMenuHeader("$selectionCount items selected")
-        }
-        // Folders open via double-click/Enter already, so "Open" only makes sense
-        // as an explicit command for files — and only for a single target.
-        if (!fileItem.isDirectory) {
-            ContextMenuItem(openLabel, FluentIcons.Regular.Open, onOpen, enabled = !isMultiSelect)
-        }
-        // Paste only ever applies to a folder, and only when there's something on
-        // the clipboard — dimmed rather than removed so its position is predictable.
-        ContextMenuItem(
-            stringResource(R.string.paste),
-            FluentIcons.Regular.ClipboardPaste,
-            onPaste ?: {},
-            enabled = onPaste != null
-        )
-        Divider(Modifier.padding(vertical = 2.dp))
-        ContextMenuItem(stringResource(R.string.cut), FluentIcons.Regular.Cut, onCut)
-        ContextMenuItem(stringResource(R.string.copy), FluentIcons.Regular.Copy, onCopy)
-        ContextMenuItem(stringResource(R.string.rename), FluentIcons.Regular.Rename, onRename, enabled = !isMultiSelect)
-        ContextMenuItem(
-            stringResource(R.string.create_shortcut_2),
-            FluentIcons.Regular.Link,
-            onCreateShortcut,
-            enabled = !isMultiSelect
-        )
-        ContextMenuItem(stringResource(R.string.delete), FluentIcons.Regular.Delete, onDelete, tint = bluebirdColors.DangerRed)
-        Divider(Modifier.padding(vertical = 2.dp))
-        ContextMenuItem(stringResource(R.string.properties), FluentIcons.Regular.Info, onProperties, enabled = !isMultiSelect)
-    }
-}
-
-@Composable
-private fun ContextMenuHeader(label: String) {
-    Text(
-        label,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Medium,
-        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-    )
-    Divider(Modifier.padding(vertical = 2.dp))
-}
-
-@Composable
-private fun ExplorerContextPopup(
-    offset: Offset,
-    isDark: Boolean,
-    hazeState: HazeState? = null,
-    wallpaperAccent: Color = ExplorerAccentBlue,
-    onDismiss: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val position = IntOffset(offset.x.roundToInt(), offset.y.roundToInt())
-    io.github.norbertweb.bluebird.ui.components.HostedPopup(
-        popupPositionProvider = object : PopupPositionProvider {
-            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-                // Real Windows 11 opens the menu with its top-left corner pinned to the
-                // cursor/tap point, then flips to the opposite side of that point — never
-                // just slides along an edge — whenever the default placement would run
-                // off the window. Flipping keeps the menu anchored to where you clicked;
-                // clamping (the old behavior) can leave it looking unrelated to the tap.
-                val margin = 8
-                val fitsRight = position.x + popupContentSize.width <= windowSize.width - margin
-                val x = if (fitsRight) {
-                    position.x
-                } else {
-                    // Open to the left of the tap point instead of past the right edge.
-                    (position.x - popupContentSize.width).coerceAtLeast(margin)
-                }
-
-                val fitsBelow = position.y + popupContentSize.height <= windowSize.height - margin
-                val y = if (fitsBelow) {
-                    position.y
-                } else {
-                    // Open above the tap point instead of past the bottom edge.
-                    (position.y - popupContentSize.height).coerceAtLeast(margin)
-                }
-
-                return IntOffset(
-                    x.coerceIn(margin, (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin)),
-                    y.coerceIn(margin, (windowSize.height - popupContentSize.height - margin).coerceAtLeast(margin))
-                )
-            }
-        },
-        onDismissRequest = onDismiss
-    ) {
-        // Fluent flyout: layered Mica-style surface with a soft border and shadow,
-        // matching Windows 11's context-menu chrome rather than a flat card.
-        val bg = io.github.norbertweb.bluebird.ui.components.menuSurfaceColor(isDark)
-        // Popups are separate windows, so Haze can't sample the wallpaper from here. Ask the
-        // compositor to blur whatever is behind this popup window instead (Android 12+).
-        Surface(
-            modifier = Modifier.width(212.dp).menuHaze(isDark, RoundedCornerShape(8.dp)),
-            shape = RoundedCornerShape(8.dp),
-            color = bg,
-            shadowElevation = io.github.norbertweb.bluebird.ui.components.menuElevation(),
-            border = androidx.compose.foundation.BorderStroke(1.dp, io.github.norbertweb.bluebird.ui.components.menuEdge(isDark))
-        ) {
-            Column(Modifier.padding(vertical = 4.dp), content = content)
-        }
-    }
-}
-
-@Composable
-private fun ExplorerBackgroundContextMenu(
-    offset: Offset,
-    isDark: Boolean,
-    hasPaste: Boolean,
-    hazeState: HazeState? = null,
-    wallpaperAccent: Color = ExplorerAccentBlue,
-    onDismiss: () -> Unit,
-    onRefresh: () -> Unit,
-    onPaste: () -> Unit,
-    onNewFolder: () -> Unit,
-    onNewTextFile: () -> Unit,
-    onSelectAll: () -> Unit,
-    onToggleHidden: () -> Unit
-) {
-    ExplorerContextPopup(
-        offset = offset,
-        isDark = isDark,
-        hazeState = hazeState,
-        wallpaperAccent = wallpaperAccent,
-        onDismiss = onDismiss
-    ) {
-        ContextMenuItem(stringResource(R.string.common_refresh), FluentIcons.Regular.ArrowClockwise, { onRefresh(); onDismiss() })
-        ContextMenuItem(
-            stringResource(R.string.paste),
-            FluentIcons.Regular.ClipboardPaste,
-            { onPaste(); onDismiss() },
-            enabled = hasPaste
-        )
-        Divider(Modifier.padding(vertical = 2.dp))
-        ContextMenuItem(stringResource(R.string.new_folder), FluentIcons.Regular.FolderAdd, { onNewFolder(); onDismiss() })
-        ContextMenuItem(stringResource(R.string.new_text_document), FluentIcons.Regular.Document, { onNewTextFile(); onDismiss() })
-        ContextMenuItem(stringResource(R.string.select_all), FluentIcons.Regular.SelectAllOn, { onSelectAll(); onDismiss() })
-        ContextMenuItem(stringResource(R.string.show_hidden_files), FluentIcons.Regular.Eye, { onToggleHidden(); onDismiss() })
-    }
-}
-
-@Composable
-private fun ContextMenuItem(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    tint: Color = MaterialTheme.colorScheme.primary,
-    enabled: Boolean = true
-) {
-    // Windows 11 keeps inapplicable commands visible but greyed out and inert —
-    // e.g. Paste always shows in the menu, just disabled when the clipboard is
-    // empty — rather than making the menu jump around by hiding rows outright.
-    val effectiveTint = if (enabled) tint else tint.copy(alpha = 0.35f)
-    val interactionSource = remember { MutableInteractionSource() }
-    val hovered by interactionSource.collectIsHoveredAsState()
-    val rowBackground = when {
-        !enabled -> Color.Transparent
-        hovered -> (if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color.Black else Color.White).copy(alpha = 0.055f)
-        else -> Color.Transparent
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(5.dp))
-            .background(rowBackground)
-            .hoverable(interactionSource)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Icon(icon, null, tint = effectiveTint, modifier = Modifier.size(17.dp))
-        Text(
-            label,
-            fontSize = 13.5.sp,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        )
-    }
-}
-

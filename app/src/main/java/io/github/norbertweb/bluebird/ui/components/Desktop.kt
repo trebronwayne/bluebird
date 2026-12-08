@@ -2287,6 +2287,8 @@ fun Desktop(
                                     desktopCtxLocalOffset = off
                                     showDesktopCtx = true
                                     iconCtxTarget = null
+                                } else {
+                                    MenuDiagnostics.note("desktop menu ignored (right-click): draggedId=$draggedId")
                                 }
                             },
                             onLongPressReleased = { off ->
@@ -2301,6 +2303,8 @@ fun Desktop(
                                     desktopCtxLocalOffset = off
                                     showDesktopCtx   = true
                                     iconCtxTarget    = null
+                                } else {
+                                    MenuDiagnostics.note("desktop menu ignored (long-press): draggedId=$draggedId")
                                 }
                             },
                             onDragStart = { off ->

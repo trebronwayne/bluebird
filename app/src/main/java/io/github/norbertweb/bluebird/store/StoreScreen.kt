@@ -24,6 +24,13 @@ import io.github.norbertweb.bluebird.LauncherViewModel
 import io.github.norbertweb.bluebird.R
 import io.github.norbertweb.bluebird.ui.components.FluentIcon
 import io.github.norbertweb.bluebird.ui.components.getAppOpenCount
+import io.github.norbertweb.bluebird.ui.components.menuBlurActive
+import io.github.norbertweb.bluebird.ui.components.micaOr
+import io.github.norbertweb.bluebird.ui.screens.ScreenArgs
+import io.github.norbertweb.bluebird.ui.screens.SwSearchBox
+import io.github.norbertweb.bluebird.ui.screens.swColors
+import io.github.norbertweb.bluebird.ui.theme.LocalIsDarkTheme
+import io.github.norbertweb.bluebird.ui.theme.bluebirdColors
 
 sealed interface StoreRoute {
     object Home : StoreRoute
@@ -49,8 +56,14 @@ fun StoreScreen(isDark: Boolean, viewModel: LauncherViewModel) {
     val catalogState by StoreHub.catalog.collectAsState()
     val ops by StoreHub.ops.collectAsState()
 
-    val accent = Color(ui.accentColor)
-    val p = remember(isDark, accent) { StorePalette(isDark, accent) }
+    // Same tokens as Settings: follow the window theme, translucent cards when blur is on, Settings accent.
+    val effectiveDark = LocalIsDarkTheme.current
+    val translucent = menuBlurActive()
+    val w = remember(effectiveDark, translucent) { swColors(effectiveDark, translucent, bluebirdColors.AccentBlue) }
+    val p = remember(w, ui.textScale) { StorePalette(w, ui.textScale) }
+    val args = remember(w, context, ui.textScale) {
+        ScreenArgs(isDark = effectiveDark, textColor = w.ink, surfaceBg = w.card, accent = w.accent, uiState = null, vm = null, ctx = context, scale = ui.textScale, w = w)
+    }
     val catalog = (catalogState as? CatalogState.Ready)?.catalog
     val offline = (catalogState as? CatalogState.Ready)?.offline == true
 
@@ -118,7 +131,7 @@ fun StoreScreen(isDark: Boolean, viewModel: LauncherViewModel) {
         installed.count { inst -> catalog?.app(inst.id)?.let { StoreVersion.isNewer(it.version, inst.version) } == true }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(micaOr(p.bg))) {
         val wide = maxWidth >= 640.dp
         val navItems = listOf(
             Triple(StoreRoute.Home as StoreRoute, FluentIcon.Storefront, R.string.store_nav_home),
@@ -133,7 +146,7 @@ fun StoreScreen(isDark: Boolean, viewModel: LauncherViewModel) {
         }
         Column(Modifier.fillMaxSize()) {
             StoreTopBar(
-                p = p, query = query, onQuery = { query = it }, canGoBack = query.isNotEmpty() || stack.size > 1, onBack = { back() },
+                p = p, args = args, query = query, onQuery = { query = it }, canGoBack = query.isNotEmpty() || stack.size > 1, onBack = { back() },
                 userName = ui.userProfile.userName, avatarPath = ui.userProfile.profilePicturePath, onAccount = { panelOpen = true }
             )
             if (wide) {
@@ -231,26 +244,16 @@ private fun StoreContent(
 
 @Composable
 private fun StoreTopBar(
-    p: StorePalette, query: String, onQuery: (String) -> Unit, canGoBack: Boolean, onBack: () -> Unit,
+    p: StorePalette, args: ScreenArgs, query: String, onQuery: (String) -> Unit, canGoBack: Boolean, onBack: () -> Unit,
     userName: String, avatarPath: String, onAccount: () -> Unit
 ) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (canGoBack) Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) { StoreIcon(FluentIcon.ArrowBack, p.text, 18.dp) }
+        if (canGoBack) Box(Modifier.size(36.dp).clip(p.controlShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) { StoreIcon(FluentIcon.ArrowBack, p.text, 18.dp) }
         else Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) { StoreIcon(FluentIcon.Storefront, p.accent, 22.dp) }
-        BasicTextField(
-            value = query, onValueChange = onQuery, singleLine = true,
-            textStyle = TextStyle(color = p.text, fontSize = 13.sp), cursorBrush = SolidColor(p.text),
-            modifier = Modifier.weight(1f).widthIn(max = 560.dp).height(36.dp).clip(RoundedCornerShape(18.dp)).background(p.card).border(1.dp, p.stroke, RoundedCornerShape(18.dp)),
-            decorationBox = { inner ->
-                Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StoreIcon(FluentIcon.Search, p.text3, 16.dp)
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) Text(stringResource(R.string.store_search_hint), color = p.text3, fontSize = 13.sp, maxLines = 1)
-                        inner()
-                    }
-                    if (query.isNotEmpty()) Box(Modifier.size(24.dp).clip(CircleShape).clickable { onQuery("") }, contentAlignment = Alignment.Center) { StoreIcon(FluentIcon.Close, p.text2, 14.dp) }
-                }
-            }
+        SwSearchBox(
+            args, query, onQuery,
+            Modifier.weight(1f).widthIn(max = 560.dp),
+            placeholder = stringResource(R.string.store_search_hint)
         )
         Spacer(Modifier.weight(0.001f))
         Box(Modifier.clip(CircleShape).clickable(onClick = onAccount).padding(2.dp)) { StoreAvatar(userName, avatarPath, 32.dp, p) }
@@ -259,15 +262,24 @@ private fun StoreTopBar(
 
 @Composable
 private fun StoreNavItem(label: String, icon: ImageVector, selected: Boolean, p: StorePalette, badge: Int, horizontal: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.padding(horizontal = if (horizontal) 2.dp else 6.dp).clip(RoundedCornerShape(6.dp)).background(if (selected) p.accent.copy(alpha = 0.14f) else Color.Transparent).clickable(onClick = onClick).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+    Box(
+        modifier.padding(horizontal = if (horizontal) 2.dp else 6.dp).clip(p.controlShape)
+            .background(if (selected) p.navSelected else Color.Transparent).clickable(onClick = onClick).padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (selected) Box(
+            Modifier.align(if (horizontal) Alignment.BottomCenter else Alignment.CenterStart)
+                .then(if (horizontal) Modifier.size(width = 16.dp, height = 3.dp) else Modifier.size(width = 3.dp, height = 16.dp))
+                .background(p.accent, RoundedCornerShape(1.5.dp))
+        )
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Box {
-                StoreIcon(icon, if (selected) p.accent else p.text2, 22.dp)
+                StoreIcon(icon, if (selected) p.accent else p.text, 22.dp)
                 if (badge > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp).size(14.dp).clip(CircleShape).background(p.accent), contentAlignment = Alignment.Center) {
                     Text(if (badge > 9) "9+" else badge.toString(), color = p.onAccent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            Text(label, color = if (selected) p.accent else p.text2, fontSize = 10.sp, maxLines = 1)
+            Text(label, color = if (selected) p.text else p.text2, fontSize = p.sp(11f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
         }
     }
 }

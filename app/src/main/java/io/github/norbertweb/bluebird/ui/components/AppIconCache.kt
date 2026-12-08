@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.ui.components
 
+import android.graphics.drawable.Drawable
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -7,6 +8,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import io.github.norbertweb.bluebird.AppInfo
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -46,15 +49,32 @@ fun rememberAppIconBitmap(app: AppInfo): ImageBitmap? {
         if (value == null) {
             val drawable = app.icon
             if (drawable != null) {
-                value = withContext(Dispatchers.Default) {
-                    val bmp = drawable.toBitmap().asImageBitmap()
+                val bmp = safeIconBitmap(drawable)
+                if (bmp != null) {
                     iconBitmapCache.put(app.packageName, bmp)
-                    bmp
+                    value = bmp
                 }
+                // else: the tile keeps its placeholder glyph. One odd icon must never take the app down.
             }
         }
     }
     return state.value
+}
+
+/**
+ * Converts an icon off the main thread. If that throws (an animated icon that insists on the UI thread,
+ * a driver quirk...) it is retried once on the main thread, and if that fails too the caller just gets
+ * null and shows its placeholder instead of crashing.
+ */
+private suspend fun safeIconBitmap(drawable: Drawable): ImageBitmap? {
+    suspend fun attempt(dispatcher: CoroutineDispatcher): ImageBitmap? = try {
+        withContext(dispatcher) { drawable.toBitmap().asImageBitmap() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+    return attempt(Dispatchers.Default) ?: attempt(Dispatchers.Main)
 }
 
 /** Call when an app is uninstalled/updated so a stale icon isn't served. */

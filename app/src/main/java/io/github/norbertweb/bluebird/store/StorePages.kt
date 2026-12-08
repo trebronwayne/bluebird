@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -121,7 +122,7 @@ fun StoreHomePage(
 @Composable
 fun StoreBanner(text: String, p: StorePalette) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(6.dp)).background(p.cardAlt).border(1.dp, p.stroke, RoundedCornerShape(6.dp)).padding(10.dp),
+        Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(p.controlShape).background(p.cardAlt).border(1.dp, p.stroke, p.controlShape).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         StoreIcon(FluentIcon.WifiOff, p.text2, 16.dp)
@@ -133,7 +134,7 @@ fun StoreBanner(text: String, p: StorePalette) {
 fun StoreCategoryTile(c: StoreCategory, p: StorePalette, onClick: () -> Unit) {
     val base = Color(c.color)
     Row(
-        modifier = Modifier.width(168.dp).height(64.dp).clip(RoundedCornerShape(8.dp))
+        modifier = Modifier.width(168.dp).height(64.dp).clip(p.cardShape)
             .background(Brush.linearGradient(listOf(base, base.copy(alpha = 0.62f)))).clickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -147,7 +148,7 @@ fun StoreCategoryTile(c: StoreCategory, p: StorePalette, onClick: () -> Unit) {
 fun StoreOnboarding(ui: StoreUi, interests: Set<String>, onToggle: (String) -> Unit, onDone: () -> Unit) {
     val p = ui.p
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(8.dp)).background(p.card).border(1.dp, p.accent.copy(alpha = 0.5f), RoundedCornerShape(8.dp)).padding(14.dp),
+        Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(p.cardShape).background(p.card).border(1.dp, p.accent.copy(alpha = 0.5f), p.cardShape).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(stringResource(R.string.store_onboard_title), color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -255,7 +256,7 @@ fun StoreLibraryPage(
         items(installed, key = { "in-" + it.id }) { inst ->
             val listed = ui?.catalog?.app(inst.id)
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(p.card).border(1.dp, p.stroke, RoundedCornerShape(8.dp))
+                Modifier.fillMaxWidth().storeCard(p)
                     .clickable { if (listed != null) onOpenDetail(listed) else onLaunchId(inst.id) }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -285,7 +286,7 @@ fun StoreDetailPage(
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 AsyncImage(
                     model = app.heroUrl, contentDescription = null, contentScale = ContentScale.Fit,
-                    modifier = Modifier.widthIn(max = 980.dp).fillMaxWidth().aspectRatio(1600f / 560f).clip(RoundedCornerShape(8.dp)).background(Color(app.heroColor))
+                    modifier = Modifier.widthIn(max = 980.dp).fillMaxWidth().aspectRatio(1600f / 560f).clip(p.cardShape).background(Color(app.heroColor))
                 )
             }
         }
@@ -349,7 +350,7 @@ fun StoreDetailPage(
         item {
             StoreSectionHeader(stringResource(R.string.store_permissions), p)
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(p.card).border(1.dp, p.stroke, RoundedCornerShape(8.dp)).padding(14.dp),
+                Modifier.fillMaxWidth().storeCard(p).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (app.permissions.isEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -364,7 +365,7 @@ fun StoreDetailPage(
         item {
             StoreSectionHeader(stringResource(R.string.store_details), p)
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(p.card).border(1.dp, p.stroke, RoundedCornerShape(8.dp)).padding(14.dp),
+                Modifier.fillMaxWidth().storeCard(p).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 DetailRow(stringResource(R.string.store_version), app.version, p)
@@ -441,10 +442,10 @@ fun StoreAccountPanel(
     var dismissed by remember { mutableStateOf(profile.dismissed.size) }
     var url by remember { mutableStateOf(profile.catalogUrl) }
     var clearedNote by remember { mutableStateOf<String?>(null) }
-    Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable(onClick = onClose)) {
+    Box(Modifier.fillMaxSize().background(p.scrim).clickable(onClick = onClose)) {
         Column(
             Modifier.align(Alignment.TopEnd).padding(10.dp).widthIn(max = 340.dp).fillMaxWidth().heightIn(max = 560.dp)
-                .clip(RoundedCornerShape(10.dp)).background(p.card).border(1.dp, p.stroke, RoundedCornerShape(10.dp))
+                .shadow(16.dp, p.flyoutShape).clip(p.flyoutShape).background(p.flyout).border(1.dp, p.flyoutStroke, p.flyoutShape)
                 .clickable(enabled = false, onClick = {}).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -495,7 +496,7 @@ fun StoreAccountPanel(
             BasicTextField(
                 value = url, onValueChange = { url = it }, singleLine = true,
                 textStyle = TextStyle(color = p.text, fontSize = 12.sp), cursorBrush = SolidColor(p.text),
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(p.cardAlt).border(1.dp, p.stroke, RoundedCornerShape(4.dp)).padding(horizontal = 10.dp, vertical = 8.dp)
+                modifier = Modifier.fillMaxWidth().clip(p.controlShape).background(p.cardAlt).border(1.dp, p.stroke, p.controlShape).padding(horizontal = 10.dp, vertical = 8.dp)
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PanelButton(stringResource(R.string.store_source_save), p, Modifier.weight(1f)) { profile.catalogUrl = url; url = profile.catalogUrl; onSourceChanged() }

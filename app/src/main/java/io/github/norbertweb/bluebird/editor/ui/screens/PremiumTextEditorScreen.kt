@@ -95,7 +95,7 @@ fun PremiumTextEditorScreen(
     // theme could put dark text on a dark Mica (or vice-versa).
     val micaBackdrop = LocalMicaBackdrop.current
     val windowDark = LocalIsDarkTheme.current
-    val c = EdThemes.system(if (micaBackdrop) windowDark else state.isDark)
+    val c = EdThemes.system(windowDark)
     val scroll = rememberScrollState()
 
     val saveAsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -205,7 +205,7 @@ fun PremiumTextEditorScreen(
     }
 
     SettingsDialog(state, c)
-    UnsavedChangesDialog(state, onSave = { confirmSaveAndClose() }, onDiscard = ::discardAndClose, onCancel = { state.showUnsavedDialog = false })
+    UnsavedChangesDialog(state, c, onSave = { confirmSaveAndClose() }, onDiscard = ::discardAndClose, onCancel = { state.showUnsavedDialog = false })
 }
 
 private suspend fun writeUri(context: Context, uriString: String, text: String): Boolean = withContext(Dispatchers.IO) {
