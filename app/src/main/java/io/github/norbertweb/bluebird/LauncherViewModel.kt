@@ -301,7 +301,7 @@ data class LauncherUiState(
     val iconSize: String = "Medium",
     val taskbarPosition: String = "Bottom",
     val startMenuLayout: String = "Balanced",
-    val transparencyEffects: Boolean = true,
+    val transparencyEffects: Boolean = false,
     val animationSpeed: Float = 1f,         // 0 = off, 1 = normal, 2 = fast
 
     // System
@@ -539,7 +539,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val iconSize           = prefs.getString("icon_size", "Medium") ?: "Medium"
         val taskbarPosition    = prefs.getString("taskbar_position", "Bottom") ?: "Bottom"
         val startMenuLayout    = prefs.getString("start_menu_layout", "Balanced") ?: "Balanced"
-        val transparencyEffects= prefs.getBoolean("transparency_effects", true)
+        val transparencyEffects= prefs.getBoolean("transparency_effects", false)
         val animationSpeed     = prefs.getFloat("animation_speed", 1f)
         val launchOnBoot       = prefs.getBoolean("launch_on_boot", false)
         val snapLayouts        = prefs.getBoolean("snap_layouts", true)
@@ -2635,8 +2635,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             var lastUpdate = System.currentTimeMillis()
             var lastBytesForSpeed = 0L
 
+            var partialTarget: File? = null
             fun copyFileWithProgress(from: File, to: File) {
                 to.parentFile?.mkdirs()
+                partialTarget = to
                 from.inputStream().use { input ->
                     to.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
@@ -2682,11 +2684,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                                 out.mkdirs()
                             } else {
                                 copyFileWithProgress(f, out)
+                                partialTarget = null
+                                // A move deletes each file as soon as it has arrived, so a cancel leaves the rest behind.
+                                if (isCut) f.delete()
                                 filesDone++
                             }
                         }
                     } else {
                         copyFileWithProgress(src, destTarget)
+                        partialTarget = null
                         filesDone++
                     }
                     if (jobId !in cancelledJobIds) {
@@ -2695,7 +2701,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                 } catch (ce: IOException) {
                     if (jobId in cancelledJobIds) {
-                        destTarget.deleteRecursively()
+                        // Keep every file and folder that was already copied; remove only the unfinished one.
+                        partialTarget?.delete()
                         break
                     } else {
                         throw ce
@@ -3426,7 +3433,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             iconSize              = "Medium",
             taskbarPosition       = "Bottom",
             startMenuLayout       = "Balanced",
-            transparencyEffects   = true,
+            transparencyEffects   = false,
             animationSpeed        = 1f,
             launcherFont          = "Default (Roboto)",
             gridSize              = "4 × 5",
