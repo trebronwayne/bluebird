@@ -521,6 +521,8 @@ internal fun Win11CommandBar(
     viewMode: ExplorerViewMode,
     selectionMode: Boolean,
     extractAllVisible: Boolean,
+    /** Inside a .zip: Cut / Rename / Share / Delete / New / Properties are not offered. */
+    readOnly: Boolean = false,
     sortBy: String,
     sortAscending: Boolean,
     showHidden: Boolean,
@@ -581,19 +583,19 @@ internal fun Win11CommandBar(
         ) {
             CmdButton(
                 p, Win11Icons.PlusCircle, if (compact) null else ui("New"), ui("New"),
-                onClick = { onInteraction(); openMenu = "new" }, dropdown = true, accentIcon = true,
+                onClick = { onInteraction(); openMenu = "new" }, dropdown = true, accentIcon = true, enabled = !readOnly,
                 onBounds = { newBounds = it }
             )
             CmdDivider(p)
-            CmdButton(p, FluentIcons.Regular.Cut, null, ui("Cut"), act(onCut), enabled = hasSelection)
+            CmdButton(p, FluentIcons.Regular.Cut, null, ui("Cut"), act(onCut), enabled = hasSelection && !readOnly)
             CmdButton(p, FluentIcons.Regular.Copy, null, ui("Copy"), act(onCopy), enabled = hasSelection)
             CmdButton(p, FluentIcons.Regular.ClipboardPaste, null, ui("Paste"), act(onPaste), enabled = clipboardActive)
             // Rename and Share are the first tools to disappear on small windows (they live in "…").
             if (!compact) {
-                CmdButton(p, FluentIcons.Regular.Rename, null, ui("Rename"), act(onRename), enabled = hasSelection)
-                CmdButton(p, Win11Icons.Share, null, ui("Share"), act(onShare), enabled = hasSelection && selectionIsFile)
+                CmdButton(p, FluentIcons.Regular.Rename, null, ui("Rename"), act(onRename), enabled = hasSelection && !readOnly)
+                CmdButton(p, Win11Icons.Share, null, ui("Share"), act(onShare), enabled = hasSelection && selectionIsFile && !readOnly)
             }
-            CmdButton(p, FluentIcons.Regular.Delete, null, ui("Delete"), act(onDelete), enabled = hasSelection)
+            CmdButton(p, FluentIcons.Regular.Delete, null, ui("Delete"), act(onDelete), enabled = hasSelection && !readOnly)
             // Explorer shows "Extract all" when a .zip is selected or you are inside one.
             if (extractAllVisible) {
                 CmdDivider(p)
@@ -652,8 +654,8 @@ internal fun Win11CommandBar(
         var section by remember { mutableStateOf<String?>(null) }
         Win11Flyout(Offset(moreBounds.right, moreBounds.bottom + below), isDark, onDismiss = ::close, width = 224.dp, alignEnd = true) {
             if (compact) {
-                Win11MenuItem(ui("Rename"), p, icon = FluentIcons.Regular.Rename, enabled = hasSelection, onClick = { close(); onRename() })
-                Win11MenuItem(ui("Share"), p, icon = Win11Icons.Share, enabled = hasSelection && selectionIsFile, onClick = { close(); onShare() })
+                Win11MenuItem(ui("Rename"), p, icon = FluentIcons.Regular.Rename, enabled = hasSelection && !readOnly, onClick = { close(); onRename() })
+                Win11MenuItem(ui("Share"), p, icon = Win11Icons.Share, enabled = hasSelection && selectionIsFile && !readOnly, onClick = { close(); onShare() })
                 Win11MenuDivider(p)
                 Win11MenuItem(ui("Sort"), p, icon = Win11Icons.Sort, chevron = true, onClick = { section = if (section == "sort") null else "sort" })
                 if (section == "sort") Win11SortItems(p, sortBy, sortAscending, onSortChange) { close() }
@@ -685,7 +687,7 @@ internal fun Win11CommandBar(
             }
             Win11MenuDivider(p)
             Win11MenuItem(ui("Undo"), p, icon = Win11Icons.Undo, enabled = false, onClick = {})
-            Win11MenuItem(ui("Properties"), p, icon = FluentIcons.Regular.Info, onClick = { close(); onProperties() })
+            Win11MenuItem(ui("Properties"), p, icon = FluentIcons.Regular.Info, enabled = !readOnly, onClick = { close(); onProperties() })
             Win11MenuItem(ui("Options"), p, icon = Win11Icons.Settings, onClick = { close(); onOptions() })
         }
     }

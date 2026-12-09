@@ -151,6 +151,9 @@ object ExplorerArchive {
         dest.mkdirs()
         val destCanon = dest.canonicalFile
         val created = mutableListOf<File>()
+        // Windows keeps everything that was already copied when you cancel; only the file that was being
+        // written is removed.
+        var partial: File? = null
         try {
             openZip(zip).use { zf ->
                 val entries = expand(zf, paths)
@@ -185,14 +188,15 @@ object ExplorerArchive {
                     if (ze.isDirectory) { out.mkdirs(); continue }
                     if (rel != topName && out.exists()) out = uniqueFile(out)
                     out.parentFile?.mkdirs()
+                    partial = out
                     zf.getInputStream(ze).use { input -> out.outputStream().use { o -> copyStream(input, o, out.name, c) } }
+                    partial = null
                     if (ze.time > 0) out.setLastModified(ze.time)
                     c.fileDone()
                 }
             }
         } catch (e: IOException) {
-            // Cancelled or failed half way: leave nothing behind that this run created.
-            created.forEach { it.deleteRecursively() }
+            partial?.delete()
             throw e
         }
         return created

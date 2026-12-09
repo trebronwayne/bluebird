@@ -1580,6 +1580,8 @@ private fun ExplorerBody(
     }
     val navShown = !state.navHidden
     val detailsAvailable = !compact
+    // A .zip is (almost) read-only in Windows: copy out and paste in, nothing else.
+    val inZip = ExplorerArchive.isVirtual(state.currentDir)
 
     // ── Layout ──
     Column(
@@ -1598,10 +1600,10 @@ private fun ExplorerBody(
                     alt && event.key == Key.DirectionUp -> { state.goUp(); true }
                     alt && event.key == Key.DirectionLeft -> { state.goBack(); true }
                     alt && event.key == Key.DirectionRight -> { state.goForward(); true }
-                    alt && event.key == Key.Enter -> { openProperties(); true }
+                    alt && event.key == Key.Enter -> { if (!inZip) openProperties(); true }
                     ctrl && event.key == Key.T -> { state.newTab(); true }
                     ctrl && event.key == Key.W -> { state.closeTab(state.activeTab); true }
-                    ctrl && shift && event.key == Key.N -> { createNewFolder(); true }
+                    ctrl && shift && event.key == Key.N -> { if (!inZip) createNewFolder(); true }
                     ctrl && shift && event.key == Key.C -> { copyPathOf(selectedFilesList()); true }
                     ctrl && event.key == Key.A -> {
                         state.selectedFiles = state.files.mapTo(linkedSetOf()) { it.file.absolutePath }
@@ -1609,14 +1611,15 @@ private fun ExplorerBody(
                         true
                     }
                     ctrl && event.key == Key.C -> { copyToClipboard(selectedFilesList(), false); true }
-                    ctrl && event.key == Key.X -> { copyToClipboard(selectedFilesList(), true); true }
+                    ctrl && event.key == Key.X -> { if (!inZip) copyToClipboard(selectedFilesList(), true); true }
                     ctrl && event.key == Key.V -> { if (state.page == ExplorerPage.FOLDER) paste(state.currentDir); true }
                     event.key == Key.F5 -> { reload(); true }
                     event.key == Key.F2 -> {
+                        if (inZip) return@onKeyEvent true
                         if (state.selectedFiles.size > 1) beginBatchRename(selectedItems()) else primarySelection()?.let { beginRename(it) }
                         true
                     }
-                    event.key == Key.Delete -> { requestDelete(); true }
+                    event.key == Key.Delete -> { if (!inZip) requestDelete(); true }
                     event.key == Key.Enter -> {
                         if (state.selectedFiles.size > 1) openMany(selectedItems()) else primarySelection()?.let { openItem(it) }
                         true
@@ -1696,6 +1699,7 @@ private fun ExplorerBody(
             viewMode = state.viewMode,
             selectionMode = state.selectionMode,
             extractAllVisible = extractAllTarget != null,
+            readOnly = inZip,
             sortBy = state.sortBy,
             sortAscending = state.sortAscending,
             showHidden = prefs.showHidden,
@@ -2675,6 +2679,7 @@ private fun ExplorerOverlays(
         val targets: List<File> = if (isPartOfMultiSelection) state.selectedFiles.map { File(it) } else listOf(fileItem.file)
         val close = { state.contextMenuFile = null }
         val targetItems = state.files.filter { f -> targets.any { it.absolutePath == f.file.absolutePath } }
+        val inArchive = ExplorerArchive.isVirtual(state.currentDir)
         Win11FileContextMenu(
             fileItem = fileItem,
             selectionCount = targets.size,
@@ -2683,7 +2688,8 @@ private fun ExplorerOverlays(
             isDark = isDark,
             onDismiss = { close() },
             onOpen = { close(); if (isPartOfMultiSelection) actions.openMany(targetItems) else actions.open(fileItem) },
-            onExtractAll = if (!isPartOfMultiSelection && !fileItem.isDirectory && ExplorerArchive.isZipFile(fileItem.file)) ({
+            readOnly = inArchive,
+            onExtractAll = if (!inArchive && !isPartOfMultiSelection && !fileItem.isDirectory && ExplorerArchive.isZipFile(fileItem.file)) ({
                 close()
                 actions.requestExtract(fileItem.file)
             }) else null,
@@ -2730,6 +2736,7 @@ private fun ExplorerOverlays(
             isDark = isDark,
             hasPaste = clipboardActive,
             viewMode = state.viewMode,
+            readOnly = ExplorerArchive.isVirtual(state.currentDir),
             sortBy = state.sortBy,
             sortAscending = state.sortAscending,
             showHidden = prefs.showHidden,

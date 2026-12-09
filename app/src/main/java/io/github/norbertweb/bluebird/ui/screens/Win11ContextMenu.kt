@@ -287,7 +287,9 @@ internal fun Win11FileContextMenu(
     onCreateShortcut: () -> Unit,
     onAddToFavorites: () -> Unit,
     onProperties: () -> Unit,
-    onExtractAll: (() -> Unit)? = null
+    onExtractAll: (() -> Unit)? = null,
+    /** Inside a .zip: Windows shows a short, almost read-only menu (Open / Copy / Copy as path). */
+    readOnly: Boolean = false
 ) {
     val p = Win11Palettes.of(isDark)
     val multi = selectionCount > 1
@@ -303,7 +305,15 @@ internal fun Win11FileContextMenu(
     Win11Flyout(position = offset, isDark = isDark, onDismiss = onDismiss, width = if (showMore) 224.dp else Win11Metrics.MenuWidth) {
         if (multi) Win11MenuHeader("$selectionCount ${ui("items selected")}", p)
 
-        if (!showMore) {
+        if (readOnly) {
+            Win11MenuIconRow(p, listOf(IconCmd(ui("Copy"), FluentIcons.Regular.Copy, true, run(onCopy))))
+            Win11MenuDivider(p)
+            Win11MenuItem(openLabel, p, icon = FluentIcons.Regular.Open, shortcut = "Enter", bold = true, onClick = run(onOpen))
+            if (onOpenInNewTab != null) {
+                Win11MenuItem(ui("Open in new tab"), p, icon = Win11Icons.Plus, enabled = !multi, onClick = run(onOpenInNewTab))
+            }
+            Win11MenuItem(ui("Copy as path"), p, icon = Win11Icons.CopyPath, shortcut = "Ctrl+Shift+C", onClick = run(onCopyPath))
+        } else if (!showMore) {
             Win11MenuIconRow(
                 p,
                 listOf(
@@ -385,7 +395,9 @@ internal fun Win11BackgroundContextMenu(
     onNewTextFile: () -> Unit,
     onSelectAll: () -> Unit,
     onToggleHidden: () -> Unit,
-    onProperties: () -> Unit
+    onProperties: () -> Unit,
+    /** Inside a .zip: no New, no Properties, no classic menu. */
+    readOnly: Boolean = false
 ) {
     val p = Win11Palettes.of(isDark)
     var section by remember { mutableStateOf<String?>(null) }
@@ -415,16 +427,20 @@ internal fun Win11BackgroundContextMenu(
         Win11MenuDivider(p)
         Win11MenuItem(ui("Paste"), p, icon = FluentIcons.Regular.ClipboardPaste, shortcut = "Ctrl+V", enabled = hasPaste, onClick = run(onPaste))
         // New ▸
-        Win11MenuItem(ui("New"), p, icon = Win11Icons.PlusCircle, chevron = true, onClick = { toggle("new") })
-        if (section == "new") {
+        if (!readOnly) Win11MenuItem(ui("New"), p, icon = Win11Icons.PlusCircle, chevron = true, onClick = { toggle("new") })
+        if (!readOnly && section == "new") {
             Win11MenuItem(ui("Folder"), p, icon = FluentIcons.Regular.FolderAdd, onClick = run(onNewFolder))
             Win11MenuItem(ui("Text Document"), p, icon = FluentIcons.Regular.Document, onClick = run(onNewTextFile))
         }
         Win11MenuItem(ui("Select all"), p, icon = FluentIcons.Regular.SelectAllOn, shortcut = "Ctrl+A", onClick = run(onSelectAll))
         Win11MenuItem(ui("Show hidden items"), p, icon = FluentIcons.Regular.Eye, mark = MenuMark.Check, marked = showHidden, onClick = run(onToggleHidden))
-        Win11MenuDivider(p)
-        Win11MenuItem(ui("Properties"), p, icon = FluentIcons.Regular.Info, shortcut = "Alt+Enter", onClick = run(onProperties))
-        if (!showMore) {
+        if (!readOnly) {
+            Win11MenuDivider(p)
+            Win11MenuItem(ui("Properties"), p, icon = FluentIcons.Regular.Info, shortcut = "Alt+Enter", onClick = run(onProperties))
+        }
+        if (readOnly) {
+            // nothing more: the zip folder has no classic menu
+        } else if (!showMore) {
             Win11MenuDivider(p)
             Win11MenuItem(ui("Show more options"), p, icon = Win11Icons.MoreHorizontal, shortcut = "Shift+F10", onClick = { showMore = true })
         } else {
