@@ -1,49 +1,112 @@
-# Bluebird BPK Samples
+<div align="center">
 
-Twelve Windows 11–styled **React** apps, packaged as ready-to-install `.bpk` files, plus six reusable **installer templates**.
+# Bluebird
+
+### A full Windows 11 desktop experience — on Android.
+
+[![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B-brightgreen?style=flat-square&logo=android)](https://android.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.0.0-7F52FF?style=flat-square&logo=kotlin)](https://kotlinlang.org)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-2024.08-4285F4?style=flat-square&logo=jetpackcompose)](https://developer.android.com/jetpack/compose)
+[![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
+[![Release](https://img.shields.io/badge/Release-v2.0-success?style=flat-square)](https://github.com/norbert-web/bluebird/releases)
+
+<br/>
+
+<!-- One portrait shot + two landscape shots: a table keeps every image at its real proportions. -->
+<table>
+  <tr>
+    <td rowspan="2" width="34%" align="center" valign="middle">
+      <img src="screenshots/desktop.png" alt="Bluebird desktop in portrait" width="100%"><br/>
+      <sub><b>Desktop</b></sub>
+    </td>
+    <td width="66%" align="center">
+      <img src="screenshots/startmenu.png" alt="Bluebird Start menu" width="100%"><br/>
+      <sub><b>Start menu</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="66%" align="center">
+      <img src="screenshots/explorer.png" alt="Bluebird File Explorer window" width="100%"><br/>
+      <sub><b>File Explorer</b></sub>
+    </td>
+  </tr>
+</table>
+
+<br/>
+
+[**Download**](https://github.com/norbert-web/bluebird/releases/latest) &nbsp;·&nbsp; [**Features**](FEATURES.md) &nbsp;·&nbsp; [**Build it**](BUILDING.md) &nbsp;·&nbsp; [**Changelog**](CHANGELOG.md)
+
+</div>
+
+---
+
+Bluebird turns your phone into a Windows 11 desktop — a real home screen launcher, not a themed wallpaper. Every window, icon, and menu is built from scratch in Jetpack Compose: floating windows you can drag and stack, a real file system underneath, a taskbar that tracks what's actually running, and Mica/Acrylic materials tinted by your own wallpaper.
+
+Most desktop-style launchers are designed for landscape or tablets and fall apart the moment someone opens them one-handed in portrait — which is how most people actually hold their phone. Bluebird's icon grid, windows, and text scale to the device's real size and density, so it looks intentional on any screen. It's also light: ~27MB, smooth on 2GB RAM devices.
+
+**Highlights:**
+
+- Floating, draggable, resizable windows with a real taskbar and Start Menu
+- A genuine file explorer, terminal, and rich-text word processor (Word Impress)
+- A built-in BPK manager for installing custom HTML/CSS/JS web apps as first-class desktop programs
+- Live wallpapers, desktop particle effects, and wallpaper-driven Mica/Acrylic theming
+- Windows 11 style taskbar with running-app indicators, Start menu, search and widgets
+
+See **[FEATURES.md](FEATURES.md)** for the full list.
+
+---
+
+## Get Started
 
 ```bash
-npm install
-npm run build        # -> dist/*.bpk and dist/catalog.json (SHA-256 for every package)
-npm test             # 60+ automated checks (needs Chromium; set CHROME_BIN if Playwright can't find it)
+git clone https://github.com/norbert-web/bluebird.git
+cd bluebird
+./gradlew installDebug
 ```
 
-Copy any file from `dist/` to your phone and open it in Bluebird.
+Then set Bluebird as your default launcher when prompted. Full build/signing instructions, permissions, and known limitations: **[BUILDING.md](BUILDING.md)**.
 
-## Apps
+**[Download the latest release →](https://github.com/norbert-web/bluebird/releases/latest)**
 
-| App | Installer template | Permissions |
-|---|---|---|
-| Notepad | `win11-store` | `app_storage` |
-| Calculator | `win11-flyout` | – |
-| To Do | `installshield-xp` | `app_storage` |
-| Clock | `windows7` | `app_storage` |
-| Paint | `inno-classic` | `app_storage` |
-| Sticky Notes | `vista-wizard` | `app_storage` |
-| Minesweeper | `win11-store` | `app_storage` |
-| 2048 | `win11-flyout` | `app_storage` |
-| Markdown Pad | `installshield-xp` | `app_storage` |
-| Converter | `windows7` | – |
-| Wallet | `inno-classic` | `app_storage` |
-| Boards | `vista-wizard` | `app_storage` |
+---
 
-All apps work offline, follow the system light/dark theme (with a theme button in each header), adapt from phone portrait to desktop windows, and keep working if the user taps **Don't allow** on a permission prompt (data then stays in `localStorage`).
+## Documentation
 
-## Add your own app
+| | |
+|---|---|
+| **[FEATURES.md](FEATURES.md)** | Full feature list, section by section |
+| **[ARCHITECTURE.md](ARCHITECTURE.md)** | State management, data flow, tech stack, project structure |
+| **[BUILDING.md](BUILDING.md)** | Build/run instructions, permissions, known limitations |
+| **[CHANGELOG.md](CHANGELOG.md)** | Release history |
+| **[CONTRIBUTING.md](CONTRIBUTING.md)** | Dev setup, code style, PR process |
+| **[SECURITY.md](SECURITY.md)** | Reporting vulnerabilities |
 
-1. `apps/<slug>/app.jsx`, `app.css`, `meta.json` (`slug`, `name`, `description`, `color`, `template`, `permissions`).
-2. Import the shared layer: `import { mount, usePersist, AppHeader, ... } from "../../shared/lib.jsx"`.
-3. `python3 tools/make-icons.py` (or drop your own 256×256 `icon.png` in the app folder).
-4. `npm run build`.
+---
 
-## Installer templates
+## Contributing
 
-`installer-templates/<name>/{index.html,style.css,installer.js}` + the shared `_sdk/sdk.js`. Pick one with `"template"` in `meta.json`. Optional in `meta.json`: `installerAccent`, `tile`, `titleBar` (draws the XP title bar).
+Contributions are welcome — see **[CONTRIBUTING.md](CONTRIBUTING.md)** for setup and guidelines. Quick version: fork, branch, keep composables small and stateless (mutations go through `LauncherViewModel`), open a PR.
 
-Open `build/<slug>/installer/index.html` directly in a desktop browser to preview a template: with no Bluebird host present, the SDK installs a mock that plays the whole flow.
+## Credits
 
-## Runtime rules this project follows
+Built with [Jetpack Compose](https://developer.android.com/jetpack/compose), [Media3](https://developer.android.com/media/media3), [Coil](https://coil-kt.github.io/coil/), [Haze](https://github.com/chrisbanes/haze), and [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons). Design language inspired by [Windows 11](https://www.microsoft.com/en-us/windows/windows-11).
 
-* One **classic** script bundle (`format: iife`); Bluebird's runtime cannot load `file://` ES modules.
-* JavaScript stays in an external file; no inline scripts.
-* No descendant-plus-pseudo CSS selectors (`.a :hover`); `build.mjs` fails if one appears.
+<a href="https://github.com/norbert-web/bluebird/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=norbert-web/bluebird" />
+</a>
+
+## License
+
+Apache 2.0 — see [LICENSE](LICENSE).
+
+## Contact
+
+[Issues](https://github.com/norbert-web/bluebird/issues) · [Discussions](https://github.com/norbert-web/bluebird/discussions) · trebronwayne@gmail.com
+
+<div align="center">
+
+<br/>
+
+Bluebird · [Back to top](#bluebird)
+
+</div>
