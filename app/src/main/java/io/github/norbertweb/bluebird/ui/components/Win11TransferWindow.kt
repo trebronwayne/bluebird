@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -87,8 +88,11 @@ object TransferWindowUi {
     }
 
     /** Whole window height, title bar included. */
+    /** Extra height per block whose heading needs a second line (job id → dp). */
+    val headingExtra = androidx.compose.runtime.mutableStateMapOf<String, Float>()
+
     fun windowHeightDp(jobCount: Int, expanded: Boolean): Float =
-        TITLE_BAR_DP + clientHeightDp(jobCount, expanded)
+        TITLE_BAR_DP + clientHeightDp(jobCount, expanded) + headingExtra.values.sum()
 }
 
 // ── Palette ──────────────────────────────────────────────────────────────────
@@ -250,7 +254,9 @@ private fun TransferBlock(job: CopyJob, expanded: Boolean, c: TransferColors, vi
     val fraction = jobFraction(job)
     val isError = job.status == CopyJobStatus.ERROR
     val finished = job.status == CopyJobStatus.DONE || job.status == CopyJobStatus.CANCELLED || isError
-    val blockHeight = if (expanded) 216.dp else 89.dp
+    val extra = TransferWindowUi.headingExtra[job.id] ?: 0f
+    val blockHeight = (if (expanded) 216f else 89f).dp + extra.dp
+    androidx.compose.runtime.DisposableEffect(job.id) { onDispose { TransferWindowUi.headingExtra.remove(job.id) } }
 
     Box(Modifier.fillMaxWidth().height(blockHeight)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 26.dp)) {
@@ -351,12 +357,19 @@ private fun TransferHeading(job: CopyJob, c: TransferColors, onOpenDir: (String)
         text = text,
         color = c.text,
         fontSize = 12.sp,
-        maxLines = 1,
+        lineHeight = 16.sp,
+        // Long names wrap onto a second line (the block and the window grow by one line) instead of
+        // being squeezed into one clipped line.
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
-        onTextLayout = { layout = it },
+        onTextLayout = {
+            layout = it
+            val extraDp = if (it.lineCount >= 2) 16f else 0f
+            if (TransferWindowUi.headingExtra[job.id] != extraDp) TransferWindowUi.headingExtra[job.id] = extraDp
+        },
         modifier = Modifier
             .fillMaxWidth()
-            .height(16.dp)
+            .heightIn(min = 16.dp)
             .pointerInput(text) {
                 detectTapGestures { pos ->
                     val l = layout ?: return@detectTapGestures
