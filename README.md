@@ -42,7 +42,7 @@
 
 Bluebird turns your phone into a Windows 11 desktop — a real home screen launcher, not a themed wallpaper. Every window, icon, and menu is built from scratch in Jetpack Compose: floating windows you can drag and stack, a real file system underneath, a taskbar that tracks what's actually running, and Mica/Acrylic materials tinted by your own wallpaper.
 
-Most desktop-style launchers are designed for landscape or tablets and fall apart the moment someone opens them one-handed in portrait — which is how most people actually hold their phone. Bluebird's icon grid, windows, and text scale to the device's real size and density, so it looks intentional on any screen. It's also light: ~27MB, smooth on 2GB RAM devices.
+Most desktop-style launchers are designed for landscape or tablets and fall apart the moment someone opens them one-handed in portrait — which is how most people actually hold their phone. Bluebird's icon grid, windows, and text scale to the device's real size and density, so it looks intentional on any screen.
 
 **Highlights:**
 
