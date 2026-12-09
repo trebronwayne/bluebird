@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
@@ -110,7 +111,7 @@ enum class LauncherScreen {
 // and File Explorer (previously each did its own synchronous, non-
 // recursive, no-progress File.copyTo() on the main thread).
 // ─────────────────────────────────────────────────────────────────
-enum class CopyOpType { COPY, MOVE }
+enum class CopyOpType { COPY, MOVE, EXTRACT, COMPRESS, DELETE }
 enum class CopyJobStatus { SCANNING, RUNNING, DONE, ERROR, CANCELLED }
 
 data class CopyJob(
@@ -128,8 +129,22 @@ data class CopyJob(
     /** Recent transfer-rate samples used by the animated throughput chart. */
     val speedHistory: List<Long> = emptyList(),
     val error: String? = null,
-    val startTime: Long = System.currentTimeMillis()
+    val startTime: Long = System.currentTimeMillis(),
+    /** Folder the items come from (shown as the first link in the transfer window heading). */
+    val sourceDir: String = "",
+    val paused: Boolean = false
 )
+
+/** Handed to [LauncherViewModel.enqueueCustomTransfer] work blocks (zip extract / add / compress). */
+interface TransferControl {
+    /** Totals once known (also leaves the SCANNING state). */
+    fun setTotals(totalBytes: Long, totalFiles: Int)
+    /** [bytes] more bytes were processed while working on [currentName]. */
+    fun addBytes(bytes: Long, currentName: String)
+    fun fileDone()
+    /** Blocks while the user has the transfer paused; throws IOException("cancelled") if cancelled. */
+    fun checkpoint()
+}
 
 // ─────────────────────────────────────────────────────────────────
 // Background effects — io.github.norbertweb.io.github.norbertweb.bluebird particle animations + live wallpapers.
@@ -1853,15 +1868,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         ViewFocusGuard.releaseFocus()
         val state = _uiState.value
         val closing = state.openWindows.find { it.id == windowId } ?: return
+        if (closing.screen == LauncherScreen.COPY_PROGRESS && state.copyJobs.isNotEmpty()) {
+            // Closing the transfer window cancels every running transfer, like Explorer.
+            state.copyJobs.forEach { if (it.status == CopyJobStatus.RUNNING || it.status == CopyJobStatus.SCANNING) cancelCopyJob(it.id) }
+            _uiState.update { it.copy(copyJobs = emptyList()) }
+        }
         // Windows 11 reopens an app the way you left it — including maximized.
         if (!isBpkInstallerWindow(closing.screen, closing.extras)) {
             prefs.edit().putBoolean("win_max_${windowGeometryKey(closing.screen, closing.extras)}", closing.isMaximized).apply()
         }
         val current = state.openWindows.filterNot { it.id == windowId }
-        _uiState.value = state.copy(
-            openWindows    = current,
-            activeWindowId = current.lastOrNull { !it.isMinimized }?.id
-        )
+        _uiState.update {
+            it.copy(
+                openWindows    = current,
+                activeWindowId = current.lastOrNull { w -> !w.isMinimized }?.id
+            )
+        }
     }
 
     fun setActiveWindow(windowId: String) {
@@ -2356,35 +2378,140 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val cancelledJobIds = ConcurrentHashMap.newKeySet<String>()
     private var undoDismissJob: kotlinx.coroutines.Job? = null
 
+    private val pausedJobIds = ConcurrentHashMap.newKeySet<String>()
+
+    /** Adds a block to the (single) transfer window, opening / restoring the window if needed. */
+    private fun registerJob(job: CopyJob) {
+        // Atomic: two transfers started at the same moment must both end up in the list.
+        _uiState.update { it.copy(copyJobs = it.copyJobs + job) }
+        val existing = _uiState.value.openWindows.find { it.screen == LauncherScreen.COPY_PROGRESS }
+        if (existing == null) openWindow(LauncherScreen.COPY_PROGRESS)
+        else if (existing.isMinimized) restoreWindow(existing.id)
+    }
+
     fun enqueueFileOperation(sources: List<File>, destDir: File, isCut: Boolean) {
         if (sources.isEmpty()) return
         val job = CopyJob(
             operation   = if (isCut) CopyOpType.MOVE else CopyOpType.COPY,
             sourceNames = sources.map { it.name },
-            destDir     = destDir.absolutePath
+            destDir     = destDir.absolutePath,
+            sourceDir   = sources.first().parentFile?.absolutePath.orEmpty()
         )
-        _uiState.value = _uiState.value.copy(copyJobs = _uiState.value.copyJobs + job)
-        if (_uiState.value.openWindows.none { it.screen == LauncherScreen.COPY_PROGRESS }) {
-            openWindow(LauncherScreen.COPY_PROGRESS)
-        }
+        registerJob(job)
         viewModelScope.launch(Dispatchers.IO) { runCopyJob(job.id, sources, destDir, isCut) }
     }
 
-    fun cancelCopyJob(id: String) { cancelledJobIds.add(id) }
+    /**
+     * A transfer whose work is done by the caller (zip extract, add to zip, compress). It gets its own
+     * block in the same transfer window, with progress, pause and cancel like a copy.
+     */
+    fun enqueueCustomTransfer(
+        operation: CopyOpType,
+        sourceNames: List<String>,
+        sourceDir: String,
+        destDir: String,
+        work: suspend (TransferControl) -> Unit,
+        onFinished: (success: Boolean) -> Unit = {}
+    ) {
+        val job = CopyJob(operation = operation, sourceNames = sourceNames, destDir = destDir, sourceDir = sourceDir)
+        registerJob(job)
+        val id = job.id
+        viewModelScope.launch(Dispatchers.IO) {
+            var bytes = 0L
+            var files = 0
+            var lastTick = System.currentTimeMillis()
+            var lastBytes = 0L
+            val control = object : TransferControl {
+                override fun setTotals(totalBytes: Long, totalFiles: Int) {
+                    // A work block may run several phases (extract, then add); each phase starts its own count.
+                    bytes = 0L; files = 0; lastBytes = 0L; lastTick = System.currentTimeMillis()
+                    updateJob(id) { it.copy(totalBytes = totalBytes, totalFiles = totalFiles, copiedBytes = 0L, filesDone = 0, status = CopyJobStatus.RUNNING) }
+                }
+                override fun addBytes(bytes2: Long, currentName: String) {
+                    bytes += bytes2
+                    val now = System.currentTimeMillis()
+                    if (now - lastTick > 150) {
+                        val speed = (bytes - lastBytes) * 1000 / (now - lastTick).coerceAtLeast(1)
+                        lastBytes = bytes
+                        lastTick = now
+                        updateJob(id) {
+                            it.copy(copiedBytes = bytes, currentFileName = currentName, speedBytesPerSec = speed,
+                                speedHistory = (it.speedHistory + speed).takeLast(60))
+                        }
+                    }
+                }
+                override fun fileDone() {
+                    files++
+                    updateJob(id) { it.copy(filesDone = files, copiedBytes = bytes) }
+                }
+                override fun checkpoint() {
+                    if (id in cancelledJobIds) throw IOException("cancelled")
+                    if (id in pausedJobIds) {
+                        while (id in pausedJobIds && id !in cancelledJobIds) Thread.sleep(80)
+                        lastTick = System.currentTimeMillis(); lastBytes = bytes
+                        if (id in cancelledJobIds) throw IOException("cancelled")
+                    }
+                }
+            }
+            var ok = false
+            try {
+                work(control)
+                ok = id !in cancelledJobIds
+                updateJob(id) {
+                    it.copy(status = if (ok) CopyJobStatus.DONE else CopyJobStatus.CANCELLED, copiedBytes = bytes, filesDone = files)
+                }
+            } catch (e: Exception) {
+                val cancelled = id in cancelledJobIds || e.message == "cancelled"
+                updateJob(id) {
+                    if (cancelled) it.copy(status = CopyJobStatus.CANCELLED)
+                    else it.copy(status = CopyJobStatus.ERROR, error = e.message ?: "Operation failed")
+                }
+            }
+            cancelledJobIds.remove(id)
+            pausedJobIds.remove(id)
+            withContext(Dispatchers.Main) { onFinished(ok); refreshDesktopFiles() }
+            val st = _uiState.value.copyJobs.firstOrNull { it.id == id }?.status
+            if (st != CopyJobStatus.ERROR) {
+                delay(700)
+                dismissCopyJob(id)
+            }
+        }
+    }
+
+    fun cancelCopyJob(id: String) {
+        cancelledJobIds.add(id)
+        pausedJobIds.remove(id)
+    }
+
+    fun pauseCopyJob(id: String) {
+        pausedJobIds.add(id)
+        updateJob(id) { it.copy(paused = true) }
+    }
+
+    fun resumeCopyJob(id: String) {
+        pausedJobIds.remove(id)
+        updateJob(id) { it.copy(paused = false) }
+    }
 
     fun dismissCopyJob(id: String) {
-        val remaining = _uiState.value.copyJobs.filter { it.id != id }
-        _uiState.value = _uiState.value.copy(copyJobs = remaining)
-        if (remaining.isEmpty()) {
+        _uiState.update { st -> st.copy(copyJobs = st.copyJobs.filter { it.id != id }) }
+        if (_uiState.value.copyJobs.isEmpty()) {
             _uiState.value.openWindows.find { it.screen == LauncherScreen.COPY_PROGRESS }
                 ?.let { closeWindow(it.id) }
         }
     }
 
     private fun updateJob(id: String, transform: (CopyJob) -> CopyJob) {
-        _uiState.value = _uiState.value.copy(
-            copyJobs = _uiState.value.copyJobs.map { if (it.id == id) transform(it) else it }
-        )
+        // Atomic read-modify-write: the copy threads of several transfers update this list at the same
+        // time; the old `value = value.copy(...)` lost updates (a block's progress froze or vanished).
+        _uiState.update { st -> st.copy(copyJobs = st.copyJobs.map { if (it.id == id) transform(it) else it }) }
+    }
+
+    /** Waits while [jobId] is paused. True if it actually waited. */
+    private fun waitWhilePaused(jobId: String): Boolean {
+        if (jobId !in pausedJobIds) return false
+        while (jobId in pausedJobIds && jobId !in cancelledJobIds) Thread.sleep(80)
+        return true
     }
 
     private fun uniqueDestName(destDir: File, name: String): String {
@@ -2487,7 +2614,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
                 withContext(Dispatchers.Main) { refreshDesktopFiles() }
-                delay(3000)
+                delay(700)
                 if (_uiState.value.copyJobs.any { it.id == jobId && it.status != CopyJobStatus.RUNNING }) {
                     dismissCopyJob(jobId)
                 }
@@ -2516,6 +2643,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         var read: Int
                         while (input.read(buffer).also { read = it } != -1) {
                             if (jobId in cancelledJobIds) throw IOException("cancelled")
+                            if (waitWhilePaused(jobId)) {
+                                if (jobId in cancelledJobIds) throw IOException("cancelled")
+                                lastUpdate = System.currentTimeMillis(); lastBytesForSpeed = copiedBytes
+                            }
                             output.write(buffer, 0, read)
                             copiedBytes += read
                             val now = System.currentTimeMillis()
@@ -2603,12 +2734,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
             withContext(Dispatchers.Main) { refreshDesktopFiles() }
 
-            delay(3000)
+            delay(700)
             if (_uiState.value.copyJobs.any { it.id == jobId && it.status != CopyJobStatus.RUNNING }) {
                 dismissCopyJob(jobId)
             }
         } catch (e: Exception) {
             cancelledJobIds.remove(jobId)
+            pausedJobIds.remove(jobId)
             updateJob(jobId) { it.copy(status = CopyJobStatus.ERROR, error = e.message ?: "Copy failed") }
         }
     }
