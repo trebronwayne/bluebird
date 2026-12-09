@@ -268,6 +268,8 @@ private fun Win11MenuIconRow(p: Win11Palette, commands: List<IconCmd>) {
 internal fun Win11FileContextMenu(
     fileItem: RealFileItem,
     selectionCount: Int,
+    /** True when the multi-selection contains a folder (a folder cannot be shared). */
+    selectionHasFolder: Boolean = false,
     offset: Offset,
     isDark: Boolean,
     onDismiss: () -> Unit,
@@ -284,7 +286,8 @@ internal fun Win11FileContextMenu(
     onCopyPath: () -> Unit,
     onCreateShortcut: () -> Unit,
     onAddToFavorites: () -> Unit,
-    onProperties: () -> Unit
+    onProperties: () -> Unit,
+    onExtractAll: (() -> Unit)? = null
 ) {
     val p = Win11Palettes.of(isDark)
     val multi = selectionCount > 1
@@ -306,13 +309,15 @@ internal fun Win11FileContextMenu(
                 listOf(
                     IconCmd(ui("Cut"), FluentIcons.Regular.Cut, true, run(onCut)),
                     IconCmd(ui("Copy"), FluentIcons.Regular.Copy, true, run(onCopy)),
-                    IconCmd(ui("Rename"), FluentIcons.Regular.Rename, !multi, run(onRename)),
-                    IconCmd(ui("Share"), Win11Icons.Share, !fileItem.isDirectory, run(onShare)),
+                    // Windows 11: with several items selected Rename stays on (numbers them) and Share is
+                    // available as long as there is no folder in the selection.
+                    IconCmd(ui("Rename"), FluentIcons.Regular.Rename, true, run(onRename)),
+                    IconCmd(ui("Share"), Win11Icons.Share, if (multi) !selectionHasFolder else !fileItem.isDirectory, run(onShare)),
                     IconCmd(ui("Delete"), FluentIcons.Regular.Delete, true, onDelete)
                 )
             )
             Win11MenuDivider(p)
-            Win11MenuItem(openLabel, p, icon = FluentIcons.Regular.Open, shortcut = "Enter", enabled = !multi, bold = true, onClick = run(onOpen))
+            Win11MenuItem(openLabel, p, icon = FluentIcons.Regular.Open, shortcut = "Enter", bold = true, onClick = run(onOpen))
             if (onOpenInNewTab != null) {
                 Win11MenuItem(ui("Open in new tab"), p, icon = Win11Icons.Plus, enabled = !multi, onClick = run(onOpenInNewTab))
             }
@@ -322,10 +327,17 @@ internal fun Win11FileContextMenu(
             if (onPaste != null) {
                 Win11MenuItem(ui("Paste"), p, icon = FluentIcons.Regular.ClipboardPaste, shortcut = "Ctrl+V", onClick = run(onPaste))
             }
-            Win11MenuItem(ui("Add to Favorites"), p, icon = Win11Icons.Star, enabled = !multi, onClick = run(onAddToFavorites))
+            // "Extract All…" for a single .zip, exactly where Windows 11 puts it.
+            if (onExtractAll != null) {
+                Win11MenuItem(ui("Extract All…"), p, icon = Win11Icons.Compress, onClick = run(onExtractAll))
+            }
+            // Several items selected: Windows drops the single-item rows (Open with, Add to Favorites, …).
+            if (!multi) {
+                Win11MenuItem(ui("Add to Favorites"), p, icon = Win11Icons.Star, onClick = run(onAddToFavorites))
+            }
             Win11MenuItem(ui("Compress to ZIP file"), p, icon = Win11Icons.Compress, onClick = run(onCompress))
-            Win11MenuItem(ui("Copy as path"), p, icon = Win11Icons.CopyPath, shortcut = "Ctrl+Shift+C", enabled = !multi, onClick = run(onCopyPath))
-            Win11MenuItem(ui("Properties"), p, icon = FluentIcons.Regular.Info, shortcut = "Alt+Enter", enabled = !multi, onClick = run(onProperties))
+            Win11MenuItem(ui("Copy as path"), p, icon = Win11Icons.CopyPath, shortcut = "Ctrl+Shift+C", onClick = run(onCopyPath))
+            Win11MenuItem(ui("Properties"), p, icon = FluentIcons.Regular.Info, shortcut = "Alt+Enter", onClick = run(onProperties))
             Win11MenuDivider(p)
             Win11MenuItem(
                 ui("Show more options"), p, icon = Win11Icons.MoreHorizontal, shortcut = "Shift+F10",
@@ -333,7 +345,7 @@ internal fun Win11FileContextMenu(
             )
         } else {
             // Classic (Win10-style) menu: text only, bold default verb.
-            Win11MenuItem(openLabel, p, bold = true, enabled = !multi, reserveIconSlot = false, onClick = run(onOpen))
+            Win11MenuItem(openLabel, p, bold = true, reserveIconSlot = false, onClick = run(onOpen))
             if (onOpenWith != null) Win11MenuItem(ui("Open with"), p, chevron = true, enabled = !multi, reserveIconSlot = false, onClick = run(onOpenWith))
             Win11MenuDivider(p)
             Win11MenuItem(ui("Cut"), p, reserveIconSlot = false, onClick = run(onCut))
@@ -342,9 +354,9 @@ internal fun Win11FileContextMenu(
             Win11MenuDivider(p)
             Win11MenuItem(ui("Create shortcut"), p, enabled = !multi, reserveIconSlot = false, onClick = run(onCreateShortcut))
             Win11MenuItem(ui("Delete"), p, reserveIconSlot = false, onClick = onDelete)
-            Win11MenuItem(ui("Rename"), p, enabled = !multi, reserveIconSlot = false, onClick = run(onRename))
+            Win11MenuItem(ui("Rename"), p, reserveIconSlot = false, onClick = run(onRename))
             Win11MenuDivider(p)
-            Win11MenuItem(ui("Properties"), p, enabled = !multi, reserveIconSlot = false, onClick = run(onProperties))
+            Win11MenuItem(ui("Properties"), p, reserveIconSlot = false, onClick = run(onProperties))
         }
     }
 }
@@ -360,12 +372,12 @@ internal fun Win11BackgroundContextMenu(
     offset: Offset,
     isDark: Boolean,
     hasPaste: Boolean,
-    isGridView: Boolean,
+    viewMode: ExplorerViewMode,
     sortBy: String,
     sortAscending: Boolean,
     showHidden: Boolean,
     onDismiss: () -> Unit,
-    onSetGridView: (Boolean) -> Unit,
+    onSetViewMode: (ExplorerViewMode) -> Unit,
     onSortChange: (String, Boolean) -> Unit,
     onRefresh: () -> Unit,
     onPaste: () -> Unit,
@@ -385,8 +397,9 @@ internal fun Win11BackgroundContextMenu(
         // View ▸
         Win11MenuItem(ui("View"), p, icon = Win11Icons.TilesView, chevron = true, onClick = { toggle("view") })
         if (section == "view") {
-            Win11MenuItem(ui("Details"), p, mark = MenuMark.Dot, marked = !isGridView, onClick = run { onSetGridView(false) })
-            Win11MenuItem(ui("Large icons"), p, mark = MenuMark.Dot, marked = isGridView, onClick = run { onSetGridView(true) })
+            ExplorerViewMode.MenuOrder.forEach { mode ->
+                Win11MenuItem(ui(mode.label), p, mark = MenuMark.Dot, marked = viewMode == mode, onClick = run { onSetViewMode(mode) })
+            }
         }
         // Sort by ▸
         Win11MenuItem(ui("Sort by"), p, icon = Win11Icons.Sort, chevron = true, onClick = { toggle("sort") })

@@ -160,9 +160,9 @@ private fun DialogTabs(p: Win11Palette, tabs: List<String>, selected: Int, pageB
 internal fun Win11FolderOptionsDialog(
     isDark: Boolean,
     prefs: ExplorerPrefs,
-    isGridViewNow: Boolean,
+    viewModeNow: ExplorerViewMode,
     onDismiss: () -> Unit,
-    onApplyViewToFolders: (Boolean) -> Unit,
+    onApplyViewToFolders: (ExplorerViewMode) -> Unit,
     onResetFolders: () -> Unit
 ) {
     val p = Win11Palettes.of(isDark)
@@ -199,7 +199,7 @@ internal fun Win11FolderOptionsDialog(
                 0 -> GeneralTab(p, pageBg, ::b, ::s, ::put, prefs, { prefs.clearRecentHistory() }) {
                     PrefKey.values().forEach { k -> put(k, k.def) }
                 }
-                1 -> ViewTab(p, pageBg, ::b, ::s, ::put, isGridViewNow, onApplyViewToFolders, onResetFolders) {
+                1 -> ViewTab(p, pageBg, ::b, ::s, ::put, viewModeNow, onApplyViewToFolders, onResetFolders) {
                     PrefKey.values().filter { it.ordinal >= PrefKey.ALWAYS_ICONS.ordinal && it.ordinal <= PrefKey.TYPING.ordinal }.forEach { k -> put(k, k.def) }
                 }
                 else -> SearchTab(p, pageBg, ::b, ::put)
@@ -261,7 +261,7 @@ private fun GeneralTab(
 private fun ViewTab(
     p: Win11Palette, pageBg: Color,
     b: (PrefKey) -> Boolean, s: (PrefKey) -> String, put: (PrefKey, Any) -> Unit,
-    isGridViewNow: Boolean, onApply: (Boolean) -> Unit, onReset: () -> Unit, onRestore: () -> Unit
+    viewModeNow: ExplorerViewMode, onApply: (ExplorerViewMode) -> Unit, onReset: () -> Unit, onRestore: () -> Unit
 ) {
     GroupBox(p, "Folder views", pageBg) {
         Text(
@@ -270,7 +270,7 @@ private fun ViewTab(
         )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Win11Button(ui("Apply to Folders"), { onApply(isGridViewNow) }, p)
+            Win11Button(ui("Apply to Folders"), { onApply(viewModeNow) }, p)
             Win11Button(ui("Reset Folders"), onReset, p)
         }
     }

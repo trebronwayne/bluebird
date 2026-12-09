@@ -328,7 +328,7 @@ private data class ExplorerTabSnap(
     val forward: List<ExplorerLoc>
 )
 
-private class FileExplorerState(initialDir: File, startAtThisPc: Boolean, startGrid: Boolean) {
+private class FileExplorerState(initialDir: File, startAtThisPc: Boolean, startMode: ExplorerViewMode) {
     private val externalRoot = Environment.getExternalStorageDirectory()
 
     /** Set by the composable every frame – used for "Up" at a drive root and path labels. */
@@ -394,7 +394,37 @@ private class FileExplorerState(initialDir: File, startAtThisPc: Boolean, startG
     var loadError by mutableStateOf<String?>(null)
 
     // UI toggles
-    var isGridView by mutableStateOf(startGrid)
+    /** Windows 11 view layout. Remembered per folder (see [setView] / [loadViewFor]). */
+    var viewMode by mutableStateOf(startMode)
+    val isGridView: Boolean get() = viewMode.isGrid
+    /** Per-folder memory + defaults; set by the composable like [volumes]. */
+    var prefsRef: ExplorerPrefs? = null
+    var folderViews: ExplorerFolderViews? = null
+
+    /** "Selection mode": check boxes on every item and a tap toggles the item instead of opening it. */
+    var selectionMode by mutableStateOf(false)
+    /** Paths being renamed together (several items selected + Rename): they become "Name (1)", "Name (2)" … */
+    var batchRenamePaths by mutableStateOf<List<String>?>(null)
+    /** The .zip the "Extract All…" dialog is open for. */
+    var extractZip by mutableStateOf<File?>(null)
+    /** Properties of a multi-selection. */
+    var multiProperties by mutableStateOf<List<RealFileItem>?>(null)
+
+    fun loadViewFor(dir: File) {
+        val saved = folderViews?.get(dir.absolutePath)
+        viewMode = saved ?: prefsRef?.defaultViewMode ?: viewMode
+    }
+
+    fun setView(mode: ExplorerViewMode) {
+        viewMode = mode
+        if (page == ExplorerPage.FOLDER) folderViews?.set(currentDir.absolutePath, mode)
+    }
+
+    fun endRename() {
+        renamingPath = null
+        renamingDraft = null
+        batchRenamePaths = null
+    }
     var searchQuery by mutableStateOf("")
     var selectedFiles by mutableStateOf(setOf<String>())
     var sortBy by mutableStateOf("name")
@@ -438,6 +468,8 @@ private class FileExplorerState(initialDir: File, startAtThisPc: Boolean, startG
         selectedFiles = emptySet()
         renamingPath = null
         renamingDraft = null
+        batchRenamePaths = null
+        if (l.page == ExplorerPage.FOLDER) loadViewFor(l.dir)
     }
 
     fun navigate(l: ExplorerLoc) {
@@ -473,6 +505,12 @@ private class FileExplorerState(initialDir: File, startAtThisPc: Boolean, startG
 
     fun goUp() {
         if (page != ExplorerPage.FOLDER) return
+        // Inside a .zip: up one folder of the archive; from its root, to the folder that holds the .zip.
+        ExplorerArchive.parse(currentDir)?.let { loc ->
+            if (loc.inner.isEmpty()) loc.zip.parentFile?.let { navigateTo(it) }
+            else navigateTo(ExplorerArchive.virtual(loc.zip, loc.inner.substringBeforeLast('/', "")))
+            return
+        }
         val volume = ExplorerVolumes.volumeOf(volumes, currentDir)
         // At the top of a drive "Up" leads to This PC, exactly like Explorer.
         if (volume == null || ExplorerPaths.same(volume.root, currentDir)) {
@@ -549,9 +587,9 @@ private class FileExplorerState(initialDir: File, startAtThisPc: Boolean, startG
 private fun rememberFileExplorerState(
     initialDir: File = Environment.getExternalStorageDirectory(),
     startAtThisPc: Boolean = false,
-    startGrid: Boolean = false
+    startMode: ExplorerViewMode = ExplorerViewMode.Default
 ): FileExplorerState {
-    return remember(initialDir.absolutePath) { FileExplorerState(initialDir, startAtThisPc, startGrid) }
+    return remember(initialDir.absolutePath) { FileExplorerState(initialDir, startAtThisPc, startMode) }
 }
 
 /** Text shown on a tab / in the window title. */
@@ -561,7 +599,9 @@ private fun explorerLocTitle(l: ExplorerLoc, volumes: List<ExplorerVolume>, pref
     ExplorerPage.GALLERY -> "Gallery"
     ExplorerPage.FOLDER -> {
         val v = ExplorerVolumes.volumeOf(volumes, l.dir)
+        val archive = ExplorerArchive.parse(l.dir)
         when {
+            archive != null -> if (archive.inner.isEmpty()) archive.zip.name else archive.inner.substringAfterLast('/')
             prefs.fullPathInTitle -> ExplorerVolumes.windowsPath(volumes, l.dir)
             v != null && ExplorerPaths.same(v.root, l.dir) -> v.label(prefs.showDriveLetters)
             else -> l.dir.name.ifEmpty { l.dir.absolutePath }
@@ -575,7 +615,8 @@ private fun explorerLocIcon(l: ExplorerLoc, volumes: List<ExplorerVolume>): Int 
     ExplorerPage.GALLERY -> R.drawable.ic_explorer_gallery
     ExplorerPage.FOLDER -> {
         val v = ExplorerVolumes.volumeOf(volumes, l.dir)
-        if (v != null && ExplorerPaths.same(v.root, l.dir)) v.iconRes else fileIconRes(true, "")
+        if (ExplorerArchive.isVirtual(l.dir)) fileIconRes(true, "")
+        else if (v != null && ExplorerPaths.same(v.root, l.dir)) v.iconRes else fileIconRes(true, "")
     }
 }
 
@@ -586,19 +627,30 @@ private fun buildCrumbs(state: FileExplorerState, volumes: List<ExplorerVolume>,
         ExplorerPage.GALLERY -> listOf(Win11Crumb("Gallery") { state.navigateGallery() })
         ExplorerPage.FOLDER -> {
             val list = mutableListOf(Win11Crumb("This PC") { state.navigateDevice() })
-            val dir = state.currentDir
+            val archive = ExplorerArchive.parse(state.currentDir)
+            // Inside a .zip the real part of the path ends at the folder that holds the archive.
+            val dir = archive?.zip?.parentFile ?: state.currentDir
             val v = ExplorerVolumes.volumeOf(volumes, dir)
             if (v == null) {
                 list += Win11Crumb(dir.name.ifEmpty { dir.absolutePath }) { state.navigateTo(dir) }
-                return list
+            } else {
+                list += Win11Crumb(v.label(showLetters)) { state.navigateTo(v.root) }
+                val rel = ExplorerPaths.canonical(dir).removePrefix(ExplorerPaths.canonical(v.root)).trimStart(File.separatorChar)
+                var cur = v.root
+                rel.split(File.separatorChar).filter { it.isNotEmpty() }.forEach { part ->
+                    cur = File(cur, part)
+                    val target = cur
+                    list += Win11Crumb(part) { state.navigateTo(target) }
+                }
             }
-            list += Win11Crumb(v.label(showLetters)) { state.navigateTo(v.root) }
-            val rel = ExplorerPaths.canonical(dir).removePrefix(ExplorerPaths.canonical(v.root)).trimStart(File.separatorChar)
-            var cur = v.root
-            rel.split(File.separatorChar).filter { it.isNotEmpty() }.forEach { part ->
-                cur = File(cur, part)
-                val target = cur
-                list += Win11Crumb(part) { state.navigateTo(target) }
+            if (archive != null) {
+                list += Win11Crumb(archive.zip.name) { state.navigateTo(ExplorerArchive.virtual(archive.zip, "")) }
+                var acc = ""
+                archive.inner.split('/').filter { it.isNotEmpty() }.forEach { part ->
+                    acc = if (acc.isEmpty()) part else "$acc/$part"
+                    val target = ExplorerArchive.virtual(archive.zip, acc)
+                    list += Win11Crumb(part) { state.navigateTo(target) }
+                }
             }
             list
         }
@@ -809,7 +861,11 @@ private class ExplorerActions(
     val copyPath: (List<File>) -> Unit,
     val open: (RealFileItem) -> Unit,
     val delete: (List<File>) -> Unit,
-    val toast: (String) -> Unit
+    val toast: (String) -> Unit,
+    val openMany: (List<RealFileItem>) -> Unit,
+    val beginBatchRename: (List<RealFileItem>) -> Unit,
+    val requestExtract: (File) -> Unit,
+    val runExtract: (File, File, Boolean) -> Unit
 )
 
 @Composable
@@ -827,9 +883,15 @@ private fun ExplorerBody(
     val compact = width == Win11Width.Compact
 
     val appDataRoot = remember(context) { BluebirdStorage.appDataRoot(context) }
-    val volumes = remember(appDataRoot) { ExplorerVolumes.discover(appDataRoot) }
-    val state = rememberFileExplorerState(startDir, startAtThisPc, prefs.bool(PrefKey.GRID_VIEW))
+    val volumes = remember(appDataRoot) { ExplorerVolumes.discover(appDataRoot, context) }
+    val folderViews = remember(context) { ExplorerFolderViews.get(context) }
+    val state = rememberFileExplorerState(
+        startDir, startAtThisPc,
+        folderViews.get(startDir.absolutePath) ?: prefs.defaultViewMode
+    )
     state.volumes = volumes
+    state.prefsRef = prefs
+    state.folderViews = folderViews
 
     // Shared clipboard state (same one Desktop reads/writes) — collected here so the
     // Paste button reacts live to a cut/copy made on Desktop or in another window.
@@ -901,9 +963,32 @@ private fun ExplorerBody(
             if (!silent) state.isLoading = true
             // FIX (App Data): an unreadable folder used to come back as an *empty* list with no
             // explanation. The reason is now reported and shown by the list area.
+            val archiveLoc = ExplorerArchive.parse(dir)
             val result: Pair<List<RealFileItem>, String?> = withContext(Dispatchers.IO) {
                 try {
-                    if (!dir.exists()) {
+                    if (archiveLoc != null) {
+                        // A .zip browsed like a folder: entries become virtual items "<zip>!/<path>".
+                        try {
+                            val zipTime = archiveLoc.zip.lastModified()
+                            Pair(
+                                ExplorerArchive.list(archiveLoc.zip, archiveLoc.inner)
+                                    .filter { includeHidden || !it.name.startsWith(".") }
+                                    .map { e ->
+                                        RealFileItem(
+                                            file = ExplorerArchive.virtual(archiveLoc.zip, e.path),
+                                            name = e.name,
+                                            isDirectory = e.isDirectory,
+                                            size = e.size,
+                                            lastModified = if (e.time > 0L) e.time else zipTime,
+                                            extension = if (e.isDirectory) "" else e.name.substringAfterLast('.', "").lowercase()
+                                        )
+                                    },
+                                null
+                            )
+                        } catch (e: Exception) {
+                            Pair(emptyList(), "badzip")
+                        }
+                    } else if (!dir.exists()) {
                         Pair(emptyList(), "missing")
                     } else {
                         val raw = dir.listFiles()
@@ -976,15 +1061,157 @@ private fun ExplorerBody(
     fun primarySelection(): RealFileItem? = selectedItems().firstOrNull()
 
     fun openItem(item: RealFileItem) {
-        if (item.isDirectory) state.navigateTo(item.file) else openFileFromExplorer(item, context, viewModel)
+        val inArchive = ExplorerArchive.parse(item.file)
+        when {
+            item.isDirectory -> state.navigateTo(item.file)
+            inArchive != null -> scope.launch {
+                // A file inside a .zip is unpacked to the cache, then opened like any other file.
+                val real = withContext(Dispatchers.IO) {
+                    runCatching { ExplorerArchive.extractToCache(context, inArchive.zip, inArchive.inner) }.getOrNull()
+                }
+                if (real != null) openFileFromExplorer(RealFileItem(real), context, viewModel)
+                else toast(ui(context, "Could not open this item"))
+            }
+            // Windows opens a .zip like a folder.
+            ExplorerArchive.isZipFile(item.file) -> state.navigateTo(ExplorerArchive.virtual(item.file, ""))
+            else -> openFileFromExplorer(item, context, viewModel)
+        }
+    }
+
+    /** Enter / "Open" with several items selected: files open one by one, folders open in new tabs. */
+    fun openMany(items: List<RealFileItem>) {
+        if (items.size == 1) { openItem(items[0]); return }
+        items.filter { it.isDirectory }.forEach { state.newTab(ExplorerLoc(it.file, ExplorerPage.FOLDER)) }
+        items.filter { !it.isDirectory }.forEach { openItem(it) }
     }
 
     fun beginRename(item: RealFileItem) {
+        state.batchRenamePaths = null
         state.selectedFiles = setOf(item.file.absolutePath)
         state.renamingPath = item.file.absolutePath
         state.renamingDraft = item.name
         state.contextMenuFile = null
         state.showBackgroundContextMenu = false
+    }
+
+    /**
+     * Windows 11 "rename several": the first item's name goes into edit mode; the typed name is applied to every
+     * selected item, numbered "Name (1).ext", "Name (2).ext" … each keeping its own extension.
+     */
+    fun beginBatchRename(items: List<RealFileItem>) {
+        if (items.size < 2) { items.firstOrNull()?.let { beginRename(it) }; return }
+        val ordered = state.files.filter { f -> items.any { it.file.absolutePath == f.file.absolutePath } }
+        state.batchRenamePaths = ordered.map { it.file.absolutePath }
+        state.selectedFiles = ordered.mapTo(linkedSetOf()) { it.file.absolutePath }
+        state.renamingPath = ordered.first().file.absolutePath
+        state.renamingDraft = ordered.first().name
+        state.contextMenuFile = null
+        state.showBackgroundContextMenu = false
+    }
+
+    fun commitBatchRename(typed: String): Boolean {
+        val paths = state.batchRenamePaths ?: return true
+        val items = state.files.filter { it.file.absolutePath in paths }
+        if (items.isEmpty()) { state.endRename(); return true }
+        var base = typed.trim()
+        val firstExt = items.first().file.extension
+        if (firstExt.isNotEmpty() && base.endsWith(".$firstExt", ignoreCase = true)) base = base.dropLast(firstExt.length + 1).trim()
+        if (base.isEmpty() || base.any { it in "\\/:*?\"<>|" }) {
+            toast(ui(context, "The file name you typed is not valid"))
+            return false
+        }
+        if (ExplorerArchive.isVirtual(items.first().file)) {
+            toast(ui(context, "Rename items one at a time inside a compressed folder"))
+            state.endRename()
+            return true
+        }
+        val dir = items.first().file.parentFile ?: return true
+        val moving = items.map { it.file.absolutePath }.toSet()
+        // Numbers are skipped when a name is already taken by something that is NOT being renamed.
+        val plan = ArrayList<Pair<File, File>>()
+        var n = 1
+        val taken = HashSet<String>()
+        for (it in items) {
+            val ext = it.file.extension
+            var target: File
+            do {
+                target = File(dir, "$base ($n)" + if (!it.isDirectory && ext.isNotEmpty()) ".$ext" else "")
+                n++
+            } while ((target.exists() && target.absolutePath !in moving) || !taken.add(target.absolutePath.lowercase()))
+            plan += it.file to target
+        }
+        state.endRename()
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                // Two steps so "a → x (2)" cannot collide with a not-yet-renamed "x (2)" of the same selection.
+                val temps = plan.mapIndexed { i, (from, _) -> from to File(dir, ".bluebird-rename-${System.nanoTime()}-$i") }
+                var good = true
+                temps.forEach { (from, tmp) -> if (!from.renameTo(tmp)) good = false }
+                if (!good) { temps.forEach { (from, tmp) -> if (tmp.exists()) tmp.renameTo(from) }; return@withContext false }
+                temps.forEachIndexed { i, (_, tmp) -> if (!tmp.renameTo(plan[i].second)) good = false }
+                good
+            }
+            if (!ok) toast(ui(context, "Some items could not be renamed"))
+            plan.forEach { (from, to) ->
+                io.github.norbertweb.bluebird.ui.components.ItemCustomization.migrate(context, from, to)
+                io.github.norbertweb.bluebird.ui.components.StartPinnedItems.migrate(context, from, to)
+            }
+            state.selectedFiles = plan.mapTo(linkedSetOf()) { it.second.absolutePath }
+            reload()
+        }
+        return true
+    }
+
+    /** Rename of an entry INSIDE a .zip (rewrites the archive). */
+    fun renameInArchive(item: RealFileItem, newName: String): Boolean {
+        val loc = ExplorerArchive.parse(item.file) ?: return false
+        val clean = newName.trim()
+        if (clean.isEmpty() || clean.any { it in "\\/:*?\"<>|" }) {
+            toast(ui(context, "The file name you typed is not valid"))
+            return false
+        }
+        if (clean == item.name) { state.endRename(); return true }
+        if (state.files.any { it.name.equals(clean, true) && it.file.absolutePath != item.file.absolutePath }) {
+            toast(ui(context, "A file with that name already exists"))
+            return false
+        }
+        state.endRename()
+        val newVirtual = ExplorerArchive.virtual(loc.zip, loc.inner.substringBeforeLast('/', "").let { if (it.isEmpty() || !loc.inner.contains('/')) clean else "$it/$clean" })
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { ExplorerArchive.rename(loc.zip, loc.inner, clean) }.isSuccess }
+            if (!ok) toast(ui(context, "Could not rename inside the compressed folder"))
+            else state.selectedFiles = setOf(newVirtual.absolutePath)
+            reload()
+        }
+        return true
+    }
+
+    fun openFolderWindow(dest: File) {
+        if (viewModel != null) viewModel.openWindow(LauncherScreen.FILE_EXPLORER, mapOf("path" to dest.absolutePath))
+        else state.navigateTo(dest)
+    }
+
+    /** Extract All: runs in the transfer window as its own block, then (optionally) shows the result. */
+    fun runExtract(zip: File, dest: File, showWhenDone: Boolean) {
+        val after: (Boolean) -> Unit = { ok ->
+            if (ok && showWhenDone) openFolderWindow(dest)
+            reload()
+        }
+        if (viewModel != null) {
+            viewModel.enqueueCustomTransfer(
+                operation = io.github.norbertweb.bluebird.CopyOpType.EXTRACT,
+                sourceNames = listOf(zip.name),
+                sourceDir = zip.absolutePath,
+                destDir = dest.absolutePath,
+                work = { c -> ExplorerArchive.extract(zip, emptyList(), dest, c) },
+                onFinished = after
+            )
+        } else {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { runCatching { ExplorerArchive.extract(zip, emptyList(), dest, null) }.isSuccess }
+                after(ok)
+            }
+        }
     }
 
     fun copyToClipboard(files: List<File>, cut: Boolean) {
@@ -995,9 +1222,65 @@ private fun ExplorerBody(
 
     // Pastes that involve App Data go through ExplorerFileOps (copy+delete across filesystems,
     // canonical paths, honest failure reporting). Everything else still uses the shared engine.
+    // Pastes that involve a .zip: out of one (extract), into one (add), or between two.
+    fun pasteArchive(dest: File, sources: List<File>, cut: Boolean) {
+        val destLoc = ExplorerArchive.parse(dest)
+        val srcLocs = sources.mapNotNull { ExplorerArchive.parse(it) }
+        val destPath = destLoc?.zip?.absolutePath ?: dest.absolutePath
+        val sourceDir = srcLocs.firstOrNull()?.zip?.absolutePath ?: sources.first().parentFile?.absolutePath.orEmpty()
+        val work: suspend (io.github.norbertweb.bluebird.TransferControl) -> Unit = { c ->
+            val realSources: List<File>
+            val stage = File(context.cacheDir, "zip-stage/${System.nanoTime()}")
+            if (destLoc == null) {
+                // zip → folder: extract each archive's selected entries straight into the destination.
+                srcLocs.groupBy { it.zip.absolutePath }.values.forEach { group ->
+                    ExplorerArchive.extract(group.first().zip, group.map { it.inner }, dest, c)
+                }
+                realSources = emptyList()
+            } else {
+                realSources = ExplorerArchive.materialize(sources, stage, c)
+                ExplorerArchive.addFiles(destLoc.zip, destLoc.inner, realSources, c)
+            }
+            try {
+                if (cut) {
+                    // A cut is a move: remove the originals once the copy succeeded.
+                    srcLocs.groupBy { it.zip.absolutePath }.values.forEach { group ->
+                        ExplorerArchive.deleteEntries(group.first().zip, group.map { it.inner }, c)
+                    }
+                    sources.filter { !ExplorerArchive.isVirtual(it) }.forEach { ExplorerFileOps.deleteStrict(it) }
+                }
+            } finally {
+                stage.deleteRecursively()
+            }
+        }
+        val finished: (Boolean) -> Unit = { ok ->
+            if (ok && cut) { ExplorerClipboard.clear(); viewModel?.setClipboard(emptyList(), cut = false) }
+            reload()
+        }
+        if (viewModel != null) {
+            viewModel.enqueueCustomTransfer(
+                operation = if (cut) io.github.norbertweb.bluebird.CopyOpType.MOVE else io.github.norbertweb.bluebird.CopyOpType.COPY,
+                sourceNames = sources.map { it.name },
+                sourceDir = sourceDir,
+                destDir = destPath,
+                work = work,
+                onFinished = finished
+            )
+        } else {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { runCatching { work(ExplorerArchive.NoControl) }.isSuccess }
+                finished(ok)
+            }
+        }
+    }
+
     fun paste(dest: File) {
         val mirror = ExplorerClipboard.files
         val mirrorValid = mirror.isNotEmpty() && vmUiState?.clipboardFiles?.size == mirror.size
+        if (mirrorValid && (ExplorerArchive.isVirtual(dest) || mirror.any { ExplorerArchive.isVirtual(it) })) {
+            pasteArchive(dest, mirror, ExplorerClipboard.cut)
+            return
+        }
         if (mirrorValid && ExplorerClipboard.touchesAppData(volumes, dest)) {
             scope.launch {
                 val r = ExplorerClipboard.pasteInto(dest)
@@ -1012,6 +1295,30 @@ private fun ExplorerBody(
 
     fun deleteFiles(targets: List<File>) {
         if (targets.isEmpty()) return
+        if (targets.any { ExplorerArchive.isVirtual(it) }) {
+            // Inside a .zip there is no recycle bin: the entries are removed from the archive.
+            val locs = targets.mapNotNull { ExplorerArchive.parse(it) }
+            val zip = locs.firstOrNull()?.zip ?: return
+            val paths = locs.map { it.inner }
+            val finished: (Boolean) -> Unit = { reload() }
+            if (viewModel != null) {
+                viewModel.enqueueCustomTransfer(
+                    operation = io.github.norbertweb.bluebird.CopyOpType.DELETE,
+                    sourceNames = targets.map { it.name },
+                    sourceDir = zip.absolutePath,
+                    destDir = zip.absolutePath,
+                    work = { c -> ExplorerArchive.deleteEntries(zip, paths, c) },
+                    onFinished = finished
+                )
+            } else {
+                scope.launch {
+                    withContext(Dispatchers.IO) { runCatching { ExplorerArchive.deleteEntries(zip, paths, null) } }
+                    reload()
+                }
+            }
+            state.selectedFiles = state.selectedFiles - targets.map { it.absolutePath }.toSet()
+            return
+        }
         val needsPermanent = targets.any { ExplorerVolumes.volumeOf(volumes, it)?.supportsRecycleBin == false }
         if (!needsPermanent && viewModel != null) {
             targets.forEach { viewModel.deleteToRecycleBin(it.absolutePath) }
@@ -1033,6 +1340,21 @@ private fun ExplorerBody(
     }
 
     fun createNewFolder() {
+        ExplorerArchive.parse(state.currentDir)?.let { loc ->
+            scope.launch {
+                val name = withContext(Dispatchers.IO) {
+                    val n = ExplorerArchive.uniqueNewFolderName(loc.zip, loc.inner)
+                    if (runCatching { ExplorerArchive.newFolder(loc.zip, loc.inner, n) }.isSuccess) n else null
+                }
+                if (name == null) { toast(ui(context, "Could not create folder")); return@launch }
+                val path = ExplorerArchive.virtual(loc.zip, if (loc.inner.isEmpty()) name else "${loc.inner}/$name")
+                state.selectedFiles = setOf(path.absolutePath)
+                state.renamingPath = path.absolutePath
+                state.renamingDraft = name
+                loadFiles(state.currentDir, true)
+            }
+            return
+        }
         // Explorer numbers these "New folder (2)", not "New folder - Copy".
         var name = "New folder"
         var suffix = 2
@@ -1049,6 +1371,10 @@ private fun ExplorerBody(
     }
 
     fun createNewTextFile() {
+        if (ExplorerArchive.isVirtual(state.currentDir)) {
+            toast(ui(context, "You can only create folders in a compressed folder"))
+            return
+        }
         var index = 0
         var name: String
         do {
@@ -1067,6 +1393,10 @@ private fun ExplorerBody(
     }
 
     fun shareFiles(files: List<File>) {
+        if (files.any { ExplorerArchive.isVirtual(it) }) {
+            toast(ui(context, "Extract the files first to share them"))
+            return
+        }
         val list = files.filter { it.isFile }
         if (list.isEmpty()) { toast(ui(context, "Only files can be shared")); return }
         try {
@@ -1086,8 +1416,26 @@ private fun ExplorerBody(
     fun compressFiles(files: List<File>) {
         if (files.isEmpty()) return
         val base = if (files.size == 1) files[0].nameWithoutExtension.ifEmpty { files[0].name } else "Archive"
+        if (ExplorerArchive.isVirtual(state.currentDir) || files.any { ExplorerArchive.isVirtual(it) }) {
+            toast(ui(context, "Extract the items first to compress them"))
+            return
+        }
         val dest = ExplorerFileOps.uniqueTarget(state.currentDir, "$base.zip")
-        scope.launch {
+        if (viewModel != null) {
+            // Compressing gets its own block in the transfer window, like Explorer.
+            viewModel.enqueueCustomTransfer(
+                operation = io.github.norbertweb.bluebird.CopyOpType.COMPRESS,
+                sourceNames = files.map { it.name },
+                sourceDir = files.first().parentFile?.absolutePath.orEmpty(),
+                destDir = dest.absolutePath,
+                work = { c -> ExplorerArchive.createZip(files, dest, c) },
+                onFinished = { ok ->
+                    if (ok) state.selectedFiles = setOf(dest.absolutePath)
+                    else toast(ui(context, "Could not compress"))
+                    reload()
+                }
+            )
+        } else scope.launch {
             val ok = ExplorerFileOps.zip(files, dest)
             toast(if (ok) "${ui(context, "Created")} ${dest.name}" else ui(context, "Could not compress"))
             reload()
@@ -1097,11 +1445,19 @@ private fun ExplorerBody(
     fun copyPathOf(files: List<File>) {
         if (files.isEmpty()) return
         val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("path", files.joinToString("\n") { "\"${it.absolutePath}\"" }))
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("path", files.joinToString("\n") { "\"${it.absolutePath.replace(Regex("(?i)\\.zip!"), ".zip")}\"" }))
         toast(ui(context, "Path copied"))
     }
 
     fun submitPath(text: String) {
+        // "C:\\Downloads\\a.zip\\docs" — a path that runs through a .zip.
+        Regex("(?i)^(.*?\\.zip)[\\\\/]+(.*)$").find(text.trim())?.let { m ->
+            val zipPart = resolveTypedPath(m.groupValues[1], state.currentDir, volumes)
+            if (zipPart is TypedPath.FileIn && ExplorerArchive.isZipFile(zipPart.file)) {
+                state.navigateTo(ExplorerArchive.virtual(zipPart.file, m.groupValues[2].replace('\\', '/')))
+                return
+            }
+        }
         when (val r = resolveTypedPath(text, state.currentDir, volumes)) {
             is TypedPath.Dir -> state.navigateTo(r.dir)
             is TypedPath.FileIn -> {
@@ -1126,7 +1482,11 @@ private fun ExplorerBody(
         copyPath = { copyPathOf(it) },
         open = { openItem(it) },
         delete = { deleteFiles(it) },
-        toast = { toast(it) }
+        toast = { toast(it) },
+        openMany = { openMany(it) },
+        beginBatchRename = { beginBatchRename(it) },
+        requestExtract = { state.extractZip = it },
+        runExtract = { zip, dest, show -> runExtract(zip, dest, show) }
     )
 
     fun selectFile(path: String) {
@@ -1193,7 +1553,9 @@ private fun ExplorerBody(
     }
 
     fun openProperties() {
-        val target = primarySelection() ?: RealFileItem(state.currentDir)
+        val sel = selectedItems()
+        if (sel.size > 1) { state.multiProperties = sel; return }
+        val target = sel.firstOrNull() ?: RealFileItem(state.currentDir)
         state.propertiesTarget = target
     }
 
@@ -1210,6 +1572,12 @@ private fun ExplorerBody(
     val selectedItemsNow = selectedItems()
     val selectedBytes: Long? = if (selectedItemsNow.isNotEmpty() && selectedItemsNow.none { it.isDirectory })
         selectedItemsNow.sumOf { it.size } else null
+    // "Extract all" shows in the command bar when a single .zip is selected or when inside one (like Explorer).
+    val extractAllTarget: File? = run {
+        val inside = ExplorerArchive.parse(state.currentDir)?.zip
+        val sel = selectedItemsNow.singleOrNull()?.takeIf { !it.isDirectory && ExplorerArchive.isZipFile(it.file) }?.file
+        sel ?: inside
+    }
     val navShown = !state.navHidden
     val detailsAvailable = !compact
 
@@ -1244,9 +1612,15 @@ private fun ExplorerBody(
                     ctrl && event.key == Key.X -> { copyToClipboard(selectedFilesList(), true); true }
                     ctrl && event.key == Key.V -> { if (state.page == ExplorerPage.FOLDER) paste(state.currentDir); true }
                     event.key == Key.F5 -> { reload(); true }
-                    event.key == Key.F2 -> { primarySelection()?.let { beginRename(it) }; true }
+                    event.key == Key.F2 -> {
+                        if (state.selectedFiles.size > 1) beginBatchRename(selectedItems()) else primarySelection()?.let { beginRename(it) }
+                        true
+                    }
                     event.key == Key.Delete -> { requestDelete(); true }
-                    event.key == Key.Enter -> { primarySelection()?.let { openItem(it) }; true }
+                    event.key == Key.Enter -> {
+                        if (state.selectedFiles.size > 1) openMany(selectedItems()) else primarySelection()?.let { openItem(it) }
+                        true
+                    }
                     event.key == Key.DirectionDown || event.key == Key.DirectionRight -> {
                         moveSelection(1, extend = shift); true
                     }
@@ -1301,6 +1675,7 @@ private fun ExplorerBody(
             leadingIconRes = explorerLocIcon(state.loc(), volumes),
             editablePath = when (state.page) {
                 ExplorerPage.FOLDER -> ExplorerVolumes.windowsPath(volumes, state.currentDir)
+                    .replace(Regex("(?i)\\.zip!"), ".zip")
                 else -> currentTitle
             },
             onSubmitPath = { submitPath(it) },
@@ -1318,7 +1693,9 @@ private fun ExplorerBody(
             isSingleSelection = state.selectedFiles.size == 1,
             selectionIsFile = selectedItemsNow.isNotEmpty() && selectedItemsNow.none { it.isDirectory },
             clipboardActive = clipboardActive,
-            isGridView = state.isGridView,
+            viewMode = state.viewMode,
+            selectionMode = state.selectionMode,
+            extractAllVisible = extractAllTarget != null,
             sortBy = state.sortBy,
             sortAscending = state.sortAscending,
             showHidden = prefs.showHidden,
@@ -1332,11 +1709,15 @@ private fun ExplorerBody(
             onCut = { copyToClipboard(selectedFilesList(), true) },
             onCopy = { copyToClipboard(selectedFilesList(), false) },
             onPaste = { if (state.page == ExplorerPage.FOLDER) paste(state.currentDir) },
-            onRename = { primarySelection()?.let { beginRename(it) } },
+            onRename = {
+                if (state.selectedFiles.size > 1) beginBatchRename(selectedItems()) else primarySelection()?.let { beginRename(it) }
+            },
             onShare = { shareFiles(selectedFilesList()) },
             onDelete = { requestDelete() },
             onSortChange = { by, asc -> state.sortBy = by; state.sortAscending = asc },
-            onSetGridView = { state.isGridView = it },
+            onSetViewMode = { state.setView(it) },
+            onToggleSelectionMode = { state.selectionMode = !state.selectionMode },
+            onExtractAll = { extractAllTarget?.let { state.extractZip = it } },
             onSelectAll = {
                 state.selectedFiles = state.files.mapTo(linkedSetOf()) { it.file.absolutePath }
             },
@@ -1442,7 +1823,9 @@ private fun ExplorerBody(
                                     state.showBackgroundContextMenu = true
                                     state.contextMenuFile = null
                                 },
-                                onReload = { reload() }
+                                onReload = { reload() },
+                                onBatchRename = { commitBatchRename(it) },
+                                onRenameVirtual = { item, name -> renameInArchive(item, name) }
                             )
                         }
                     }
@@ -1503,8 +1886,8 @@ private fun ExplorerBody(
                 },
                 selectedCount = if (state.page == ExplorerPage.FOLDER) state.selectedFiles.size else 0,
                 selectedBytes = selectedBytes,
-                isGridView = state.isGridView,
-                onSetGridView = { state.isGridView = it }
+                viewMode = state.viewMode,
+                onSetViewMode = { state.setView(it) }
             )
         }
     }
@@ -1569,14 +1952,21 @@ private fun FileListArea(
     onToggleSelect: (String) -> Unit,
     onOpenItem: (RealFileItem) -> Unit,
     onBackgroundContextMenu: (Offset) -> Unit,
-    onReload: () -> Unit
+    onReload: () -> Unit,
+    onBatchRename: (String) -> Boolean,
+    onRenameVirtual: (RealFileItem, String) -> Boolean
 ) {
     val p = Win11Palettes.of(isDark)
+    val checks = prefs.useCheckBoxes || state.selectionMode
+    val checksAlways = state.selectionMode
+    val mode = state.viewMode
     var listOrigin by remember { mutableStateOf(Offset.Zero) }
     val focusManager = LocalFocusManager.current
 
     // Validates + performs the rename, updates selection/renaming state, and reloads the folder.
     fun commitRename(fileItem: RealFileItem, newName: String): Boolean {
+        if (state.batchRenamePaths != null) return onBatchRename(newName)
+        if (ExplorerArchive.isVirtual(fileItem.file)) return onRenameVirtual(fileItem, newName)
         val target = fileItem.file
         if (target.isFile && target.extension.equals("desktop", ignoreCase = true)) {
             // A shortcut shows its `label=` everywhere (desktop, Start, here), so renaming one
@@ -1634,7 +2024,11 @@ private fun FileListArea(
     val singleClick = prefs.singleClick
     fun clickItem(item: RealFileItem) {
         if (!commitActiveRenameBeforeInteraction()) return
-        if (singleClick) onOpenItem(item) else onSelectFile(item.file.absolutePath)
+        when {
+            state.selectionMode -> onToggleSelect(item.file.absolutePath)
+            singleClick -> onOpenItem(item)
+            else -> onSelectFile(item.file.absolutePath)
+        }
     }
     fun doubleClickItem(item: RealFileItem) {
         if (commitActiveRenameBeforeInteraction()) onOpenItem(item)
@@ -1676,6 +2070,7 @@ private fun FileListArea(
                             when {
                                 state.loadError == "denied" -> ui("This folder can't be opened")
                                 state.loadError == "missing" -> ui("This folder no longer exists")
+                                state.loadError == "badzip" -> ui("This compressed (zipped) folder is invalid.")
                                 state.searchQuery.isNotBlank() -> stringResource(R.string.no_matching_files)
                                 else -> ui("This folder is empty.")
                             },
@@ -1696,12 +2091,12 @@ private fun FileListArea(
                     }
                 }
             }
-            state.isGridView -> {
+            mode.isIconGrid -> {
                 val gridState = rememberLazyGridState()
                 Box(Modifier.fillMaxSize()) {
                     LazyVerticalGrid(
                         state = gridState,
-                        columns = GridCells.Adaptive(minSize = if (width == Win11Width.Compact) 84.dp else 100.dp),
+                        columns = GridCells.Adaptive(minSize = if (width == Win11Width.Compact && mode != ExplorerViewMode.ExtraLarge) mode.cellMinDp - 8.dp else mode.cellMinDp),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1715,17 +2110,87 @@ private fun FileListArea(
                                 isRenaming = path == state.renamingPath,
                                 isDark = isDark,
                                 prefs = prefs,
+                                iconDp = mode.iconDp,
+                                checks = checks,
+                                checksAlways = checksAlways,
                                 onClick = { clickItem(fileItem) },
-                                onDoubleClick = if (singleClick) null else ({ doubleClickItem(fileItem) }),
+                                onDoubleClick = if (singleClick || state.selectionMode) null else ({ doubleClickItem(fileItem) }),
                                 onLongPress = { offset -> showItemContextMenu(fileItem, offset) },
                                 onToggleCheck = { onToggleSelect(path) },
                                 onCommitRename = { newName -> commitRename(fileItem, newName) },
                                 onDraftChange = { state.renamingDraft = it },
-                                onCancelRename = { state.renamingPath = null; state.renamingDraft = null }
+                                onCancelRename = { state.endRename() }
                             )
                         }
                     }
                     Win11Scrollbar(gridState, p, Modifier.align(Alignment.CenterEnd))
+                }
+            }
+            mode.isRowGrid || mode == ExplorerViewMode.Tiles -> {
+                val gridState = rememberLazyGridState()
+                Box(Modifier.fillMaxSize()) {
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Adaptive(minSize = if (width == Win11Width.Compact) mode.cellMinDp - 40.dp else mode.cellMinDp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        items(state.files, key = { it.file.absolutePath }) { fileItem ->
+                            val path = fileItem.file.absolutePath
+                            Win11CompactTile(
+                                item = fileItem,
+                                mode = mode,
+                                isSelected = path in state.selectedFiles,
+                                isRenaming = path == state.renamingPath,
+                                isDark = isDark,
+                                prefs = prefs,
+                                checks = checks,
+                                checksAlways = checksAlways,
+                                onClick = { clickItem(fileItem) },
+                                onDoubleClick = if (singleClick || state.selectionMode) null else ({ doubleClickItem(fileItem) }),
+                                onLongPress = { offset -> showItemContextMenu(fileItem, offset) },
+                                onToggleCheck = { onToggleSelect(path) },
+                                onCommitRename = { newName -> commitRename(fileItem, newName) },
+                                onDraftChange = { state.renamingDraft = it },
+                                onCancelRename = { state.endRename() }
+                            )
+                        }
+                    }
+                    Win11Scrollbar(gridState, p, Modifier.align(Alignment.CenterEnd))
+                }
+            }
+            mode == ExplorerViewMode.Content -> {
+                val listState = rememberLazyListState()
+                Box(Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 4.dp, end = 14.dp, top = 2.dp, bottom = 8.dp)
+                    ) {
+                        items(state.files, key = { it.file.absolutePath }) { fileItem ->
+                            val path = fileItem.file.absolutePath
+                            Win11CompactTile(
+                                item = fileItem,
+                                mode = mode,
+                                isSelected = path in state.selectedFiles,
+                                isRenaming = path == state.renamingPath,
+                                isDark = isDark,
+                                prefs = prefs,
+                                checks = checks,
+                                checksAlways = checksAlways,
+                                onClick = { clickItem(fileItem) },
+                                onDoubleClick = if (singleClick || state.selectionMode) null else ({ doubleClickItem(fileItem) }),
+                                onLongPress = { offset -> showItemContextMenu(fileItem, offset) },
+                                onToggleCheck = { onToggleSelect(path) },
+                                onCommitRename = { newName -> commitRename(fileItem, newName) },
+                                onDraftChange = { state.renamingDraft = it },
+                                onCancelRename = { state.endRename() }
+                            )
+                        }
+                    }
+                    Win11Scrollbar(listState, p, Modifier.align(Alignment.CenterEnd))
                 }
             }
             else -> {
@@ -1737,7 +2202,7 @@ private fun FileListArea(
                             p = p,
                             columns = columns,
                             showType = width == Win11Width.Expanded,
-                            checkSpace = prefs.useCheckBoxes,
+                            checkSpace = checks,
                             sortBy = state.sortBy,
                             ascending = state.sortAscending,
                             onSort = { key ->
@@ -1762,13 +2227,15 @@ private fun FileListArea(
                                     width = width,
                                     columns = columns,
                                     prefs = prefs,
+                                    checks = checks,
+                                    checksAlways = checksAlways,
                                     onClick = { clickItem(fileItem) },
-                                    onDoubleClick = if (singleClick) null else ({ doubleClickItem(fileItem) }),
+                                    onDoubleClick = if (singleClick || state.selectionMode) null else ({ doubleClickItem(fileItem) }),
                                     onLongPress = { offset -> showItemContextMenu(fileItem, offset) },
                                     onToggleCheck = { onToggleSelect(path) },
                                     onCommitRename = { newName -> commitRename(fileItem, newName) },
                                     onDraftChange = { state.renamingDraft = it },
-                                    onCancelRename = { state.renamingPath = null; state.renamingDraft = null }
+                                    onCancelRename = { state.endRename() }
                                 )
                             }
                         }
@@ -1852,6 +2319,8 @@ private fun Win11ListRow(
     width: Win11Width,
     columns: ListColumns?,
     prefs: ExplorerPrefs,
+    checks: Boolean,
+    checksAlways: Boolean,
     onClick: () -> Unit,
     onDoubleClick: (() -> Unit)?,
     onLongPress: (Offset) -> Unit,
@@ -1900,9 +2369,9 @@ private fun Win11ListRow(
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (prefs.useCheckBoxes) {
+        if (checks) {
             Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                if (isHovered || isSelected) Win11Checkbox(isSelected, { onToggleCheck() }, p)
+                if (checksAlways || isHovered || isSelected) Win11Checkbox(isSelected, { onToggleCheck() }, p)
             }
             Spacer(Modifier.width(8.dp))
         }
@@ -1955,11 +2424,7 @@ private fun Win11ListRow(
             )
             if (width == Win11Width.Expanded) {
                 Text(
-                    when {
-                        item.isDirectory -> ui("File folder")
-                        item.extension.isEmpty() -> ui("File")
-                        else -> "${item.extension.uppercase()} ${ui("File")}"
-                    },
+                    ui(explorerTypeLabel(item)),
                     color = p.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.width(columns.type).padding(horizontal = 8.dp)
                 )
@@ -1984,6 +2449,9 @@ private fun Win11GridTile(
     isRenaming: Boolean,
     isDark: Boolean,
     prefs: ExplorerPrefs,
+    iconDp: androidx.compose.ui.unit.Dp,
+    checks: Boolean,
+    checksAlways: Boolean,
     onClick: () -> Unit,
     onDoubleClick: (() -> Unit)?,
     onLongPress: (Offset) -> Unit,
@@ -2010,7 +2478,7 @@ private fun Win11GridTile(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 86.dp)
+            .heightIn(min = iconDp + 40.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(cardColor)
             .then(if (isSelected) Modifier.border(1.dp, p.itemSelectedBorder, RoundedCornerShape(4.dp)) else Modifier)
@@ -2033,8 +2501,8 @@ private fun Win11GridTile(
         ) {
             FileExplorerThumbnail(
                 item = item,
-                modifier = Modifier.size(48.dp),
-                iconSize = 46.dp,
+                modifier = Modifier.size(iconDp + 2.dp),
+                iconSize = iconDp,
                 thumbnails = !prefs.alwaysIcons
             )
             Spacer(Modifier.height(4.dp))
@@ -2062,8 +2530,126 @@ private fun Win11GridTile(
                 )
             }
         }
-        if (prefs.useCheckBoxes && (isHovered || isSelected)) {
+        if (checks && (checksAlways || isHovered || isSelected)) {
             Win11Checkbox(isSelected, { onToggleCheck() }, p, Modifier.align(Alignment.TopStart).padding(4.dp))
+        }
+    }
+}
+
+/** Windows' type column text ("File folder", "Compressed (zipped) Folder", "JPG File" …). */
+private fun explorerTypeLabel(item: RealFileItem): String = when {
+    item.isDirectory -> "File folder"
+    item.extension == "zip" -> "Compressed (zipped) Folder"
+    item.extension.isEmpty() -> "File"
+    else -> "${item.extension.uppercase()} File"
+}
+
+// ────────────────────────────────────────────────────────
+// Small icons / List / Tiles / Content — one tile for the four "row" layouts
+// ────────────────────────────────────────────────────────
+
+@Composable
+private fun Win11CompactTile(
+    item: RealFileItem,
+    mode: ExplorerViewMode,
+    isSelected: Boolean,
+    isRenaming: Boolean,
+    isDark: Boolean,
+    prefs: ExplorerPrefs,
+    checks: Boolean,
+    checksAlways: Boolean,
+    onClick: () -> Unit,
+    onDoubleClick: (() -> Unit)?,
+    onLongPress: (Offset) -> Unit,
+    onToggleCheck: () -> Unit,
+    onCommitRename: (String) -> Boolean,
+    onDraftChange: (String) -> Unit,
+    onCancelRename: () -> Unit
+) {
+    val p = Win11Palettes.of(isDark)
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val hoverSource = remember { MutableInteractionSource() }
+    val isHovered by hoverSource.collectIsHoveredAsState()
+    val bg = when {
+        isRenaming -> p.itemSelected
+        isSelected && isHovered -> p.itemSelectedHover
+        isSelected -> p.itemSelected
+        isHovered -> p.itemHover
+        else -> Color.Transparent
+    }
+    val shown = remember(item.file.absolutePath, item.lastModified, prefs.hideExtensions) {
+        io.github.norbertweb.bluebird.ui.components.ItemCustomization.shortcutLabel(item.file) ?: displayFileName(item, prefs)
+    }
+    val rowHeight = when (mode) {
+        ExplorerViewMode.Tiles -> 56.dp
+        ExplorerViewMode.Content -> 64.dp
+        ExplorerViewMode.Small -> 28.dp
+        else -> 26.dp
+    }
+    val underline = prefs.singleClick && (prefs.underlineAlways || isHovered)
+    val dateText = ExplorerRowDate.format(java.util.Date(item.lastModified))
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(rowHeight)
+            .clip(RoundedCornerShape(4.dp))
+            .background(bg)
+            .then(if (isSelected) Modifier.border(1.dp, p.itemSelectedBorder, RoundedCornerShape(4.dp)) else Modifier)
+            .hoverable(hoverSource)
+            .focusable()
+            .onGloballyPositioned { coords -> origin = coords.windowRelativePosition() }
+            .onSecondaryClick(item.file.absolutePath) { onLongPress(origin + it) }
+            .pointerInput(item.file.absolutePath, isRenaming, onDoubleClick == null) {
+                if (isRenaming) return@pointerInput
+                detectTapGestures(
+                    onTap = { onClick() },
+                    onDoubleTap = onDoubleClick?.let { dbl -> { _: Offset -> dbl() } },
+                    onLongPress = { offset -> onLongPress(origin + offset) }
+                )
+            }
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (checks) {
+            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                if (checksAlways || isHovered || isSelected) Win11Checkbox(isSelected, { onToggleCheck() }, p)
+            }
+            Spacer(Modifier.width(6.dp))
+        }
+        FileExplorerThumbnail(
+            item = item,
+            modifier = Modifier.size(mode.iconDp + 2.dp).clip(RoundedCornerShape(3.dp)),
+            iconSize = mode.iconDp,
+            thumbnails = !prefs.alwaysIcons
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            if (isRenaming) {
+                InlineRenameField(
+                    item = item, isDark = isDark, isGrid = false, modifier = Modifier.fillMaxWidth(),
+                    onCommit = onCommitRename, onDraftChange = onDraftChange, onCancel = onCancelRename
+                )
+            } else {
+                Text(
+                    shown, color = p.textPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (underline) androidx.compose.ui.text.style.TextDecoration.Underline else null
+                )
+                when (mode) {
+                    ExplorerViewMode.Tiles -> {
+                        Text(ui(explorerTypeLabel(item)), color = p.textSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (!item.isDirectory) Text(formatFileSize(item.size), color = p.textTertiary, fontSize = 11.5.sp, maxLines = 1)
+                    }
+                    ExplorerViewMode.Content -> {
+                        Text(
+                            "${ui("Date modified")}: $dateText" + if (!item.isDirectory) "   ${ui("Size")}: ${formatFileSize(item.size)}" else "",
+                            color = p.textSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(ui(explorerTypeLabel(item)), color = p.textTertiary, fontSize = 11.5.sp, maxLines = 1)
+                    }
+                    else -> {}
+                }
+            }
         }
     }
 }
@@ -2088,13 +2674,19 @@ private fun ExplorerOverlays(
         val isPartOfMultiSelection = fileItem.file.absolutePath in state.selectedFiles && state.selectedFiles.size > 1
         val targets: List<File> = if (isPartOfMultiSelection) state.selectedFiles.map { File(it) } else listOf(fileItem.file)
         val close = { state.contextMenuFile = null }
+        val targetItems = state.files.filter { f -> targets.any { it.absolutePath == f.file.absolutePath } }
         Win11FileContextMenu(
             fileItem = fileItem,
             selectionCount = targets.size,
+            selectionHasFolder = targetItems.any { it.isDirectory },
             offset = state.contextMenuOffset,
             isDark = isDark,
             onDismiss = { close() },
-            onOpen = { close(); actions.open(fileItem) },
+            onOpen = { close(); if (isPartOfMultiSelection) actions.openMany(targetItems) else actions.open(fileItem) },
+            onExtractAll = if (!isPartOfMultiSelection && !fileItem.isDirectory && ExplorerArchive.isZipFile(fileItem.file)) ({
+                close()
+                actions.requestExtract(fileItem.file)
+            }) else null,
             onOpenInNewTab = if (fileItem.isDirectory && !isPartOfMultiSelection) ({
                 close()
                 state.newTab(ExplorerLoc(fileItem.file, ExplorerPage.FOLDER))
@@ -2109,7 +2701,7 @@ private fun ExplorerOverlays(
                 actions.paste(fileItem.file)
                 close()
             }) else null,
-            onRename = { actions.beginRename(fileItem) },
+            onRename = { if (isPartOfMultiSelection) actions.beginBatchRename(targetItems) else actions.beginRename(fileItem) },
             onShare = { actions.share(targets); close() },
             onDelete = {
                 state.deleteTargetsOverride = targets
@@ -2125,7 +2717,7 @@ private fun ExplorerOverlays(
             // Placeholder: wire to your Quick access / Favorites store.
             onAddToFavorites = { actions.toast(ui(context, "Favorites will be connected to your Quick access")); close() },
             onProperties = {
-                state.propertiesTarget = fileItem
+                if (isPartOfMultiSelection) state.multiProperties = targetItems else state.propertiesTarget = fileItem
                 close()
             }
         )
@@ -2137,12 +2729,12 @@ private fun ExplorerOverlays(
             offset = state.contextMenuOffset,
             isDark = isDark,
             hasPaste = clipboardActive,
-            isGridView = state.isGridView,
+            viewMode = state.viewMode,
             sortBy = state.sortBy,
             sortAscending = state.sortAscending,
             showHidden = prefs.showHidden,
             onDismiss = { state.showBackgroundContextMenu = false },
-            onSetGridView = { state.isGridView = it },
+            onSetViewMode = { state.setView(it) },
             onSortChange = { by, asc -> state.sortBy = by; state.sortAscending = asc },
             onRefresh = { actions.reload() },
             onPaste = { actions.paste(state.currentDir) },
@@ -2176,7 +2768,7 @@ private fun ExplorerOverlays(
         Win11DeleteDialog(
             targets = deleteTargets,
             // App Data lives on the private partition – there is no recycle bin there, so say so.
-            permanent = deleteTargets.any { ExplorerVolumes.volumeOf(volumes, it)?.supportsRecycleBin == false },
+            permanent = deleteTargets.any { ExplorerVolumes.volumeOf(volumes, it)?.supportsRecycleBin == false || ExplorerArchive.isVirtual(it) },
             isDark = isDark,
             onConfirm = {
                 actions.delete(deleteTargets)
@@ -2222,10 +2814,32 @@ private fun ExplorerOverlays(
         Win11FolderOptionsDialog(
             isDark = isDark,
             prefs = prefs,
-            isGridViewNow = state.isGridView,
+            viewModeNow = state.viewMode,
             onDismiss = { state.showFolderOptions = false },
-            onApplyViewToFolders = { grid -> prefs.set(PrefKey.GRID_VIEW, grid) },
-            onResetFolders = { prefs.set(PrefKey.GRID_VIEW, false); state.isGridView = false }
+            // Windows: "Apply to Folders" makes this layout the default and forgets every per-folder choice.
+            onApplyViewToFolders = { mode -> prefs.set(PrefKey.VIEW_MODE, mode.key); state.folderViews?.clear() },
+            onResetFolders = {
+                prefs.set(PrefKey.VIEW_MODE, ExplorerViewMode.Default.key)
+                state.folderViews?.clear()
+                state.viewMode = ExplorerViewMode.Default
+            }
+        )
+    }
+
+    // ── Several items' Properties ──
+    state.multiProperties?.let { items ->
+        Win11MultiPropertiesDialog(isDark = isDark, targets = items, volumes = volumes, onDismiss = { state.multiProperties = null })
+    }
+
+    // ── Extract All… ──
+    state.extractZip?.let { zip ->
+        Win11ExtractAllDialog(
+            isDark = isDark,
+            zipName = zip.name,
+            initialDestination = File(zip.parentFile, zip.nameWithoutExtension).absolutePath,
+            volumes = volumes,
+            onExtract = { dest, show -> state.extractZip = null; actions.runExtract(zip, dest, show) },
+            onDismiss = { state.extractZip = null }
         )
     }
 }

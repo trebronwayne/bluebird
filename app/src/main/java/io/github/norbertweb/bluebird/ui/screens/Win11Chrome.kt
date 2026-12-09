@@ -518,7 +518,9 @@ internal fun Win11CommandBar(
     isSingleSelection: Boolean,
     selectionIsFile: Boolean,
     clipboardActive: Boolean,
-    isGridView: Boolean,
+    viewMode: ExplorerViewMode,
+    selectionMode: Boolean,
+    extractAllVisible: Boolean,
     sortBy: String,
     sortAscending: Boolean,
     showHidden: Boolean,
@@ -536,10 +538,12 @@ internal fun Win11CommandBar(
     onShare: () -> Unit,
     onDelete: () -> Unit,
     onSortChange: (String, Boolean) -> Unit,
-    onSetGridView: (Boolean) -> Unit,
+    onSetViewMode: (ExplorerViewMode) -> Unit,
     onSelectAll: () -> Unit,
     onSelectNone: () -> Unit,
     onInvertSelection: () -> Unit,
+    onToggleSelectionMode: () -> Unit,
+    onExtractAll: () -> Unit,
     onToggleHidden: () -> Unit,
     onToggleExtensions: () -> Unit,
     onToggleCheckBoxes: () -> Unit,
@@ -586,10 +590,15 @@ internal fun Win11CommandBar(
             CmdButton(p, FluentIcons.Regular.ClipboardPaste, null, ui("Paste"), act(onPaste), enabled = clipboardActive)
             // Rename and Share are the first tools to disappear on small windows (they live in "…").
             if (!compact) {
-                CmdButton(p, FluentIcons.Regular.Rename, null, ui("Rename"), act(onRename), enabled = isSingleSelection)
-                CmdButton(p, Win11Icons.Share, null, ui("Share"), act(onShare), enabled = isSingleSelection && selectionIsFile)
+                CmdButton(p, FluentIcons.Regular.Rename, null, ui("Rename"), act(onRename), enabled = hasSelection)
+                CmdButton(p, Win11Icons.Share, null, ui("Share"), act(onShare), enabled = hasSelection && selectionIsFile)
             }
             CmdButton(p, FluentIcons.Regular.Delete, null, ui("Delete"), act(onDelete), enabled = hasSelection)
+            // Explorer shows "Extract all" when a .zip is selected or you are inside one.
+            if (extractAllVisible) {
+                CmdDivider(p)
+                CmdButton(p, Win11Icons.Compress, if (compact) null else ui("Extract all"), ui("Extract all"), act(onExtractAll))
+            }
 
             if (!compact) {
                 CmdDivider(p)
@@ -598,7 +607,7 @@ internal fun Win11CommandBar(
                     onClick = { onInteraction(); openMenu = "sort" }, dropdown = true, onBounds = { sortBounds = it }
                 )
                 CmdButton(
-                    p, if (isGridView) Win11Icons.TilesView else Win11Icons.ListView,
+                    p, if (viewMode.isGrid) Win11Icons.TilesView else Win11Icons.ListView,
                     if (expanded) ui("View") else null, ui("View"),
                     onClick = { onInteraction(); openMenu = "view" }, dropdown = true, onBounds = { viewBounds = it }
                 )
@@ -634,8 +643,8 @@ internal fun Win11CommandBar(
     if (openMenu == "view") {
         Win11Flyout(Offset(viewBounds.left, viewBounds.bottom + below), isDark, onDismiss = ::close, width = 220.dp) {
             Win11ViewItems(
-                p, isGridView, navVisible, detailsVisible && detailsAvailable, useCheckBoxes, showExtensions, showHidden,
-                onSetGridView, onToggleNav, onToggleDetails, onToggleCheckBoxes, onToggleExtensions, onToggleHidden
+                p, viewMode, navVisible, detailsVisible && detailsAvailable, useCheckBoxes, showExtensions, showHidden,
+                onSetViewMode, onToggleNav, onToggleDetails, onToggleCheckBoxes, onToggleExtensions, onToggleHidden
             ) { close() }
         }
     }
@@ -643,27 +652,40 @@ internal fun Win11CommandBar(
         var section by remember { mutableStateOf<String?>(null) }
         Win11Flyout(Offset(moreBounds.right, moreBounds.bottom + below), isDark, onDismiss = ::close, width = 224.dp, alignEnd = true) {
             if (compact) {
-                Win11MenuItem(ui("Rename"), p, icon = FluentIcons.Regular.Rename, enabled = isSingleSelection, onClick = { close(); onRename() })
-                Win11MenuItem(ui("Share"), p, icon = Win11Icons.Share, enabled = isSingleSelection && selectionIsFile, onClick = { close(); onShare() })
+                Win11MenuItem(ui("Rename"), p, icon = FluentIcons.Regular.Rename, enabled = hasSelection, onClick = { close(); onRename() })
+                Win11MenuItem(ui("Share"), p, icon = Win11Icons.Share, enabled = hasSelection && selectionIsFile, onClick = { close(); onShare() })
                 Win11MenuDivider(p)
                 Win11MenuItem(ui("Sort"), p, icon = Win11Icons.Sort, chevron = true, onClick = { section = if (section == "sort") null else "sort" })
                 if (section == "sort") Win11SortItems(p, sortBy, sortAscending, onSortChange) { close() }
                 Win11MenuItem(ui("View"), p, icon = Win11Icons.TilesView, chevron = true, onClick = { section = if (section == "view") null else "view" })
                 if (section == "view") {
                     Win11ViewItems(
-                        p, isGridView, navVisible, false, useCheckBoxes, showExtensions, showHidden,
-                        onSetGridView, onToggleNav, onToggleDetails, onToggleCheckBoxes, onToggleExtensions, onToggleHidden
+                        p, viewMode, navVisible, false, useCheckBoxes, showExtensions, showHidden,
+                        onSetViewMode, onToggleNav, onToggleDetails, onToggleCheckBoxes, onToggleExtensions, onToggleHidden
                     ) { close() }
                 }
                 Win11MenuDivider(p)
             }
             // Exactly the "…" menu from the winaero shot.
-            Win11MenuItem(ui("Select all"), p, icon = FluentIcons.Regular.SelectAllOn, onClick = { close(); onSelectAll() })
-            Win11MenuItem(ui("Select none"), p, icon = Win11Icons.SelectNone, onClick = { close(); onSelectNone() })
-            Win11MenuItem(ui("Invert selection"), p, icon = Win11Icons.InvertSelection, onClick = { close(); onInvertSelection() })
+            // "Select" opens its own list: the three Explorer choices plus Selection mode (check boxes on every
+            // item, a tap toggles it instead of opening it).
+            Win11MenuItem(
+                ui("Select"), p, icon = FluentIcons.Regular.SelectAllOn, chevron = true,
+                onClick = { section = if (section == "select") null else "select" }
+            )
+            if (section == "select") {
+                Win11MenuItem(ui("Select all"), p, icon = FluentIcons.Regular.SelectAllOn, onClick = { close(); onSelectAll() })
+                Win11MenuItem(ui("Select none"), p, icon = Win11Icons.SelectNone, onClick = { close(); onSelectNone() })
+                Win11MenuItem(ui("Invert selection"), p, icon = Win11Icons.InvertSelection, onClick = { close(); onInvertSelection() })
+                Win11MenuDivider(p)
+                Win11MenuItem(
+                    ui(if (selectionMode) "Exit selection mode" else "Enter selection mode"), p,
+                    mark = MenuMark.Check, marked = selectionMode, onClick = { close(); onToggleSelectionMode() }
+                )
+            }
             Win11MenuDivider(p)
             Win11MenuItem(ui("Undo"), p, icon = Win11Icons.Undo, enabled = false, onClick = {})
-            Win11MenuItem(ui("Properties"), p, icon = FluentIcons.Regular.Info, enabled = isSingleSelection, onClick = { close(); onProperties() })
+            Win11MenuItem(ui("Properties"), p, icon = FluentIcons.Regular.Info, onClick = { close(); onProperties() })
             Win11MenuItem(ui("Options"), p, icon = Win11Icons.Settings, onClick = { close(); onOptions() })
         }
     }
@@ -688,13 +710,13 @@ private fun Win11SortItems(
 @Composable
 private fun Win11ViewItems(
     p: Win11Palette,
-    isGridView: Boolean,
+    viewMode: ExplorerViewMode,
     navVisible: Boolean,
     detailsVisible: Boolean,
     useCheckBoxes: Boolean,
     showExtensions: Boolean,
     showHidden: Boolean,
-    onSetGridView: (Boolean) -> Unit,
+    onSetViewMode: (ExplorerViewMode) -> Unit,
     onToggleNav: () -> Unit,
     onToggleDetails: () -> Unit,
     onToggleCheckBoxes: () -> Unit,
@@ -702,8 +724,13 @@ private fun Win11ViewItems(
     onToggleHidden: () -> Unit,
     close: () -> Unit
 ) {
-    Win11MenuItem(ui("Details"), p, icon = Win11Icons.ListView, mark = MenuMark.Dot, marked = !isGridView, onClick = { close(); onSetGridView(false) })
-    Win11MenuItem(ui("Large icons"), p, icon = Win11Icons.TilesView, mark = MenuMark.Dot, marked = isGridView, onClick = { close(); onSetGridView(true) })
+    ExplorerViewMode.MenuOrder.forEach { mode ->
+        Win11MenuItem(
+            ui(mode.label), p,
+            icon = if (mode.isIconGrid || mode == ExplorerViewMode.Tiles) Win11Icons.TilesView else Win11Icons.ListView,
+            mark = MenuMark.Dot, marked = viewMode == mode, onClick = { close(); onSetViewMode(mode) }
+        )
+    }
     Win11MenuDivider(p)
     Win11MenuHeader(ui("Show"), p)
     Win11MenuItem(ui("Navigation pane"), p, mark = MenuMark.Check, marked = navVisible, onClick = { close(); onToggleNav() })
@@ -724,8 +751,8 @@ internal fun Win11StatusBar(
     itemCount: Int,
     selectedCount: Int,
     selectedBytes: Long?,
-    isGridView: Boolean,
-    onSetGridView: (Boolean) -> Unit,
+    viewMode: ExplorerViewMode,
+    onSetViewMode: (ExplorerViewMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val p = Win11Palettes.of(isDark)
@@ -753,7 +780,7 @@ internal fun Win11StatusBar(
         if (width != Win11Width.Compact) {
             // The active layout button carries the accent outline seen in the hero shot.
             listOf(false to Win11Icons.ListView, true to Win11Icons.TilesView).forEach { (grid, icon) ->
-                val active = grid == isGridView
+                val active = grid == viewMode.isGrid
                 Box(
                     Modifier
                         .padding(start = 2.dp)
@@ -761,7 +788,7 @@ internal fun Win11StatusBar(
                         .clip(RoundedCornerShape(3.dp))
                         .border(if (active) 1.dp else 0.dp, if (active) p.accent else Color.Transparent, RoundedCornerShape(3.dp))
                         .background(if (active) p.hover else Color.Transparent)
-                        .clickable { onSetGridView(grid) },
+                        .clickable { onSetViewMode(if (grid) ExplorerViewMode.Large else ExplorerViewMode.Details) },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(icon, null, tint = p.textPrimary, modifier = Modifier.size(14.dp))
