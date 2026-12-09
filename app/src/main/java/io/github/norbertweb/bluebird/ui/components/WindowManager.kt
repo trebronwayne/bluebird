@@ -160,7 +160,7 @@ private fun defaultSizeFor(screen: LauncherScreen): Pair<Float, Float> = when (s
     LauncherScreen.CALENDAR        -> 560f to 480f
 
     LauncherScreen.PROGRAM_MANAGER -> 760f to 560f
-    LauncherScreen.COPY_PROGRESS   -> 360f to 300f
+    LauncherScreen.COPY_PROGRESS   -> TransferWindowUi.WIDTH_DP to TransferWindowUi.windowHeightDp(1, false)
     LauncherScreen.PROPERTIES      -> 372f to 500f
     else                           -> 750f to 520f
 }
@@ -267,7 +267,7 @@ fun WindowManager(
                                 // Installer windows are fixed-size: ignore maximise from any source.
                                 val fixedInstaller = window.screen == LauncherScreen.PROGRAM_MANAGER &&
                                     !window.extras["bpkPath"].isNullOrBlank()
-                                if (!fixedInstaller) viewModel.maximizeWindow(window.id)
+                                if (!fixedInstaller && window.screen != LauncherScreen.COPY_PROGRESS) viewModel.maximizeWindow(window.id)
                             },
                             onFocus     = { viewModel.setActiveWindow(window.id) }
                         )
@@ -301,6 +301,11 @@ fun FloatingWindow(
     // ── Restore last geometry if available, else use defaults ─────────────────
     val isFixedBpkInstaller = windowState.screen == LauncherScreen.PROGRAM_MANAGER &&
         !windowState.extras["bpkPath"].isNullOrBlank()
+    // The file-transfer window (Windows 11 style): fixed width, height follows its blocks, never resized,
+    // maximized or snapped, and exempt from the minimum window size.
+    val isTransfer = windowState.screen == LauncherScreen.COPY_PROGRESS
+    val transferJobCount = if (isTransfer) rememberTransferJobCount(viewModel) else 0
+    val transferHeightDp = TransferWindowUi.windowHeightDp(transferJobCount, TransferWindowUi.expanded)
     // Stable identity (NOT the per-window UUID) so a window reopens exactly where it was closed.
     val geoKey = remember(windowState.screen, windowState.extras["bpkAppId"]) {
         windowGeometryKey(windowState.screen, windowState.extras)
@@ -333,8 +338,8 @@ fun FloatingWindow(
 
     var offsetX        by remember { mutableStateOf((savedGeometry?.offsetX ?: 80f) + cascade) }
     var offsetY        by remember { mutableStateOf((savedGeometry?.offsetY ?: 40f) + cascade) }
-    var windowWidthDp  by remember { mutableStateOf(if (isFixedBpkInstaller) defaultW else (savedGeometry?.widthDp ?: defaultW)) }
-    var windowHeightDp by remember { mutableStateOf(if (isFixedBpkInstaller) defaultH else (savedGeometry?.heightDp ?: defaultH)) }
+    var windowWidthDp  by remember { mutableStateOf(if (isFixedBpkInstaller || isTransfer) defaultW else (savedGeometry?.widthDp ?: defaultW)) }
+    var windowHeightDp by remember { mutableStateOf(if (isFixedBpkInstaller || isTransfer) defaultH else (savedGeometry?.heightDp ?: defaultH)) }
 
     // ── Persist geometry after the user pauses, rather than once per drag frame.
     // Dragging can produce dozens of state changes per second; the old keyed
@@ -438,16 +443,16 @@ fun FloatingWindow(
     fun canvasHdpNow(): Float = with(density) { canvasHeightPx.toDp().value }
     fun fitWidth(w: Float): Float {
         val c = canvasWdpNow()
-        return if (c > 0f) w.coerceIn(minOf(MIN_WINDOW_W, c), c) else w
+        return if (c > 0f) w.coerceIn(minOf(if (isTransfer) 0f else MIN_WINDOW_W, c), c) else w
     }
     fun fitHeight(h: Float): Float {
         val c = canvasHdpNow()
-        return if (c > 0f) h.coerceIn(minOf(MIN_WINDOW_H, c), c) else h
+        return if (c > 0f) h.coerceIn(minOf(if (isTransfer) 0f else MIN_WINDOW_H, c), c) else h
     }
     fun widthDpNow(): Float = if (isPip) pipW else if (windowState.isMaximized)
-        canvasWdpNow() else fitWidth(windowWidthDp)
+        canvasWdpNow() else if (isTransfer) fitWidth(TransferWindowUi.WIDTH_DP) else fitWidth(windowWidthDp)
     fun heightDpNow(): Float = if (isPip) pipH else if (windowState.isMaximized)
-        canvasHdpNow() else fitHeight(windowHeightDp)
+        canvasHdpNow() else if (isTransfer) fitHeight(transferHeightDp) else fitHeight(windowHeightDp)
     fun fitOffsetX(x: Float): Float {
         val c = canvasWdpNow()
         return if (c > 0f) x.coerceIn(0f, (c - widthDpNow()).coerceAtLeast(0f)) else x
@@ -637,17 +642,17 @@ fun FloatingWindow(
                     onPip           = { isPip = true },
                     onAlwaysOnTop   = { alwaysOnTop = !alwaysOnTop },
                     onOpacityChange = { windowOpacity = it },
-                    onContextMenu   = { showContextMenu = !showContextMenu },
+                    onContextMenu   = { if (!isTransfer) showContextMenu = !showContextMenu },
                     onDrag          = if (windowState.isMaximized) null else { dx, dy ->
                         val newX = offsetX + with(density) { dx.toDp().value }
                         val newY = offsetY + with(density) { dy.toDp().value }
-                        val maxX = with(density) { canvasWidthPx.toDp().value } - windowWidthDp
-                        val maxY = with(density) { canvasHeightPx.toDp().value } - windowHeightDp
+                        val maxX = with(density) { canvasWidthPx.toDp().value } - widthDpNow()
+                        val maxY = with(density) { canvasHeightPx.toDp().value } - heightDpNow()
 
-                        isSnapping = !isFixedBpkInstaller && (newX < 20f || newX > maxX - 20f ||
+                        isSnapping = !isFixedBpkInstaller && !isTransfer && (newX < 20f || newX > maxX - 20f ||
                                 newY < 20f || newY > maxY - 20f)
 
-                        if (newY < -10f && !isFixedBpkInstaller) {
+                        if (newY < -10f && !isFixedBpkInstaller && !isTransfer) {
                             onMaximize()
                         } else {
                             offsetX = newX.coerceIn(0f, maxX.coerceAtLeast(0f))
@@ -680,7 +685,7 @@ fun FloatingWindow(
         }
 
         // ── Snap Layout Picker overlay (anchored to the window's maximize button) ─
-        if (showSnapPicker && !isFixedBpkInstaller) {
+        if (showSnapPicker && !isFixedBpkInstaller && !isTransfer) {
             SnapLayoutPicker(
                 isDark          = isDark,
                 canvasW         = with(density) { canvasWidthPx.toDp().value },
@@ -1093,6 +1098,8 @@ fun WindowContent(
 ) {
     val extras = windowState.extras
     val context = LocalContext.current
+    val isTransferWindow = windowState.screen == LauncherScreen.COPY_PROGRESS
+    val transferInfo = if (isTransferWindow) rememberTransferTitleInfo(viewModel) else null
     Column(modifier = Modifier.fillMaxSize()) {
 
         // ── Title bar ─────────────────────────────────────────────────────────
@@ -1115,7 +1122,10 @@ fun WindowContent(
                 }
         ) {
             WindowTitleBar(
-                title              = extras["windowTitle"] ?: windowState.title,
+                title              = transferInfo?.title ?: extras["windowTitle"] ?: windowState.title,
+                iconContent        = if (transferInfo != null) ({
+                    TransferTitleIcon(transferInfo.multiple, if (isDark) Color.White else Color.Black)
+                }) else null,
                 iconKey            = windowState.iconKey,
                 customIconPath     = extras["windowIconPath"] ?: windowState.customIconPath,
                 isDark             = isDark,
@@ -1123,7 +1133,7 @@ fun WindowContent(
                 isMaximized        = windowState.isMaximized,
                 alwaysOnTop        = alwaysOnTop,
                 canMaximize        = windowState.screen != LauncherScreen.COPY_PROGRESS && windowState.screen != LauncherScreen.PROPERTIES && !isFixedBpkInstaller,
-                showDisabledMaximize = isFixedBpkInstaller,
+                showDisabledMaximize = isFixedBpkInstaller || isTransferWindow,
                 onMinimize         = onMinimize,
                 onMaximize         = onMaximize,
                 onSnapPickerToggle = onSnapPickerToggle,
@@ -1204,7 +1214,7 @@ fun WindowContent(
                     }
                     WebAppViewerScreen(isDark = isDark, app = app)
                 }
-                LauncherScreen.COPY_PROGRESS -> CopyProgressScreen(isDark = isDark, viewModel = viewModel)
+                LauncherScreen.COPY_PROGRESS -> Win11TransferWindowContent(isDark = isDark, viewModel = viewModel)
                 LauncherScreen.PROPERTIES -> {
                     val target = extras["path"]?.let { java.io.File(it) }
                     if (target != null) {
@@ -1240,6 +1250,7 @@ fun WindowTitleBar(
     alwaysOnTop: Boolean = false,
     canMaximize: Boolean = true,
     showDisabledMaximize: Boolean = false,
+    iconContent: (@Composable () -> Unit)? = null,
     onMinimize: () -> Unit,
     onMaximize: () -> Unit,
     onSnapPickerToggle: () -> Unit,
@@ -1264,7 +1275,9 @@ fun WindowTitleBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // ── App icon — real favicon bitmap when available, Material icon otherwise ──
-        if (bmpIcon != null) {
+        if (iconContent != null) {
+            iconContent()
+        } else if (bmpIcon != null) {
             androidx.compose.foundation.Image(
                 bitmap             = bmpIcon,
                 contentDescription = null,
@@ -1428,196 +1441,10 @@ private fun CaptionGlyphIcon(glyph: CaptionGlyph, color: Color) {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CopyProgressScreen — Windows-11-style file operation dialog. Lives inside a
-// window that can be dragged and minimized but not maximized or resized (see
-// FloatingWindow / WindowTitleBar's canMaximize gating for LauncherScreen.COPY_PROGRESS).
-// Shows every active/recent CopyJob from the ViewModel's shared copy engine.
-// ─────────────────────────────────────────────────────────────────────────────
-private fun formatBytesShort(bytes: Long): String = when {
-    bytes >= 1_073_741_824L -> "%.1f GB".format(bytes / 1_073_741_824.0)
-    bytes >= 1_048_576L     -> "%.1f MB".format(bytes / 1_048_576.0)
-    bytes >= 1024L          -> "%.0f KB".format(bytes / 1024.0)
-    else                    -> "$bytes B"
-}
-
-private fun formatEta(bytesRemaining: Long, bytesPerSec: Long): String {
-    if (bytesPerSec <= 0) return "Calculating…"
-    val secs = bytesRemaining / bytesPerSec
-    return when {
-        secs < 60   -> "$secs sec remaining"
-        secs < 3600 -> "${secs / 60} min remaining"
-        else        -> "${secs / 3600} hr ${(secs % 3600) / 60} min remaining"
-    }
-}
-
+// The file-transfer window UI lives in Win11TransferWindow.kt.
 @Composable
-fun CopyProgressScreen(isDark: Boolean, viewModel: LauncherViewModel) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val jobs = uiState.copyJobs
-    val bg   = if (isDark) DS.surfaceDark else DS.surfaceLight
-    val tc   = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-    val tcDim = tc.copy(alpha = 0.55f)
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(bg)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        if (jobs.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.no_file_operations_in_progress), color = tcDim, fontSize = 13.sp)
-            }
-            return@Column
-        }
-        jobs.forEach { job ->
-            key(job.id) {
-                val destName = File(job.destDir).name.ifBlank { stringResource(R.string.desktop) }
-                val rawProgress = if (job.totalBytes > 0) (job.copiedBytes.toFloat() / job.totalBytes).coerceIn(0f, 1f) else 0f
-                val progress by animateFloatAsState(
-                    targetValue = rawProgress,
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                    label = "copyProgress"
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = FluentIcon.Copy,
-                            contentDescription = null,
-                            tint = DS.accentStart,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = when (job.status) {
-                                    CopyJobStatus.SCANNING  -> stringResource(if (job.operation == CopyOpType.MOVE) R.string.copy_preparing_move else R.string.copy_preparing_copy)
-                                    CopyJobStatus.RUNNING   -> stringResource(if (job.operation == CopyOpType.MOVE) R.string.copy_running_move else R.string.copy_running_copy, pluralText(R.plurals.plural_items, job.sourceNames.size), destName)
-                                    CopyJobStatus.DONE      -> stringResource(if (job.operation == CopyOpType.MOVE) R.string.copy_done_move else R.string.copy_done_copy, destName)
-                                    CopyJobStatus.CANCELLED -> stringResource(R.string.cancelled)
-                                    CopyJobStatus.ERROR     -> stringResource(R.string.copy_error, job.error ?: "error")
-                                },
-                                color = tc, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
-                            if (job.status == CopyJobStatus.RUNNING && job.currentFileName.isNotBlank()) {
-                                Text(
-                                    text = job.currentFileName, color = tcDim, fontSize = 11.sp,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        if (job.status == CopyJobStatus.RUNNING || job.status == CopyJobStatus.SCANNING) {
-                            IconButton(onClick = { viewModel.cancelCopyJob(job.id) }, modifier = Modifier.size(28.dp)) {
-                                Icon(imageVector = FluentIcon.Dismiss, contentDescription = stringResource(R.string.cancel), tint = tcDim, modifier = Modifier.size(16.dp))
-                            }
-                        } else {
-                            IconButton(onClick = { viewModel.dismissCopyJob(job.id) }, modifier = Modifier.size(28.dp)) {
-                                Icon(imageVector = FluentIcon.Dismiss, contentDescription = stringResource(R.string.common_dismiss), tint = tcDim, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-
-                    when (job.status) {
-                        CopyJobStatus.SCANNING -> LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
-                            color = DS.accentStart
-                        )
-                        CopyJobStatus.RUNNING -> {
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
-                                color = DS.accentStart
-                            )
-
-                            if (job.speedHistory.size >= 2) {
-                                val history = job.speedHistory
-                                val maxSpeed = history.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-                                Canvas(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(58.dp)
-                                        .clip(RoundedCornerShape(5.dp))
-                                        .background(DS.accentStart.copy(alpha = if (isDark) 0.045f else 0.035f))
-                                ) {
-                                    val step = size.width / (history.size - 1).coerceAtLeast(1)
-                                    val fillPath = Path()
-                                    val linePath = Path()
-                                    history.forEachIndexed { index, speed ->
-                                        val x = index * step
-                                        val y = size.height * (1f - speed.toFloat() / maxSpeed.toFloat())
-                                        if (index == 0) {
-                                            fillPath.moveTo(x, y)
-                                            linePath.moveTo(x, y)
-                                        } else {
-                                            fillPath.lineTo(x, y)
-                                            linePath.lineTo(x, y)
-                                        }
-                                    }
-                                    fillPath.lineTo(size.width, size.height)
-                                    fillPath.lineTo(0f, size.height)
-                                    fillPath.close()
-                                    drawPath(
-                                        fillPath,
-                                        brush = Brush.verticalGradient(
-                                            listOf(DS.accentStart.copy(alpha = 0.24f), DS.accentStart.copy(alpha = 0f))
-                                        )
-                                    )
-                                    drawPath(
-                                        linePath,
-                                        color = DS.accentStart,
-                                        style = Stroke(width = 1.5f)
-                                    )
-                                    listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
-                                        drawLine(
-                                            color = DS.accentStart.copy(alpha = 0.10f),
-                                            start = Offset(0f, size.height * frac),
-                                            end = Offset(size.width, size.height * frac),
-                                            strokeWidth = 0.5f
-                                        )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        stringResource(R.string.throughput), color = tcDim, fontSize = 9.sp
-                                    )
-                                    Text(
-                                        "${formatBytesShort(job.speedBytesPerSec)}/s", color = DS.accentStart, fontSize = 9.sp
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    stringResource(R.string.copy_progress_detail, formatBytesShort(job.copiedBytes), formatBytesShort(job.totalBytes), job.filesDone, job.totalFiles),
-                                    color = tcDim, fontSize = 10.sp
-                                )
-                                Text(
-                                    formatEta(job.totalBytes - job.copiedBytes, job.speedBytesPerSec),
-                                    color = tcDim, fontSize = 10.sp
-                                )
-                            }
-                        }
-                        else -> {}
-                    }
-                }
-                if (job != jobs.last()) {
-                    Divider(color = tcDim.copy(alpha = 0.15f))
-                }
-            }
-        }
-    }
-}
-
+fun CopyProgressScreen(isDark: Boolean, viewModel: LauncherViewModel) =
+    Win11TransferWindowContent(isDark = isDark, viewModel = viewModel)
 
 //
 // Each screen now receives a `windowSize: WindowSize` parameter.
