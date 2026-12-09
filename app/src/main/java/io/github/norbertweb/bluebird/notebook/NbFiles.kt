@@ -1,9 +1,14 @@
 package io.github.norbertweb.bluebird.notebook
 
 import android.content.Context
+import android.content.ActivityNotFoundException
+import android.content.ContentUris
 import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import androidx.compose.ui.graphics.Color
 import java.io.File
 import java.text.SimpleDateFormat
@@ -15,16 +20,48 @@ import java.util.Locale
 // NbFiles.kt — everything the Notebook needs to know about turning a Uri into a library entry.
 // ============================================================================================
 
-/** MIME filter handed to the system file picker. wdoc has no registered type, so octet-stream is included. */
-internal val NbPickerMimeTypes = arrayOf("application/pdf", "text/*", "application/octet-stream", "application/zip")
+/** The picker accepts everything; unsupported types are filtered by extension afterwards. */
+internal val NbPickerMimeTypes = arrayOf("*/*")
+
+/**
+ * Which file types the Notebook knows. PDFs, wdoc and text open inside the app; the "other"
+ * document types (Office, ebooks, CSV…) are indexed and grouped separately and open in whichever
+ * app the user has for them.
+ */
+internal object NbExt {
+    private val text = setOf("txt", "md", "markdown")
+    private val other = setOf(
+        "doc", "docx", "dot", "dotx", "odt", "rtf", "xls", "xlsx", "ods", "csv",
+        "ppt", "pptx", "odp", "epub",
+    )
+
+    /** Extensions that are never documents. Names with these are skipped without a directory check (big speed-up). */
+    val skip = setOf(
+        "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp", "svg", "mp3", "m4a", "aac", "wav", "ogg", "flac", "opus",
+        "mp4", "mkv", "avi", "mov", "3gp", "webm", "apk", "xapk", "zip", "rar", "7z", "gz", "tar", "tmp", "cache",
+        "db", "so", "dex", "log", "json", "xml", "html", "js", "css", "ttf", "otf", "thumb", "bin", "dat", "obb",
+        "jar", "class", "bak", "crdownload", "part",
+    )
+
+    fun kindOf(ext: String): NbFileKind? = when {
+        ext == "pdf" -> NbFileKind.PDF
+        ext == "wdoc" -> NbFileKind.WDOC
+        ext in text -> NbFileKind.TEXT
+        ext in other -> NbFileKind.OTHER
+        else -> null
+    }
+}
+
+internal fun nbExtOf(name: String): String {
+    val dot = name.lastIndexOf('.')
+    return if (dot in 1 until name.length - 1) name.substring(dot + 1).lowercase(Locale.ROOT) else ""
+}
 
 internal fun nbKindFor(name: String, mime: String?): NbFileKind? {
-    val n = name.lowercase(Locale.ROOT)
+    NbExt.kindOf(nbExtOf(name))?.let { return it }
     return when {
-        mime == "application/pdf" || n.endsWith(".pdf") -> NbFileKind.PDF
-        n.endsWith(".wdoc") -> NbFileKind.WDOC
-        n.endsWith(".txt") || n.endsWith(".md") || n.endsWith(".log") || n.endsWith(".csv") ||
-            n.endsWith(".json") || n.endsWith(".xml") || (mime != null && mime.startsWith("text/")) -> NbFileKind.TEXT
+        mime == "application/pdf" -> NbFileKind.PDF
+        mime != null && mime.startsWith("text/") && !mime.contains("html") -> NbFileKind.TEXT
         else -> null
     }
 }
@@ -104,13 +141,39 @@ internal fun nbKindLabel(kind: NbFileKind): String = when (kind) {
     NbFileKind.PDF -> "PDF"
     NbFileKind.WDOC -> "DOC"
     NbFileKind.TEXT -> "TXT"
+    NbFileKind.OTHER -> "FILE"
 }
 
 internal fun nbKindColor(kind: NbFileKind): Color = when (kind) {
     NbFileKind.PDF -> Color(0xFFD13438)
     NbFileKind.WDOC -> Color(0xFF2B579A)
     NbFileKind.TEXT -> Color(0xFF6B6B6B)
+    NbFileKind.OTHER -> Color(0xFF7A5C99)
 }
+
+/** Badge text: the real extension for "other" files (DOCX, XLSX…), otherwise the kind label. */
+internal fun nbBadgeLabel(file: NbFileItem): String =
+    if (file.kind == NbFileKind.OTHER) nbExtOf(file.name).uppercase(Locale.ROOT).take(4).ifBlank { "FILE" } else nbKindLabel(file.kind)
+
+internal fun nbBadgeColor(file: NbFileItem): Color {
+    if (file.kind != NbFileKind.OTHER) return nbKindColor(file.kind)
+    return when (nbExtOf(file.name)) {
+        "doc", "docx", "dot", "dotx", "odt", "rtf" -> Color(0xFF2B579A)
+        "xls", "xlsx", "ods", "csv" -> Color(0xFF217346)
+        "ppt", "pptx", "odp" -> Color(0xFFC43E1C)
+        else -> Color(0xFF7A5C99)
+    }
+}
+
+/** The folder a scanned file sits in, for showing "where is this?" in lists. */
+internal fun nbParentFolder(file: NbFileItem): String? {
+    if (!file.uriString.startsWith("file:")) return null
+    val path = Uri.parse(file.uriString).path ?: return null
+    return File(path).parentFile?.name
+}
+
+internal fun nbFilePath(file: NbFileItem): String? =
+    if (file.uriString.startsWith("file:")) Uri.parse(file.uriString).path else null
 
 internal fun nbSize(bytes: Long): String = when {
     bytes <= 0 -> "—"
@@ -134,3 +197,46 @@ internal fun nbDate(ms: Long): String {
 
 internal fun nbFullDate(ms: Long): String =
     if (ms <= 0L) "—" else SimpleDateFormat("d MMM yyyy, HH:mm", Locale.getDefault()).format(Date(ms))
+
+// ── opening in other apps ────────────────────────────────────────────────────
+
+private fun mediaStoreUri(context: Context, path: String): Uri? = runCatching {
+    context.contentResolver.query(
+        MediaStore.Files.getContentUri("external"), arrayOf(MediaStore.Files.FileColumns._ID),
+        MediaStore.Files.FileColumns.DATA + "=?", arrayOf(path), null,
+    )?.use { c -> if (c.moveToFirst()) ContentUris.withAppendedId(MediaStore.Files.getContentUri("external"), c.getLong(0)) else null }
+}.getOrNull()
+
+/** A content:// uri another app may read, for any library file. Null when none can be made. */
+internal fun nbShareableUri(context: Context, item: NbFileItem): Uri? {
+    val uri = Uri.parse(item.uriString)
+    if (uri.scheme != "file") return uri
+    val path = uri.path ?: return null
+    val file = File(path)
+    return runCatching { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file) }.getOrNull()
+        ?: mediaStoreUri(context, path)
+}
+
+/** Opens a file in another app. Returns false when nothing could handle it. */
+internal fun nbOpenExternal(context: Context, item: NbFileItem, chooser: Boolean = false): Boolean {
+    val uri = nbShareableUri(context, item) ?: return false
+    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(nbExtOf(item.name)) ?: "*/*"
+    val view = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mime)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return try {
+        context.startActivity(if (chooser) Intent.createChooser(view, item.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else view)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+}
+
+/** Cheap existence check for file:// entries (content:// entries can't be judged and count as present). */
+internal fun nbExists(item: NbFileItem): Boolean {
+    val path = nbFilePath(item) ?: return true
+    return File(path).exists()
+}

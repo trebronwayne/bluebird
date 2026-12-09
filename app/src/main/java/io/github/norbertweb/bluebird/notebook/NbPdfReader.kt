@@ -116,6 +116,9 @@ private class NbPdfSession(uri: Uri, context: android.content.Context) : AutoClo
             page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             cache.put("$index@$width", bmp)
             bmp
+        } catch (oom: OutOfMemoryError) {
+            cache.evictAll() // free everything we hold, then let the caller show a blank page instead of crashing
+            throw oom
         } finally {
             page.close()
         }
@@ -204,7 +207,12 @@ internal fun NbPdfReader(fileId: String, onBack: () -> Unit) {
     }
 
     fun goTo(page: Int) {
-        scope.launch { listState.animateScrollToItem(page.coerceIn(0, max(0, pageCount - 1))) }
+        val target = page.coerceIn(0, max(0, pageCount - 1))
+        scope.launch {
+            // Animating across hundreds of pages is slow and wasteful: jump when it is far away.
+            if (kotlin.math.abs(target - listState.firstVisibleItemIndex) > 25) listState.scrollToItem(target)
+            else listState.animateScrollToItem(target)
+        }
     }
 
     val bookmarked = currentPage in item.bookmarks
@@ -347,7 +355,7 @@ private fun NbPdfPage(session: NbPdfSession, index: Int, width: Dp, aspect: Floa
     val density = LocalDensity.current
     val px = with(density) { width.toPx() }.roundToInt()
     // Quantise the render size so a pinch gesture doesn't re-render the page on every frame.
-    val renderWidth = ((px / 256f).roundToInt().coerceAtLeast(2) * 256).coerceIn(512, 2560)
+    val renderWidth = ((px / 256f).roundToInt().coerceAtLeast(2) * 256).coerceIn(512, 1920)
     val bitmap by produceState<Bitmap?>(session.cached(index, renderWidth), session, index, renderWidth) {
         value = session.cached(index, renderWidth)
             ?: withContext(Dispatchers.Default) { runCatching { session.render(index, renderWidth) }.getOrNull() }

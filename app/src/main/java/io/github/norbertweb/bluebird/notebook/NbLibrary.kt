@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.norbertweb.bluebird.i18n.ui
-import io.github.norbertweb.bluebird.ui.components.BluebirdDropdownMenu
 
 // ============================================================================================
 // NbLibrary.kt — the document organiser.
@@ -49,7 +48,7 @@ import io.github.norbertweb.bluebird.ui.components.BluebirdDropdownMenu
 // same screen also serves the PDFs, Favourites and Recent views of the navigation pane.
 // ============================================================================================
 
-internal enum class NbLibMode { DOCUMENTS, PDFS, FAVORITES, RECENT }
+internal enum class NbLibMode { DOCUMENTS, PDFS, FAVORITES, RECENT, DEVICE }
 
 private sealed class LibDialog {
     class NewFolder(val parentId: String?) : LibDialog()
@@ -104,10 +103,18 @@ internal fun NbLibraryScreen(
 
     // ── data ──────────────────────────────────────────────────────────────────
     val searching = query.isNotBlank()
+    val device = mode == NbLibMode.DEVICE
     val live = NbStore.files.filter { !it.trashed }
     val files = sortedFiles(
         when (mode) {
-            NbLibMode.DOCUMENTS -> live.filter { (searching || it.folderId == folderId) && (typeFilter == null || it.kind == typeFilter) }
+            // Scanned files stay out of the curated library root; they appear in folders you move them to.
+            NbLibMode.DOCUMENTS -> live.filter {
+                (searching || it.folderId == folderId) && (searching || folderId != null || !it.discovered) &&
+                    (typeFilter == null || it.kind == typeFilter)
+            }
+            NbLibMode.DEVICE -> live.filter {
+                typeFilter == null || it.kind == typeFilter || (typeFilter == NbFileKind.WDOC && it.kind == NbFileKind.TEXT)
+            }
             NbLibMode.PDFS -> live.filter { it.kind == NbFileKind.PDF }
             NbLibMode.FAVORITES -> live.filter { it.favorite }
             NbLibMode.RECENT -> live.filter { it.lastOpened > 0 }
@@ -118,12 +125,21 @@ internal fun NbLibraryScreen(
         NbStore.folders.filter { it.parentId == folderId }.sortedBy { it.name.lowercase() }
     } else emptyList()
     val path = if (mode == NbLibMode.DOCUMENTS) NbStore.folderPath(folderId) else emptyList()
+    // "On this device" groups what the scan found: PDFs, then documents, then every other file type.
+    val sections: List<Pair<String, List<NbFileItem>>> = if (device && typeFilter == null) {
+        listOf(
+            ui("PDFs") to files.filter { it.kind == NbFileKind.PDF },
+            ui("Documents") to files.filter { it.kind == NbFileKind.WDOC || it.kind == NbFileKind.TEXT },
+            ui("Other files") to files.filter { it.kind == NbFileKind.OTHER },
+        ).filter { it.second.isNotEmpty() }
+    } else listOf("" to files)
 
     val title = when (mode) {
         NbLibMode.DOCUMENTS -> path.lastOrNull()?.name ?: ui("Documents")
         NbLibMode.PDFS -> ui("PDFs")
         NbLibMode.FAVORITES -> ui("Favorites")
         NbLibMode.RECENT -> ui("Recent")
+        NbLibMode.DEVICE -> ui("On this device")
     }
 
     fun remove(ids: Collection<String>) {
@@ -158,7 +174,7 @@ internal fun NbLibraryScreen(
                         if (mode != NbLibMode.RECENT) {
                             Box {
                                 NbIconButton(NbIcons.Sort, ui("Sort"), { showSort = true })
-                                BluebirdDropdownMenu(showSort, { showSort = false }) {
+                                NbMenu(showSort, { showSort = false }) {
                                     NbSort.values().forEach { s ->
                                         NbMenuItem(ui(s.label), { NbStore.updatePrefs { p -> p.copy(libSort = s) }; showSort = false }, checked = prefs.libSort == s)
                                     }
@@ -167,7 +183,7 @@ internal fun NbLibraryScreen(
                         }
                         Box {
                             NbButton(ui("Add"), { showAdd = true }, accent = true, icon = NbIcons.Plus)
-                            BluebirdDropdownMenu(showAdd, { showAdd = false }) {
+                            NbMenu(showAdd, { showAdd = false }) {
                                 NbMenuItem(ui("Add files…"), { showAdd = false; picker.launch(NbPickerMimeTypes) }, NbIcons.Open)
                                 NbMenuItem(ui("New document"), { showAdd = false; dialog = LibDialog.NewDoc(if (mode == NbLibMode.DOCUMENTS) folderId else null) }, NbIcons.DocPlus)
                                 if (mode == NbLibMode.DOCUMENTS) NbMenuItem(ui("New folder"), { showAdd = false; dialog = LibDialog.NewFolder(folderId) }, NbIcons.FolderPlus)
@@ -189,6 +205,16 @@ internal fun NbLibraryScreen(
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NbSearchBox(query, { query = it }, Modifier.weight(1f), placeholder = ui("Search files and notes"))
             }
+            if (device) {
+                NbScanPanel(Modifier.padding(horizontal = 20.dp))
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NbChip(ui("All"), typeFilter == null, { typeFilter = null })
+                    NbChip("PDF", typeFilter == NbFileKind.PDF, { typeFilter = NbFileKind.PDF })
+                    NbChip(ui("Documents"), typeFilter == NbFileKind.WDOC, { typeFilter = NbFileKind.WDOC })
+                    NbChip(ui("Other files"), typeFilter == NbFileKind.OTHER, { typeFilter = NbFileKind.OTHER })
+                }
+            }
             if (mode == NbLibMode.DOCUMENTS) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NbChip(ui("All"), typeFilter == null, { typeFilter = null })
@@ -208,12 +234,14 @@ internal fun NbLibraryScreen(
                         mode == NbLibMode.FAVORITES -> ui("No favorites yet")
                         mode == NbLibMode.RECENT -> ui("Nothing opened recently")
                         mode == NbLibMode.PDFS -> ui("No PDFs yet")
+                        device -> ui("Nothing here yet")
                         else -> ui("This folder is empty")
                     },
                     subtitle = when {
                         searching -> ui("Try a different search.")
                         mode == NbLibMode.FAVORITES -> ui("Tap the star on a file to keep it here.")
                         mode == NbLibMode.RECENT -> ui("Files you open will show up here.")
+                        device -> ui("Run a scan above to find the PDFs and documents on this device.")
                         else -> ui("Add files from your device or create a new document.")
                     },
                     action = {
@@ -243,18 +271,26 @@ internal fun NbLibraryScreen(
                         }
                         if (files.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { NbSectionTitle(ui("Files")) }
                     }
-                    items(files, key = { it.id }) { file ->
-                        NbFileCard(
-                            file = file, grid = grid, selected = file.id in selected, selecting = selecting,
-                            onClick = { if (selecting) selected = if (file.id in selected) selected - file.id else selected + file.id else onOpen(file.id) },
-                            onLongClick = { selected = if (file.id in selected) selected - file.id else selected + file.id },
-                            onOpen = { onOpen(file.id) },
-                            onFavorite = { NbStore.updateFile(file.id) { it.copy(favorite = !it.favorite) } },
-                            onDetails = { dialog = LibDialog.Details(file.id) },
-                            onRename = { dialog = LibDialog.RenameFile(file.id) },
-                            onMove = { dialog = LibDialog.Move(listOf(file.id)) },
-                            onRemove = { remove(listOf(file.id)) },
-                        )
+                    sections.forEach { (sectionTitle, list) ->
+                        if (sectionTitle.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { NbSectionTitle("$sectionTitle (${list.size})") }
+                        items(list, key = { it.id }) { file ->
+                            NbFileCard(
+                                file = file, grid = grid, selected = file.id in selected, selecting = selecting,
+                                showFolder = device,
+                                onClick = { if (selecting) selected = if (file.id in selected) selected - file.id else selected + file.id else onOpen(file.id) },
+                                onLongClick = { selected = if (file.id in selected) selected - file.id else selected + file.id },
+                                onOpen = { onOpen(file.id) },
+                                onOpenWith = {
+                                    if (!nbOpenExternal(context, file, chooser = true)) toasts.show(ui(context, "No app can open this file"))
+                                },
+                                onFavorite = { NbStore.updateFile(file.id) { it.copy(favorite = !it.favorite) } },
+                                onAddToLibrary = { NbStore.updateFile(file.id) { it.copy(discovered = false) }; toasts.show(ui(context, "Added to Documents")) },
+                                onDetails = { dialog = LibDialog.Details(file.id) },
+                                onRename = { dialog = LibDialog.RenameFile(file.id) },
+                                onMove = { dialog = LibDialog.Move(listOf(file.id)) },
+                                onRemove = { remove(listOf(file.id)) },
+                            )
+                        }
                     }
                 }
             }
@@ -364,7 +400,7 @@ private fun NbFolderCard(folder: NbFolder, grid: Boolean, onClick: () -> Unit, o
             }
             Box {
                 NbIconButton(NbIcons.More, ui("More"), { menu = true }, size = 30.dp, tint = c.text2)
-                BluebirdDropdownMenu(menu, { menu = false }) {
+                NbMenu(menu, { menu = false }) {
                     NbMenuItem(ui("Rename"), { menu = false; onRename() }, NbIcons.Edit)
                     NbMenuItem(ui("Delete folder"), { menu = false; onDelete() }, NbIcons.Trash, destructive = true)
                 }
@@ -379,9 +415,12 @@ private fun NbFileCard(
     grid: Boolean,
     selected: Boolean,
     selecting: Boolean,
+    showFolder: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onOpen: () -> Unit,
+    onOpenWith: () -> Unit,
+    onAddToLibrary: () -> Unit,
     onFavorite: () -> Unit,
     onDetails: () -> Unit,
     onRename: () -> Unit,
@@ -391,6 +430,8 @@ private fun NbFileCard(
     val c = LocalNb.current
     var menu by remember { mutableStateOf(false) }
     val meta = buildString {
+        if (file.missing) append(ui("Missing") + " · ")
+        if (showFolder) nbParentFolder(file)?.let { append(it).append(" · ") }
         append(nbSize(file.size))
         append(" · ")
         append(nbDate(if (file.lastOpened > 0) file.lastOpened else file.added))
@@ -399,8 +440,10 @@ private fun NbFileCard(
     val more: @Composable () -> Unit = {
         Box {
             NbIconButton(NbIcons.More, ui("More"), { menu = true }, size = 30.dp, tint = c.text2, enabled = !selecting)
-            BluebirdDropdownMenu(menu, { menu = false }) {
+            NbMenu(menu, { menu = false }) {
                 NbMenuItem(ui("Open"), { menu = false; onOpen() }, NbIcons.Open)
+                NbMenuItem(ui("Open with…"), { menu = false; onOpenWith() }, NbIcons.Share)
+                if (file.discovered) NbMenuItem(ui("Add to Documents"), { menu = false; onAddToLibrary() }, NbIcons.Plus)
                 NbMenuItem(if (file.favorite) ui("Remove from favorites") else ui("Add to favorites"), { menu = false; onFavorite() }, NbIcons.Star)
                 NbMenuItem(ui("Notes and details"), { menu = false; onDetails() }, NbIcons.Info)
                 NbMenuItem(ui("Rename"), { menu = false; onRename() }, NbIcons.Edit)
@@ -416,7 +459,7 @@ private fun NbFileCard(
     if (grid) {
         NbCard(Modifier.fillMaxWidth(), onClick = onClick, onLongClick = onLongClick, selected = selected, padding = 12.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NbTypeBadge(file.kind, 36.dp)
+                NbFileBadge(file, 36.dp)
                 Spacer(Modifier.weight(1f))
                 star()
                 if (file.note.isNotBlank()) Icon(NbIcons.Note, null, Modifier.padding(start = 6.dp).size(14.dp), tint = c.accent)
@@ -425,15 +468,15 @@ private fun NbFileCard(
             Spacer(Modifier.height(8.dp))
             NbText(file.name, weight = FontWeight.SemiBold, maxLines = 2)
             Spacer(Modifier.height(2.dp))
-            NbText(meta, size = NbType.Caption, color = c.text2, maxLines = 1)
+            NbText(meta, size = NbType.Caption, color = if (file.missing) c.critical else c.text2, maxLines = 1)
         }
     } else {
         NbCard(Modifier.fillMaxWidth(), onClick = onClick, onLongClick = onLongClick, selected = selected, padding = 10.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NbTypeBadge(file.kind, 36.dp)
+                NbFileBadge(file, 36.dp)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     NbText(file.name, weight = FontWeight.SemiBold, maxLines = 1)
-                    NbText(meta, size = NbType.Caption, color = c.text2, maxLines = 1)
+                    NbText(meta, size = NbType.Caption, color = if (file.missing) c.critical else c.text2, maxLines = 1)
                 }
                 star()
                 if (file.note.isNotBlank()) Icon(NbIcons.Note, null, Modifier.padding(start = 6.dp).size(14.dp), tint = c.accent)
@@ -459,7 +502,7 @@ private fun NbFileDetails(file: NbFileItem, onOpen: () -> Unit, onClose: () -> U
                 NbText(value, Modifier.weight(1f), size = NbType.Caption, maxLines = 3)
             }
         }
-        row(ui("Type"), nbKindLabel(file.kind))
+        row(ui("Type"), nbBadgeLabel(file))
         row(ui("Size"), nbSize(file.size))
         row(ui("Location"), location)
         row(ui("Added"), nbFullDate(file.added))

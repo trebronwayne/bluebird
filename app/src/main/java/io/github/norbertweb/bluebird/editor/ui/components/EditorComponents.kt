@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import io.github.norbertweb.bluebird.editor.editor.core.PremiumEditorState
 import io.github.norbertweb.bluebird.editor.ui.theme.EditorColors
 import io.github.norbertweb.bluebird.ui.components.FluentIcon
+import io.github.norbertweb.bluebird.ui.components.BluebirdMenuItem
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.RowScope
@@ -97,11 +96,11 @@ internal fun NotepadTabBar(s: PremiumEditorState, c: EditorColors, onNew: () -> 
                         maxLines = 1,
                         modifier = Modifier.weight(1f)
                     )
-                    Icon(FluentIcon.Close, stringResource(R.string.close), tint = c.secondaryText, modifier = Modifier.size(16.dp).clickable { onClose(index) }.padding(2.dp))
+                    Icon(FluentIcon.Close, stringResource(R.string.close), tint = c.secondaryText, modifier = Modifier.size(22.dp).clip(SwShapes.Control).clickable { onClose(index) }.padding(3.dp))
                 }
             }
         }
-        Icon(FluentIcon.Add, stringResource(R.string.new_tab), tint = c.text, modifier = Modifier.size(40.dp).padding(11.dp).clickable { onNew() })
+        Icon(FluentIcon.Add, stringResource(R.string.new_tab), tint = c.text, modifier = Modifier.size(40.dp).clip(SwShapes.Control).clickable { onNew() }.padding(11.dp))
     }
 }
 
@@ -146,46 +145,51 @@ internal fun NotepadMenuBar(
             MenuItem(stringResource(R.string.reset_zoom), FluentIcon.Restore) { s.updateSettings { copy(fontSize = 14f) } }
         }
         Spacer(Modifier.weight(1f))
-        Icon(FluentIcon.Settings, stringResource(R.string.media_settings), tint = c.text, modifier = Modifier.size(40.dp).padding(11.dp).clickable { s.showSettings = true })
+        Icon(FluentIcon.Settings, stringResource(R.string.media_settings), tint = c.text, modifier = Modifier.size(40.dp).clip(SwShapes.Control).clickable { s.showSettings = true }.padding(11.dp))
     }
 }
 
+/** Lets items close the menu they live in after they run. */
+private val LocalMenuDismiss = androidx.compose.runtime.compositionLocalOf<() -> Unit> { {} }
+
+/**
+ * One menu-bar entry. The popup surface (fill, hairline, shadow, padding, text colour) comes from the shared
+ * [BluebirdDropdownMenu], so the items go straight in: wrapping them in a second surface is what produced the
+ * doubled panels.
+ */
 @Composable
 private fun Menu(label: String, c: EditorColors, content: @Composable () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        Text(label, color = c.text, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 2.dp).clip(SwShapes.Control).clickable { expanded = true }.padding(horizontal = 11.dp, vertical = 8.dp))
-        BluebirdDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            MenuSurface(c) { content() }
+        Text(
+            label, color = c.text, fontSize = 14.sp,
+            modifier = Modifier.padding(horizontal = 2.dp).clip(SwShapes.Control)
+                .background(if (expanded) c.sw.subtleHover else androidx.compose.ui.graphics.Color.Transparent)
+                .clickable { expanded = true }.padding(horizontal = 11.dp, vertical = 8.dp)
+        )
+        BluebirdDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, anchorToParent = true) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalMenuDismiss provides { expanded = false }) { content() }
         }
     }
 }
 
 @Composable
-private fun MenuSurface(c: EditorColors, content: @Composable () -> Unit) {
-    Column(
-        Modifier.widthIn(min = 190.dp)
-            .clip(SwShapes.Flyout)
-            .background(c.sw.flyout)
-            .border(1.dp, c.sw.flyoutStroke, SwShapes.Flyout)
-            .padding(vertical = 4.dp)
-    ) { content() }
-}
-
-@Composable
 private fun MenuItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label, fontSize = 14.sp) },
-        onClick = onClick,
-        leadingIcon = icon?.let { { Icon(it, null, Modifier.size(17.dp)) } }
+    val dismiss = LocalMenuDismiss.current
+    BluebirdMenuItem(
+        text = { Text(label, fontSize = 13.sp) },
+        onClick = { dismiss(); onClick() },
+        leadingIcon = icon?.let { { Icon(it, null, Modifier.size(16.dp)) } }
     )
 }
 
 @Composable
 private fun MenuCheckItem(label: String, checked: Boolean, c: EditorColors, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(if (checked) "✓  $label" else "    $label", fontSize = 14.sp, color = c.text) },
-        onClick = onClick
+    val dismiss = LocalMenuDismiss.current
+    BluebirdMenuItem(
+        text = { Text(label, fontSize = 13.sp) },
+        onClick = { dismiss(); onClick() },
+        leadingIcon = { if (checked) Icon(FluentIcon.Checkmark, null, Modifier.size(16.dp), tint = c.accent) }
     )
 }
 

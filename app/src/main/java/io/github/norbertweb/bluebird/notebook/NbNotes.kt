@@ -49,7 +49,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.norbertweb.bluebird.i18n.ui
-import io.github.norbertweb.bluebird.ui.components.BluebirdDropdownMenu
 
 // ============================================================================================
 // NbNotes.kt — quick notes: text or checklist, colour-coded, pinned, grouped in notebooks.
@@ -145,7 +144,7 @@ private fun NbNotesList(
             actions = {
                 Box {
                     NbIconButton(NbIcons.Sort, ui("Sort"), { showSort = true })
-                    BluebirdDropdownMenu(showSort, { showSort = false }) {
+                    NbMenu(showSort, { showSort = false }) {
                         NbNoteSort.values().forEach { s ->
                             NbMenuItem(ui(s.label), { NbStore.updatePrefs { p -> p.copy(notesSort = s) }; showSort = false }, checked = prefs.notesSort == s)
                         }
@@ -280,7 +279,7 @@ private fun NbNoteEditor(noteId: String, showBack: Boolean, onClose: () -> Unit,
                     NbText(notebook?.name ?: ui("No notebook"), Modifier.padding(horizontal = 8.dp), color = c.text2, maxLines = 1)
                     Icon(NbIcons.ChevronDown, null, Modifier.size(14.dp), tint = c.text3)
                 }
-                BluebirdDropdownMenu(showBooks, { showBooks = false }) {
+                NbMenu(showBooks, { showBooks = false }) {
                     NbMenuItem(ui("No notebook"), { NbStore.updateNote(noteId, touch = false) { it.copy(notebookId = null) }; showBooks = false }, checked = note.notebookId == null)
                     NbStore.notebooks.forEach { nb ->
                         NbMenuItem(nb.name, { NbStore.updateNote(noteId, touch = false) { it.copy(notebookId = nb.id) }; showBooks = false }, checked = note.notebookId == nb.id)
@@ -292,7 +291,7 @@ private fun NbNoteEditor(noteId: String, showBack: Boolean, onClose: () -> Unit,
             NbIconButton(NbIcons.Pin, ui("Pin"), { NbStore.updateNote(noteId, touch = false) { it.copy(pinned = !it.pinned) } }, active = note.pinned)
             Box {
                 NbIconButton(NbIcons.Edit, ui("Colour"), { showColors = true })
-                BluebirdDropdownMenu(showColors, { showColors = false }) {
+                NbMenu(showColors, { showColors = false }) {
                     NbColorDots(note.colorIndex, { i -> NbStore.updateNote(noteId, touch = false) { it.copy(colorIndex = i) }; showColors = false }, Modifier.padding(14.dp))
                 }
             }

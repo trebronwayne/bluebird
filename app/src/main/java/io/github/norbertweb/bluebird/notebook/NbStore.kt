@@ -30,7 +30,7 @@ import java.util.UUID
 // notes, bookmarks) so the actual files stay normal files.
 // ============================================================================================
 
-internal enum class NbFileKind { WDOC, PDF, TEXT }
+internal enum class NbFileKind { WDOC, PDF, TEXT, OTHER }
 
 internal enum class NbSort(val label: String) {
     NAME("Name"), ADDED("Date added"), OPENED("Last opened"), SIZE("Size")
@@ -88,13 +88,33 @@ internal data class NbFileItem(
     val bookmarks: List<Int> = emptyList(),
     val lastPage: Int = 0,
     val pageCount: Int = 0,
+    /** Found by a device scan (as opposed to added or created by the user). */
+    val discovered: Boolean = false,
+    /** The file was not found on disk at the last check. */
+    val missing: Boolean = false,
+    /** File's last-modified time on disk, from the scan. */
+    val modified: Long = 0L,
 )
 
 internal data class NbPrefs(
     val libGrid: Boolean = true,
     val libSort: NbSort = NbSort.OPENED,
     val notesSort: NbNoteSort = NbNoteSort.MODIFIED,
+    val autoScan: Boolean = true,
+    val lastScan: Long = 0L,
+    val scanTotal: Int = 0,
+    val scanAdded: Int = 0,
+    val scanRemoved: Int = 0,
+    val scanMs: Long = 0L,
 )
+
+/** What a scan changed; shown to the user afterwards. */
+internal data class NbScanDiff(
+    val total: Int, val pdfs: Int, val docs: Int, val others: Int,
+    val added: Int, val removed: Int, val updated: Int, val missing: Int, val durationMs: Long,
+)
+
+internal data class NbScanFile(val path: String, val size: Long, val modified: Long, val kind: NbFileKind)
 
 internal object NbStore {
     val notebooks = mutableStateListOf<NbNotebook>()
@@ -103,6 +123,9 @@ internal object NbStore {
     val files = mutableStateListOf<NbFileItem>()
     var prefs by mutableStateOf(NbPrefs())
         private set
+
+    /** Scanned files the user deleted for good: a rescan must not bring them back. */
+    val ignored = mutableStateListOf<String>()
 
     /** Survives the Notebook window closing so a pending save always completes. */
     val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -117,8 +140,24 @@ internal object NbStore {
     fun init(context: Context) {
         if (loaded) return
         root = File(context.applicationContext.filesDir, "notebook").apply { mkdirs() }
-        runCatching { parse(File(root, "notebook.json").takeIf { it.exists() }?.readText().orEmpty()) }
+        val main = File(root, "notebook.json")
+        val backup = File(root, "notebook.json.bak")
+        if (main.exists() && !tryLoad(main)) {
+            // The data file is damaged. Keep it for inspection and fall back to the last good copy.
+            runCatching { main.copyTo(File(root, "notebook.corrupt-${System.currentTimeMillis()}.json"), overwrite = true) }
+            if (!(backup.exists() && tryLoad(backup))) clearAll()
+        }
         loaded = true
+    }
+
+    private fun clearAll() {
+        notebooks.clear(); notes.clear(); folders.clear(); files.clear(); ignored.clear()
+        prefs = NbPrefs()
+    }
+
+    private fun tryLoad(f: File): Boolean {
+        clearAll()
+        return runCatching { parse(f.readText()) }.isSuccess.also { ok -> if (!ok) clearAll() }
     }
 
     // ── persistence ─────────────────────────────────────────────────────────
@@ -127,8 +166,9 @@ internal object NbStore {
         saveJob?.cancel()
         saveJob = ioScope.launch {
             delay(400)
-            val json = withContext(Dispatchers.Main) { toJson() }
-            writeAtomically(json)
+            // Snapshot lists are safe to read from a background thread and their items are immutable,
+            // so a large library (thousands of scanned files) never janks the UI while saving.
+            writeAtomically(toJson())
         }
     }
 
@@ -144,6 +184,8 @@ internal object NbStore {
             val target = File(root, "notebook.json")
             val tmp = File(root, "notebook.json.tmp")
             tmp.writeText(json)
+            // Keep the previous version as a safety net before replacing it.
+            if (target.exists()) runCatching { target.copyTo(File(root, "notebook.json.bak"), overwrite = true) }
             if (!tmp.renameTo(target)) {
                 target.delete()
                 tmp.renameTo(target)
@@ -157,7 +199,14 @@ internal object NbStore {
             put("libGrid", prefs.libGrid)
             put("libSort", prefs.libSort.name)
             put("notesSort", prefs.notesSort.name)
+            put("autoScan", prefs.autoScan)
+            put("lastScan", prefs.lastScan)
+            put("scanTotal", prefs.scanTotal)
+            put("scanAdded", prefs.scanAdded)
+            put("scanRemoved", prefs.scanRemoved)
+            put("scanMs", prefs.scanMs)
         })
+        put("ignored", JSONArray().also { arr -> ignored.forEach { arr.put(it) } })
         put("notebooks", JSONArray().also { arr ->
             notebooks.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("created", it.created)) }
         })
@@ -193,6 +242,7 @@ internal object NbStore {
                     })
                     put("bookmarks", JSONArray().also { a -> f.bookmarks.forEach { a.put(it) } })
                     put("lastPage", f.lastPage); put("pageCount", f.pageCount)
+                    put("discovered", f.discovered); put("missing", f.missing); put("modified", f.modified)
                 })
             }
         })
@@ -209,8 +259,12 @@ internal object NbStore {
                 libGrid = p.optBoolean("libGrid", true),
                 libSort = runCatching { NbSort.valueOf(p.optString("libSort")) }.getOrDefault(NbSort.OPENED),
                 notesSort = runCatching { NbNoteSort.valueOf(p.optString("notesSort")) }.getOrDefault(NbNoteSort.MODIFIED),
+                autoScan = p.optBoolean("autoScan", true),
+                lastScan = p.optLong("lastScan"), scanTotal = p.optInt("scanTotal"),
+                scanAdded = p.optInt("scanAdded"), scanRemoved = p.optInt("scanRemoved"), scanMs = p.optLong("scanMs"),
             )
         }
+        root.optJSONArray("ignored")?.let { a -> for (i in 0 until a.length()) ignored.add(a.getString(i)) }
         root.optJSONArray("notebooks")?.let { a ->
             for (i in 0 until a.length()) a.getJSONObject(i).let {
                 notebooks.add(NbNotebook(it.getString("id"), it.optString("name"), it.optLong("created")))
@@ -258,6 +312,7 @@ internal object NbStore {
                         ownedPath = o.strOrNull("ownedPath"), note = o.optString("note"),
                         pageNotes = pageNotes, bookmarks = bookmarks,
                         lastPage = o.optInt("lastPage"), pageCount = o.optInt("pageCount"),
+                        discovered = o.optBoolean("discovered"), missing = o.optBoolean("missing"), modified = o.optLong("modified"),
                     )
                 )
             }
@@ -393,6 +448,7 @@ internal object NbStore {
     fun deleteFileForever(id: String) {
         val item = fileById(id) ?: return
         item.ownedPath?.let { path -> ioScope.launch { runCatching { File(path).delete() } } }
+        if (item.discovered && item.ownedPath == null && item.uriString !in ignored) ignored.add(item.uriString)
         files.removeAll { it.id == id }
         scheduleSave()
     }
@@ -424,5 +480,84 @@ internal object NbStore {
         notes.filter { it.trashed }.forEach { n -> notes.removeAll { it.id == n.id } }
         files.filter { it.trashed }.forEach { deleteFileForever(it.id) }
         scheduleSave()
+    }
+
+    fun clearIgnored() {
+        ignored.clear()
+        scheduleSave()
+    }
+
+    fun markMissing(id: String, missing: Boolean) = updateFile(id) { if (it.missing == missing) it else it.copy(missing = missing) }
+
+    /**
+     * Merges the result of a device scan into the library (call on the main thread; it is O(n) and fast).
+     *
+     * - New files are added as "discovered".
+     * - Known files get their size/date refreshed.
+     * - Files that are really gone are detected by checking the disk, not by their absence from the
+     *   scan, so a scan that skipped a folder can never wrongly remove anything. A gone file with no
+     *   user data (note, favourite, bookmark, folder) is dropped; one with user data is kept and
+     *   flagged "missing" so nothing the user wrote is lost.
+     */
+    fun applyScan(found: List<NbScanFile>, accessOk: Boolean, elapsedMs: Long): NbScanDiff {
+        val foundByUri = HashMap<String, NbScanFile>(found.size * 2)
+        found.forEach { foundByUri[android.net.Uri.fromFile(File(it.path)).toString()] = it }
+        val ignoredSet = ignored.toHashSet()
+        val seen = HashSet<String>()
+        val next = ArrayList<NbFileItem>(files.size + found.size)
+        var removed = 0
+        var updated = 0
+        var missingCount = 0
+        for (item in files) {
+            val hit = foundByUri[item.uriString]
+            if (hit != null) {
+                seen.add(item.uriString)
+                if (item.size != hit.size || item.modified != hit.modified || item.missing) {
+                    updated++
+                    next.add(item.copy(size = hit.size, modified = hit.modified, missing = false))
+                } else next.add(item)
+                continue
+            }
+            if (!item.uriString.startsWith("file:") || !accessOk) { next.add(item); continue }
+            val path = android.net.Uri.parse(item.uriString).path.orEmpty()
+            if (File(path).exists()) { next.add(if (item.missing) item.copy(missing = false) else item); continue }
+            val userData = item.favorite || item.note.isNotBlank() || item.bookmarks.isNotEmpty() ||
+                item.pageNotes.isNotEmpty() || item.folderId != null || !item.discovered
+            if (item.discovered && !userData) {
+                removed++
+            } else {
+                missingCount++
+                next.add(if (item.missing) item else item.copy(missing = true))
+            }
+        }
+        var added = 0
+        val fresh = ArrayList<NbFileItem>()
+        val now = System.currentTimeMillis()
+        for ((uri, f) in foundByUri) {
+            if (uri in seen || uri in ignoredSet) continue
+            added++
+            fresh.add(
+                NbFileItem(
+                    uriString = uri, name = File(f.path).name, kind = f.kind, discovered = true,
+                    size = f.size, modified = f.modified, added = now,
+                )
+            )
+        }
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            files.clear()
+            files.addAll(fresh.sortedByDescending { it.modified })
+            files.addAll(next)
+        }
+        val live = files.filter { !it.trashed }
+        val diff = NbScanDiff(
+            total = found.size,
+            pdfs = found.count { it.kind == NbFileKind.PDF },
+            docs = found.count { it.kind == NbFileKind.WDOC || it.kind == NbFileKind.TEXT },
+            others = found.count { it.kind == NbFileKind.OTHER },
+            added = added, removed = removed, updated = updated, missing = missingCount, durationMs = elapsedMs,
+        )
+        prefs = prefs.copy(lastScan = now, scanTotal = live.size, scanAdded = added, scanRemoved = removed, scanMs = elapsedMs)
+        scheduleSave()
+        return diff
     }
 }

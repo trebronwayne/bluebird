@@ -100,6 +100,36 @@ internal fun NbHome(
                     }
                 }
 
+                // Scan recommendation: first-time invite, then a weekly nudge to rescan.
+                val lastScan = NbStore.prefs.lastScan
+                if (!NbScanner.running && (lastScan == 0L || NbScanner.isStale())) {
+                    val canScan = NbScanner.hasAccess(context)
+                    val days = ((System.currentTimeMillis() - lastScan) / (24L * 60 * 60 * 1000)).toInt()
+                    NbCard(Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(36.dp).clip(CircleShape).background(c.accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                                Icon(NbIcons.Scan, null, Modifier.size(18.dp), tint = c.accent)
+                            }
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                NbText(
+                                    if (lastScan == 0L) ui("Find all your documents") else ui("Time to rescan"),
+                                    weight = FontWeight.SemiBold,
+                                )
+                                NbText(
+                                    if (lastScan == 0L) ui("Scan this device for PDFs, documents and other files.")
+                                    else ui("Your last scan was") + " $days " + ui("days ago. Files change, so rescan to keep your library accurate."),
+                                    size = NbType.Caption, color = c.text2,
+                                )
+                            }
+                            NbButton(
+                                if (canScan) ui("Scan now") else ui("Set up"),
+                                { if (canScan) nbRunScan(context, toasts); onNavigate(NbSection.DEVICE) },
+                                accent = true,
+                            )
+                        }
+                    }
+                }
+
                 // Continue reading / editing
                 Column {
                     NbSectionTitle(ui("Continue where you left off"))
@@ -144,7 +174,7 @@ internal fun NbHome(
                     val live = NbStore.files.filter { !it.trashed }
                     val stats = listOf(
                         ui("Notes") to NbStore.notes.count { !it.trashed },
-                        ui("Documents") to live.count { it.kind != NbFileKind.PDF },
+                        ui("Documents") to live.count { it.kind == NbFileKind.WDOC || it.kind == NbFileKind.TEXT },
                         "PDF" to live.count { it.kind == NbFileKind.PDF },
                         ui("Favorites") to live.count { it.favorite },
                     )
@@ -180,7 +210,7 @@ private fun NbRecentFileCard(file: NbFileItem, onClick: () -> Unit) {
     val c = LocalNb.current
     NbCard(Modifier.width(210.dp), onClick = onClick, padding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            NbTypeBadge(file.kind, 36.dp)
+            NbFileBadge(file, 36.dp)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 NbText(file.name, weight = FontWeight.SemiBold, maxLines = 1)
                 NbText(nbDate(file.lastOpened), size = NbType.Caption, color = c.text2, maxLines = 1)
@@ -222,7 +252,7 @@ internal fun NbSearchResults(
                     files.forEach { f ->
                         NbCard(Modifier.fillMaxWidth(), onClick = { onOpenFile(f.id) }, padding = 10.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                NbTypeBadge(f.kind, 36.dp)
+                                NbFileBadge(f, 36.dp)
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     NbText(f.name, weight = FontWeight.SemiBold, maxLines = 1)
                                     if (f.note.contains(query, true)) NbText(f.note, size = NbType.Caption, color = c.text2, maxLines = 1)
@@ -282,10 +312,17 @@ internal fun NbTrashScreen(onMenu: (() -> Unit)?) {
                     files.forEach { f ->
                         NbCard(Modifier.fillMaxWidth(), padding = 12.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                NbTypeBadge(f.kind, 32.dp)
+                                NbFileBadge(f, 32.dp)
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                     NbText(f.name, weight = FontWeight.SemiBold, maxLines = 1)
-                                    NbText(if (f.ownedPath != null) ui("Created in Notebook · deleting removes the file") else ui("Library entry only"), size = NbType.Caption, color = c.text2, maxLines = 1)
+                                    NbText(
+                                        when {
+                                            f.ownedPath != null -> ui("Created in Notebook · deleting removes the file")
+                                            f.discovered -> ui("Found by scan · deleting hides it from the library")
+                                            else -> ui("Library entry only")
+                                        },
+                                        size = NbType.Caption, color = c.text2, maxLines = 1,
+                                    )
                                 }
                                 NbIconButton(NbIcons.Restore, ui("Restore"), { NbStore.restoreFile(f.id) }, tint = c.accent)
                                 NbIconButton(NbIcons.Trash, ui("Delete forever"), { NbStore.deleteFileForever(f.id) }, tint = c.critical)

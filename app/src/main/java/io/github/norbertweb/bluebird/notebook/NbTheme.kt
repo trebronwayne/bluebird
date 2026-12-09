@@ -224,5 +224,6 @@ internal object NbIcons {
     val Save: ImageVector by lazy { stroke("save", "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6") }
     val Open: ImageVector by lazy { stroke("open", "M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v2M3 7v11a1 1 0 0 0 1 1h14l3-8H7l-3 8") }
     val Move: ImageVector by lazy { stroke("move", "M4 12h14M13 7l5 5-5 5M4 5v14") }
+    val Scan: ImageVector by lazy { stroke("scan", "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16") }
     val Sidebar: ImageVector by lazy { stroke("sidebar", "M4 5h16v14H4zM9 5v14") }
 }

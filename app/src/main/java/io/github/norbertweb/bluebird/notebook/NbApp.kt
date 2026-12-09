@@ -39,8 +39,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import io.github.norbertweb.bluebird.i18n.ui
-import io.github.norbertweb.bluebird.ui.components.BluebirdDropdownMenu
 import java.io.File
 
 // ============================================================================================
@@ -51,7 +51,7 @@ import java.io.File
 // Opening a PDF or document takes over the whole window (reader / editor) and Back returns.
 // ============================================================================================
 
-internal enum class NbSection { HOME, NOTES, DOCUMENTS, PDFS, RECENT, FAVORITES, TRASH }
+internal enum class NbSection { HOME, NOTES, DOCUMENTS, PDFS, DEVICE, RECENT, FAVORITES, TRASH }
 
 private data class NbNav(
     val section: NbSection = NbSection.HOME,
@@ -72,6 +72,12 @@ fun NotebookApp(isDark: Boolean, initialPath: String = "") {
 
     // Make sure a pending save is written when the window goes away.
     DisposableEffect(Unit) { onDispose { NbStore.flushNow() } }
+
+    // Keep the library in sync: once the user has scanned, rescan quietly (at most once a day).
+    LaunchedEffect(Unit) {
+        delay(1500)
+        if (NbScanner.shouldAutoScan() && NbScanner.hasAccess(context)) nbRunScan(context, toasts, silent = true)
+    }
 
     CompositionLocalProvider(LocalNb provides colors, LocalNbToasts provides toasts) {
         BoxWithConstraints(Modifier.fillMaxSize().background(colors.base).navigationBarsPadding()) {
@@ -100,12 +106,32 @@ private fun NbShell(wide: Boolean, initialPath: String) {
     var renameNotebook by remember { mutableStateOf<NbNotebook?>(null) }
     var deleteNotebook by remember { mutableStateOf<NbNotebook?>(null) }
 
+    /**
+     * The one way every screen opens a file: checks it still exists, sends PDFs to the reader,
+     * documents and text to the editor, and other types to whichever app handles them.
+     */
+    fun openFile(id: String) {
+        val f = NbStore.fileById(id) ?: return
+        if (!nbExists(f)) {
+            NbStore.markMissing(id, true)
+            toasts.show(ui(context, "This file is no longer on the device"), ui(context, "Rescan")) { nbRunScan(context, toasts) }
+            return
+        }
+        if (f.missing) NbStore.markMissing(id, false)
+        if (f.kind == NbFileKind.OTHER) {
+            NbStore.markOpened(id)
+            if (!nbOpenExternal(context, f)) toasts.show(ui(context, "No app can open this file"))
+            return
+        }
+        openFileId = id
+    }
+
     // A file handed to us by the launcher: add it to the library and open it straight away.
     LaunchedEffect(initialPath) {
         if (initialPath.isNotBlank()) {
             val uri = nbResolveUri(initialPath)
             val item = uri?.let { nbImport(context, it, null) }
-            if (item != null) openFileId = item.id
+            if (item != null) openFile(item.id)
             else toasts.show(ui(context, "This file type can't be opened in Notebook"))
         }
     }
@@ -151,19 +177,20 @@ private fun NbShell(wide: Boolean, initialPath: String) {
 
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 when {
-                    query.isNotBlank() -> NbSearchResults(query, { query = it }, menu, ::openNote, { openFileId = it })
+                    query.isNotBlank() -> NbSearchResults(query, { query = it }, menu, ::openNote, ::openFile)
                     else -> when (nav.section) {
                         NbSection.HOME -> NbHome(
                             compact = !wide, query = query, onQuery = { query = it }, onMenu = menu,
-                            onOpenNote = ::openNote, onOpenFile = { openFileId = it }, onNavigate = { go(it) },
+                            onOpenNote = ::openNote, onOpenFile = ::openFile, onNavigate = { go(it) },
                         )
-                        NbSection.NOTES -> NbNotesScreen(nav.notebookId, noteToSelect, menu) { openFileId = it }
+                        NbSection.NOTES -> NbNotesScreen(nav.notebookId, noteToSelect, menu) { openFile(it) }
                         NbSection.DOCUMENTS -> NbLibraryScreen(
-                            NbLibMode.DOCUMENTS, nav.folderId, { f -> nav = nav.copy(folderId = f) }, menu, { openFileId = it },
+                            NbLibMode.DOCUMENTS, nav.folderId, { f -> nav = nav.copy(folderId = f) }, menu, ::openFile,
                         )
-                        NbSection.PDFS -> NbLibraryScreen(NbLibMode.PDFS, null, {}, menu, { openFileId = it })
-                        NbSection.RECENT -> NbLibraryScreen(NbLibMode.RECENT, null, {}, menu, { openFileId = it })
-                        NbSection.FAVORITES -> NbLibraryScreen(NbLibMode.FAVORITES, null, {}, menu, { openFileId = it })
+                        NbSection.PDFS -> NbLibraryScreen(NbLibMode.PDFS, null, {}, menu, ::openFile)
+                        NbSection.DEVICE -> NbLibraryScreen(NbLibMode.DEVICE, null, {}, menu, ::openFile)
+                        NbSection.RECENT -> NbLibraryScreen(NbLibMode.RECENT, null, {}, menu, ::openFile)
+                        NbSection.FAVORITES -> NbLibraryScreen(NbLibMode.FAVORITES, null, {}, menu, ::openFile)
                         NbSection.TRASH -> NbTrashScreen(menu)
                     }
                 }
@@ -283,6 +310,10 @@ private fun NbPane(
         NbNavItem(NbIcons.Note, ui("Notes"), isIn(NbSection.NOTES) && nav.notebookId == null, badge = noteCount) { onGo(NbSection.NOTES, null, null) }
         NbNavItem(NbIcons.Doc, ui("Documents"), isIn(NbSection.DOCUMENTS) && nav.folderId == null) { onGo(NbSection.DOCUMENTS, null, null) }
         NbNavItem(NbIcons.Pages, "PDF", isIn(NbSection.PDFS)) { onGo(NbSection.PDFS, null, null) }
+        NbNavItem(
+            NbIcons.Scan, ui("On this device"), isIn(NbSection.DEVICE),
+            badge = NbStore.files.count { !it.trashed && it.discovered },
+        ) { onGo(NbSection.DEVICE, null, null) }
         NbNavItem(NbIcons.Restore, ui("Recent"), isIn(NbSection.RECENT)) { onGo(NbSection.RECENT, null, null) }
         NbNavItem(NbIcons.Star, ui("Favorites"), isIn(NbSection.FAVORITES)) { onGo(NbSection.FAVORITES, null, null) }
 
@@ -297,7 +328,7 @@ private fun NbPane(
                     trailing = {
                         Box {
                             NbIconButton(NbIcons.More, ui("More"), { menu = true }, size = 28.dp, tint = c.text3)
-                            BluebirdDropdownMenu(menu, { menu = false }) {
+                            NbMenu(menu, { menu = false }) {
                                 NbMenuItem(ui("Rename"), { menu = false; onRenameNotebook(nb) }, NbIcons.Edit)
                                 NbMenuItem(ui("Delete notebook"), { menu = false; onDeleteNotebook(nb) }, NbIcons.Trash, destructive = true)
                             }

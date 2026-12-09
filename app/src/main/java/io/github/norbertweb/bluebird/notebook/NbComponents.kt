@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,6 +51,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.norbertweb.bluebird.ui.components.BluebirdDropdownMenu
+import io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily
 import kotlinx.coroutines.delay
 
 // ============================================================================================
@@ -307,7 +310,70 @@ internal fun NbDialog(
     }
 }
 
-/** Row for use inside BluebirdDropdownMenu. */
+
+/**
+ * Drop-down menu. Use this instead of BluebirdDropdownMenu directly.
+ *
+ * The launcher draws menu content in its own overlay layer (MenuHost), which is a different
+ * composition from the Notebook window, so CompositionLocals such as LocalNb are NOT inherited
+ * there. Without re-providing them, menu text fell back to the light palette and looked faded on
+ * the dark menu surface. We capture the values here and provide them again inside the menu.
+ */
+@Composable
+internal fun NbMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (!expanded) return
+    val colors = LocalNb.current
+    val compact = LocalNbCompact.current
+    val toasts = LocalNbToasts.current
+    val font = LocalBluebirdFontFamily.current
+    BluebirdDropdownMenu(expanded, onDismiss) {
+        CompositionLocalProvider(
+            LocalNb provides colors,
+            LocalNbCompact provides compact,
+            LocalNbToasts provides toasts,
+            LocalBluebirdFontFamily provides font,
+        ) {
+            content()
+        }
+    }
+}
+
+/** Windows 11 style toggle switch. */
+@Composable
+internal fun NbSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val c = LocalNb.current
+    Box(
+        modifier
+            .width(40.dp).height(20.dp)
+            .clip(CircleShape)
+            .background(if (checked) c.accent else Color.Transparent)
+            .border(1.dp, if (checked) c.accent else c.controlStrong, CircleShape)
+            .clickable(role = Role.Switch) { onChange(!checked) },
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier.padding(horizontal = 4.dp).size(if (checked) 12.dp else 12.dp).clip(CircleShape)
+                .background(if (checked) c.onAccent else c.controlStrong),
+        )
+    }
+}
+
+/** Badge for a library file: PDF / DOC / TXT, or the extension for other document types. */
+@Composable
+internal fun NbFileBadge(file: NbFileItem, size: Dp = 40.dp, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(size).clip(RoundedCornerShape(8.dp)).background(nbBadgeColor(file)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            nbBadgeLabel(file),
+            style = nbStyle(NbType.Caption, Color.White, FontWeight.Bold).copy(fontSize = (size.value * 0.28f).sp),
+            maxLines = 1,
+        )
+    }
+}
+
+/** Row for use inside NbMenu. */
 @Composable
 internal fun NbMenuItem(
     text: String,

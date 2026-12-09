@@ -43,7 +43,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.norbertweb.bluebird.i18n.ui
-import io.github.norbertweb.bluebird.ui.components.BluebirdDropdownMenu
 import io.github.norbertweb.bluebird.wordprocessor.BuiltInStyles
 import io.github.norbertweb.bluebird.wordprocessor.ParagraphBlock
 import io.github.norbertweb.bluebird.wordprocessor.SimpleDocumentEditor
@@ -88,11 +87,17 @@ internal fun NbDocEditor(fileId: String, onBack: () -> Unit) {
 
     var doc by remember(fileId) { mutableStateOf<WordDocument?>(null) }
     var failed by remember(fileId) { mutableStateOf(false) }
+    var tooLarge by remember(fileId) { mutableStateOf(false) }
 
     LaunchedEffect(fileId) {
         NbStore.markOpened(fileId)
         val bytes = withContext(Dispatchers.IO) { nbReadBytes(context, item) }
+        val limit = if (item.kind == NbFileKind.TEXT) 1_500_000 else 20_000_000
         if (bytes == null) {
+            failed = true
+        } else if (bytes.size > limit) {
+            // A multi-megabyte text box would freeze the editor; hand it to another app instead.
+            tooLarge = true
             failed = true
         } else {
             val loaded = withContext(Dispatchers.Default) {
@@ -108,10 +113,17 @@ internal fun NbDocEditor(fileId: String, onBack: () -> Unit) {
         failed -> Column(Modifier.fillMaxSize().background(c.base)) {
             NbDocBar(item.name, onBack) {}
             NbEmptyState(
-                icon = NbIcons.Doc, title = ui("Couldn't open this file"),
-                subtitle = ui("It may have been moved or deleted, or the app no longer has permission to read it."),
+                icon = NbIcons.Doc,
+                title = if (tooLarge) ui("This file is too large to edit here") else ui("Couldn't open this file"),
+                subtitle = if (tooLarge) ui("Open it in another app instead.")
+                else ui("It may have been moved or deleted, or the app no longer has permission to read it."),
                 modifier = Modifier.weight(1f),
-                action = { NbButton(ui("Remove from library"), { NbStore.trashFile(fileId); onBack() }) },
+                action = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (tooLarge) NbButton(ui("Open with…"), { nbOpenExternal(context, item, chooser = true) }, accent = true)
+                        NbButton(ui("Remove from library"), { NbStore.trashFile(fileId); onBack() })
+                    }
+                },
             )
         }
         else -> Column(Modifier.fillMaxSize().background(c.base)) {
@@ -332,7 +344,7 @@ private fun NbDocEditorBody(fileId: String, doc: WordDocument, onBack: () -> Uni
             NbIconButton(NbIcons.Save, ui("Save now"), { scope.launch { saveNow() } })
             Box {
                 NbIconButton(NbIcons.More, ui("More"), { showMore = true })
-                BluebirdDropdownMenu(showMore, { showMore = false }) {
+                NbMenu(showMore, { showMore = false }) {
                     NbMenuItem(ui("Share as text"), { showMore = false; shareText() }, NbIcons.Share)
                     NbMenuItem(ui("Save a copy…"), { showMore = false; copyLauncher.launch(if (isText) item.name else item.name.substringBeforeLast('.') + ".wdoc") }, NbIcons.Open)
                     if (!isText) NbMenuItem(ui("Export as .txt"), { showMore = false; textLauncher.launch(item.name.substringBeforeLast('.') + ".txt") }, NbIcons.Doc)
@@ -351,7 +363,7 @@ private fun NbDocEditorBody(fileId: String, doc: WordDocument, onBack: () -> Uni
                 Box {
                     val label = BuiltInStyles.byId(paragraphAt(editor.value.selection.start)?.styleId ?: "normal").name
                     NbButton(label, { showStyles = true }, Modifier.width(118.dp).padding(horizontal = 4.dp))
-                    BluebirdDropdownMenu(showStyles, { showStyles = false }) {
+                    NbMenu(showStyles, { showStyles = false }) {
                         listOf("normal", "title", "subtitle", "heading1", "heading2", "heading3", "quote").forEach { id ->
                             NbMenuItem(BuiltInStyles.byId(id).name, { applyParagraphStyle(id) })
                         }
