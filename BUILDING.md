@@ -10,11 +10,11 @@
 ## Clone & Open
 
 ```bash
-git clone https://github.com/norbert-web/bluebird.git
+git clone https://github.com/trebronwayne/bluebird.git
 cd bluebird
 ```
 
-Open in Android Studio (**File → Open**, select the `Bluebird/` folder), wait for Gradle sync, then run on a device or emulator.
+Open the repository folder in Android Studio (**File → Open**), wait for Gradle sync, then run on a device or emulator.
 
 ## Set as Default Launcher
 
