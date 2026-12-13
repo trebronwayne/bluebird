@@ -12,26 +12,9 @@
 
 <br/>
 
-<!-- One portrait shot + two landscape shots: a table keeps every image at its real proportions. -->
-<table>
-  <tr>
-    <td rowspan="2" width="34%" align="center" valign="middle">
-      <img src="screenshots/desktop.png" alt="Bluebird desktop in portrait" width="100%"><br/>
-      <sub><b>Desktop</b></sub>
-    </td>
-    <td width="66%" align="center">
-      <img src="screenshots/startmenu.png" alt="Bluebird Start menu" width="100%"><br/>
-      <sub><b>Start menu</b></sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="66%" align="center">
-      <img src="screenshots/explorer.png" alt="Bluebird File Explorer window" width="100%"><br/>
-      <sub><b>File Explorer</b></sub>
-    </td>
-  </tr>
-</table>
+<img src="docs/bluebird-demo.gif" alt="Bluebird in action: Start menu, widgets, File Explorer, Program Manager, built-in apps, portrait and landscape rotation, Open World, and shutdown" width="100%">
 
+<br/>
 <br/>
 
 [**Download**](https://github.com/trebronwayne/bluebird/releases/latest) &nbsp;·&nbsp; [**Features**](FEATURES.md) &nbsp;·&nbsp; [**Build it**](BUILDING.md) &nbsp;·&nbsp; [**Changelog**](CHANGELOG.md)
