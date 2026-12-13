@@ -5,10 +5,10 @@
 ### A full Windows 11 desktop experience — on Android.
 
 [![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B-brightgreen?style=flat-square&logo=android)](https://android.com)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.0.0-7F52FF?style=flat-square&logo=kotlin)](https://kotlinlang.org)
-[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-2024.08-4285F4?style=flat-square&logo=jetpackcompose)](https://developer.android.com/jetpack/compose)
-[![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
-[![Release](https://img.shields.io/badge/Release-v2.0-success?style=flat-square)](https://github.com/norbert-web/bluebird/releases)
+[![Language](https://img.shields.io/badge/Language-Kotlin-7F52FF?style=flat-square&logo=kotlin)](https://kotlinlang.org)
+[![License](https://img.shields.io/badge/License-Apache--2.0-blue?style=flat-square)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/trebronwayne/bluebird?style=flat-square)](https://github.com/trebronwayne/bluebird/releases/latest)
+[![Build Signed Release APK](https://github.com/trebronwayne/bluebird/actions/workflows/build-release.yml/badge.svg?branch=master)](https://github.com/trebronwayne/bluebird/actions/workflows/build-release.yml)
 
 <br/>
 
@@ -34,7 +34,7 @@
 
 <br/>
 
-[**Download**](https://github.com/norbert-web/bluebird/releases/latest) &nbsp;·&nbsp; [**Features**](FEATURES.md) &nbsp;·&nbsp; [**Build it**](BUILDING.md) &nbsp;·&nbsp; [**Changelog**](CHANGELOG.md)
+[**Download**](https://github.com/trebronwayne/bluebird/releases/latest) &nbsp;·&nbsp; [**Features**](FEATURES.md) &nbsp;·&nbsp; [**Build it**](BUILDING.md) &nbsp;·&nbsp; [**Changelog**](CHANGELOG.md)
 
 </div>
 
@@ -58,15 +58,17 @@ See **[FEATURES.md](FEATURES.md)** for the full list.
 
 ## Get Started
 
+**Want to try Bluebird?** [Download the latest APK](https://github.com/trebronwayne/bluebird/releases/latest) and install it on an Android 8.0+ device. Bluebird is a home-screen launcher; Android will ask you to set it as your default launcher.
+
+To build from source instead:
+
 ```bash
-git clone https://github.com/norbert-web/bluebird.git
+git clone https://github.com/trebronwayne/bluebird.git
 cd bluebird
 ./gradlew installDebug
 ```
 
-Then set Bluebird as your default launcher when prompted. Full build/signing instructions, permissions, and known limitations: **[BUILDING.md](BUILDING.md)**.
-
-**[Download the latest release →](https://github.com/norbert-web/bluebird/releases/latest)**
+Full build/signing instructions, permissions, and known limitations: **[BUILDING.md](BUILDING.md)**.
 
 ---
 
@@ -85,23 +87,23 @@ Then set Bluebird as your default launcher when prompted. Full build/signing ins
 
 ## Contributing
 
-Contributions are welcome — see **[CONTRIBUTING.md](CONTRIBUTING.md)** for setup and guidelines. Quick version: fork, branch, keep composables small and stateless (mutations go through `LauncherViewModel`), open a PR.
+Contributions are welcome, including testing on different Android devices, clear bug reports, documentation, and code. **[Browse good first issues](https://github.com/trebronwayne/bluebird/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)** or read **[CONTRIBUTING.md](CONTRIBUTING.md)** to get started. Bug reports are most useful with your device model, Android version, and steps to reproduce.
 
 ## Credits
 
 Built with [Jetpack Compose](https://developer.android.com/jetpack/compose), [Media3](https://developer.android.com/media/media3), [Coil](https://coil-kt.github.io/coil/), [Haze](https://github.com/chrisbanes/haze), and [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons). Design language inspired by [Windows 11](https://www.microsoft.com/en-us/windows/windows-11).
 
-<a href="https://github.com/norbert-web/bluebird/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=norbert-web/bluebird" />
+<a href="https://github.com/trebronwayne/bluebird/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=trebronwayne/bluebird" />
 </a>
 
 ## License
 
-Apache 2.0 — see [LICENSE](LICENSE).
+Apache License 2.0 — see [LICENSE](LICENSE).
 
 ## Contact
 
-[Issues](https://github.com/norbert-web/bluebird/issues) · [Discussions](https://github.com/norbert-web/bluebird/discussions) · trebronwayne@gmail.com
+[Report a bug or request a feature](https://github.com/trebronwayne/bluebird/issues) · trebronwayne@gmail.com
 
 <div align="center">
 
