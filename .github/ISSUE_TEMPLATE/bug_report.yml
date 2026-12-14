@@ -1,0 +1,74 @@
+name: Bug report
+description: Something in Bluebird is broken or behaves unexpectedly
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Please search the [existing issues](https://github.com/trebronwayne/bluebird/issues) first. **Do not post security problems here**; see [SECURITY.md](https://github.com/trebronwayne/bluebird/blob/master/SECURITY.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Start menu
+        2. Tap …
+        3. See the problem
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Bluebird version
+      description: Settings → About and feedback
+      placeholder: "2.4.9"
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where did you install Bluebird from?
+      options:
+        - GitHub release
+        - F-Droid
+        - IzzyOnDroid
+        - Uptodown
+        - Built from source
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: "Samsung Galaxy A14, Android 14"
+    validations:
+      required: true
+  - type: dropdown
+    id: theme
+    attributes:
+      label: Theme mode in use
+      options:
+        - System
+        - Light
+        - Dark
+        - Not sure
+  - type: textarea
+    id: logs
+    attributes:
+      label: Crash report or logs
+      description: If Bluebird showed a "Bluebird crashed" window, paste the copied details here. Remove anything private first.
+      render: shell
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or screen recording
+      description: Drag files into this box.

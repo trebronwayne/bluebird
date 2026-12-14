@@ -1,0 +1,19 @@
+Bluebird is a home screen launcher that turns your phone into a Windows 11 style desktop. Every window, icon and menu is built from scratch in Jetpack Compose, so it is a real desktop experience and not a themed wallpaper.
+
+<b>Desktop</b>
+• Floating, draggable, resizable windows with a taskbar that follows your running apps
+• Start menu, search, widgets, notification centre and Windows 11 style toast notifications
+• Mica and Acrylic blur tinted by your own wallpaper
+• Layout that scales to the real size of your screen, so it works one-handed in portrait
+
+<b>Built-in apps</b>
+• File Explorer backed by the real Android filesystem, with a recycle bin
+• Terminal, rich-text word processor, media player and browser
+• Install your own HTML, CSS and JavaScript apps as desktop programs with the BPK format
+
+<b>Privacy</b>
+• No ads, no analytics, no trackers and no Google services
+• Nothing is sent anywhere automatically. If Bluebird crashes, it shows a window where you can choose to email the report to the developer
+• Open source under the Apache 2.0 licence
+
+Requires Android 8.0 or newer. Set Bluebird as your home app to use it.

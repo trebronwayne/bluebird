@@ -49,13 +49,13 @@ If you send feedback, suggestions or bug reports, you grant us a worldwide, perp
 
 ## 8. Third-party services
 
-Some features rely on third-party services (for example Google Firebase, OpenWeatherMap, Stooq, BBC News and GitHub). Your use of those services is subject to their own terms and policies. We do not control them and are not responsible for their availability, accuracy or conduct. Weather, market and news information is provided for general information only and **must not be relied upon for financial, safety or other critical decisions**.
+Some features rely on third-party services (for example GitHub, which hosts the Bluebird Store catalog). Your use of those services is subject to their own terms and policies. We do not control them and are not responsible for their availability, accuracy or conduct. Information from those services is provided for general information only and **must not be relied upon for financial, safety or other critical decisions**.
 
 ## 9. Intellectual property and trademarks
 
 9.1 The Bluebird name, logo and original materials are owned by their respective creators and licensed as described in Section 2.
 
-9.2 **Third-party marks.** Bluebird's interface and its sample installers are *inspired by* the look and feel of familiar desktop software. "Windows", "Windows 11" and "Segoe" are trademarks of Microsoft Corporation. "InstallShield", "Inno Setup", "Unity" and other names are trademarks of their respective owners. **Bluebird is an independent project and is not affiliated with, endorsed by or sponsored by Microsoft or any of these companies.** Any such names appear only to describe design inspiration.
+9.2 **Third-party marks.** Bluebird's interface and its sample installers are *inspired by* the look and feel of familiar desktop software. "Windows", "Windows 11" and "Segoe" are trademarks of Microsoft Corporation. "InstallShield", "Inno Setup", "Unity" and other names are trademarks of their respective owners. **Bluebird is an independent project and is not affiliated with, endorsed by or sponsored by Microsoft or any of these companies.** Any such names appear only to describe design inspiration. The same notice is shown in a Disclaimer window the first time Bluebird starts, and can be reopened from Settings → About and feedback.
 
 9.3 You must not use the Service in a way that infringes another party's intellectual property.
 

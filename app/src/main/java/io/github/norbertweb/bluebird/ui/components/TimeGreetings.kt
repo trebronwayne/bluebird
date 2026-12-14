@@ -1,11 +1,10 @@
 package io.github.norbertweb.bluebird.ui.components
 
-import com.trebronwayne.aubree.AubreeState
 import java.util.Calendar
 import kotlin.random.Random
 
-/** A greeting and the Aubree mood that goes with it. [text] is English; show it through ui(). */
-data class TimeGreeting(val text: String, val aubree: AubreeState)
+/** A greeting for the time of day (used by the clock widget). [text] is English; show it through ui(). */
+data class TimeGreeting(val text: String)
 
 /**
  * Friendly greetings for the time of day: Night owl, Late night, Good evening and many more.
@@ -80,7 +79,6 @@ object TimeGreetings {
                 Calendar.SATURDAY, Calendar.SUNDAY -> pool += weekend
             }
         }
-        val mood = if (hour >= 22 || hour <= 4) AubreeState.SLEEPY else AubreeState.WELCOME
-        return TimeGreeting(pool.random(random), mood)
+        return TimeGreeting(pool.random(random))
     }
 }

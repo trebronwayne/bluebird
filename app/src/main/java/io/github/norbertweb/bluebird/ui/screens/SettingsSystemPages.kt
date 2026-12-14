@@ -25,7 +25,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,13 +55,10 @@ import fluent.ui.system.icons.regular.Shield
 import fluent.ui.system.icons.regular.ShieldCheckmark
 import fluent.ui.system.icons.regular.Speaker2
 import io.github.norbertweb.bluebird.AppLinks
-import io.github.norbertweb.bluebird.BackgroundJobs
-import io.github.norbertweb.bluebird.FeedbackOutbox
+import io.github.norbertweb.bluebird.DeveloperContact
+import io.github.norbertweb.bluebird.FeedbackMailer
 import io.github.norbertweb.bluebird.R
-import io.github.norbertweb.bluebird.UpdateCheckResult
-import io.github.norbertweb.bluebird.UpdateChecker
-import io.github.norbertweb.bluebird.UpdateNotifier
-import io.github.norbertweb.bluebird.UpdatePrefs
+import io.github.norbertweb.bluebird.crash.CrashReporter
 import io.github.norbertweb.bluebird.i18n.ui
 import io.github.norbertweb.bluebird.ui.components.DesktopPreferences
 import io.github.norbertweb.bluebird.ui.components.NotificationSound
@@ -70,7 +66,7 @@ import kotlinx.coroutines.launch
 
 // ─────────────────────────────────────────────────────────────────────────────
 // System (+ default launcher / notifications / support / about), Accounts, Privacy & security,
-// Bluebird Update (+ feedback). Behaviour is the original's; only the presentation changed.
+// About (version) + feedback. Bluebird never checks for updates; updates come from F-Droid, IzzyOnDroid or GitHub.
 // ─────────────────────────────────────────────────────────────────────────────
 
 private fun copyText(ctx: Context, label: String, text: String) {
@@ -163,9 +159,19 @@ private fun LauncherPage(a: ScreenArgs) {
 @Composable
 private fun NotificationsPage(a: ScreenArgs) {
     val ctx = a.ctx
-    // Notification sound: on by default, turned off here.
+    // Pop-ups are OFF by default and turned on here. The sound only matters while pop-ups are on.
+    var toastsOn by remember { mutableStateOf(DesktopPreferences(ctx).notificationToasts) }
     var soundOn by remember { mutableStateOf(DesktopPreferences(ctx).notificationSound) }
     SwStack {
+        SwToggleCard(
+            a, ui("Notification pop-ups"), toastsOn,
+            onToggle = {
+                toastsOn = !toastsOn
+                DesktopPreferences(ctx).notificationToasts = toastsOn
+            },
+            description = ui("Show a small pop-up for Bluebird's own notifications, tips and battery alerts. Off by default."),
+            icon = FluentIcons.Regular.Alert
+        )
         SwToggleCard(
             a, ui("Notification sound"), soundOn,
             onToggle = {
@@ -306,127 +312,62 @@ internal fun AccountsPage(a: ScreenArgs) {
 
 @Composable
 internal fun PrivacyPage(a: ScreenArgs) {
-    val on = a.uiState?.usageDiagnostics ?: true
+    val ctx = a.ctx
+    // A crash report is only ever stored on this device. Opening it again sends nothing.
+    val hasCrashReport = remember { CrashReporter.hasReport(ctx) }
     SwSection(a, stringResource(R.string.data_diagnostics)) {
-        SwToggleCard(
-            a, stringResource(R.string.usage_diagnostics), on,
-            onToggle = { a.vm?.setUsageDiagnostics(!on) },
-            description = stringResource(R.string.send_anonymous_crash_reports_and_usage),
-            icon = FluentIcons.Regular.DataTrending
+        SwInfoBar(
+            a,
+            title = ui("Bluebird collects no data"),
+            text = ui("There is no analytics, no tracking and no crash-reporting service in Bluebird. Your settings, files and apps stay on this device.")
+        )
+        SwCard(
+            a, ui("Last crash report"),
+            description = if (hasCrashReport) {
+                ui("Bluebird saved details about its last crash on this device. Open them to read the report or email it to the developer.")
+            } else {
+                ui("Bluebird has not crashed. If it ever does, you can email the details to the developer. Nothing is sent automatically.")
+            },
+            icon = FluentIcons.Regular.Bug,
+            chevron = hasCrashReport,
+            onClick = if (hasCrashReport) ({ CrashReporter.open(ctx) }) else null
         )
     }
 }
 
-// ── Bluebird Update (+ Send feedback) ────────────────────────────────────────
+// ── About + Send feedback ────────────────────────────────────────────────────
 
 @Composable
-internal fun UpdatePage(a: ScreenArgs) {
+internal fun FeedbackHubPage(a: ScreenArgs) {
     when (a.subParts.firstOrNull()) {
         "feedback" -> FeedbackPage(a)
-        else -> UpdateMain(a)
+        else -> FeedbackHubMain(a)
     }
 }
 
 @Composable
-private fun UpdateMain(a: ScreenArgs) {
+private fun FeedbackHubMain(a: ScreenArgs) {
     val ctx = a.ctx
-    val scope = rememberCoroutineScope()
-
-    // Bluebird checks once a day in the background. As soon as it finds a newer version it STOPS checking and
-    // reminds you (with the download link from Firebase) until you install it.
-    var isChecking by remember { mutableStateOf(false) }
-    var checkFailed by remember { mutableStateOf(false) }
-    var pendingName by remember { mutableStateOf(UpdatePrefs.pendingName(ctx)) }
-    var pendingNotes by remember { mutableStateOf(UpdatePrefs.pendingNotes(ctx)) }
-    var pendingUrl by remember { mutableStateOf(UpdatePrefs.pendingUrl(ctx)) }
-    var updatePending by remember { mutableStateOf(UpdatePrefs.isUpdatePending(ctx)) }
-    var checkedOnce by remember { mutableStateOf(false) }
-
-    fun runCheck() {
-        if (isChecking) return
-        isChecking = true; checkFailed = false
-        scope.launch {
-            // minFetch 0: the person asked, so look right now (the daily job stays throttled).
-            when (val r = UpdateChecker.check(ctx, minFetchSeconds = 0L)) {
-                is UpdateCheckResult.Available -> {
-                    pendingName = r.versionName; pendingNotes = r.notes; pendingUrl = r.url
-                    updatePending = true
-                    UpdateNotifier.post(ctx)
-                }
-                UpdateCheckResult.UpToDate -> { updatePending = false }
-                UpdateCheckResult.Failed -> checkFailed = true
-            }
-            checkedOnce = true
-            isChecking = false
-        }
-    }
-    // Opening this page checks once, but only while no update is known (otherwise checking has stopped).
-    LaunchedEffect(Unit) { if (!updatePending) runCheck() }
-
-    val pkgInfo = remember(ctx) { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull() }
-    val version = pkgInfo?.versionName ?: "1.0"
-
-    val headline = when {
-        isChecking -> stringResource(R.string.checking)
-        updatePending -> stringResource(R.string.update_available)
-        checkFailed -> stringResource(R.string.couldnt_check)
-        checkedOnce -> stringResource(R.string.up_to_date)
-        else -> ui("Bluebird Update")
-    }
-    val statusTint = when {
-        updatePending -> a.w.accent
-        checkFailed -> a.w.critical
-        checkedOnce && !isChecking -> a.w.success
-        else -> a.w.text2
+    val version = remember(ctx) {
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "1.0"
     }
 
     SwStack {
         SwCard(
-            a, headline,
+            a, ui("Bluebird"),
             description = stringResource(R.string.current_version) + ": " + version,
-            leading = {
-                if (isChecking) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = a.w.accent)
-                } else {
-                    Icon(
-                        when {
-                            updatePending -> FluentIcons.Regular.ArrowDownload
-                            checkFailed -> FluentIcons.Regular.Dismiss
-                            checkedOnce -> FluentIcons.Regular.Checkmark
-                            else -> FluentIcons.Regular.ArrowSync
-                        },
-                        null, tint = statusTint, modifier = Modifier.size(24.dp)
-                    )
-                }
-            },
-            stack = true
-        ) {
-            if (updatePending) {
-                SwButton(a, stringResource(R.string.download), {
-                    ctx.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(pendingUrl.ifBlank { AppLinks.STORE_URL })).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }, accent = true, minWidth = 120.dp)
-            } else {
-                SwButton(a, stringResource(R.string.check_again), { runCheck() }, enabled = !isChecking, icon = FluentIcons.Regular.ArrowClockwise, minWidth = 120.dp)
-            }
-        }
-        if (updatePending) {
-            SwInfoBar(
-                a,
-                title = if (pendingName.isNotBlank()) stringResource(R.string.version_is_available, pendingName) else ui("A new version is available"),
-                text = (if (pendingNotes.isNotBlank()) pendingNotes + "\n\n" else "") +
-                    ui("Bluebird has stopped checking and will remind you daily until you update.")
-            )
-        } else {
-            SwHint(a, ui("Bluebird also checks once a day on its own."))
-        }
-    }
-
-    SwSection(a, ui("More options")) {
+            icon = FluentIcons.Regular.Info
+        )
         SwCard(
-            a, stringResource(R.string.send_feedback), description = stringResource(R.string.report_a_bug_or_share_an_idea_it_goes),
+            a, stringResource(R.string.send_feedback),
+            description = ui("Report a bug or share an idea. It opens an email to the developer."),
             icon = FluentIcons.Regular.Edit, chevron = true, onClick = { a.onSub("feedback") }
+        )
+        SwCard(
+            a, ui("Legal disclaimer"),
+            description = ui("Not affiliated with Microsoft, trademarks, warranty and privacy"),
+            icon = FluentIcons.Regular.Shield, chevron = true,
+            onClick = { a.vm?.openWindow(io.github.norbertweb.bluebird.LauncherScreen.DISCLAIMER) }
         )
     }
 }
@@ -434,36 +375,23 @@ private fun UpdateMain(a: ScreenArgs) {
 @Composable
 private fun FeedbackPage(a: ScreenArgs) {
     val ctx = a.ctx
-    val scope = rememberCoroutineScope()
 
-    // Feedback is saved on the device first and delivered when there is a network (see FeedbackOutbox), so a bad
-    // connection never loses it and never leaves the form stuck.
+    // Bluebird has no server. "Email feedback" opens the person's own email app with a message to the developer
+    // already written, so they can read it and decide whether to press Send there.
     var category by remember { mutableStateOf("Bug") }
     var message by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var isSending by remember { mutableStateOf(false) }
-    // null = idle, "sent" = confirmed by the server, "queued" = saved, will deliver later
+    // null = idle, "opened" = the email app was opened, "noapp" = no email app is installed
     var outcome by remember { mutableStateOf<String?>(null) }
-    var waiting by remember { mutableStateOf(FeedbackOutbox.pending(ctx).size) }
 
     fun send() {
-        val item = FeedbackOutbox.create(ctx, message, email, category)
-        FeedbackOutbox.enqueue(ctx, item)
-        isSending = true; outcome = null
-        scope.launch {
-            val delivered = FeedbackOutbox.trySend(ctx, item)
-            isSending = false
-            waiting = FeedbackOutbox.pending(ctx).size
-            if (delivered) { outcome = "sent"; message = ""; email = "" }
-            else { outcome = "queued"; message = ""; email = ""; BackgroundJobs.flushFeedbackSoon(ctx) }
-        }
+        outcome = if (FeedbackMailer.composeFeedback(ctx, category, message)) "opened" else "noapp"
     }
 
     SwStack {
         SwDropdownCard(
             a, ui("Feedback type"), listOf("Bug", "Idea", "Other"), category,
             onSelect = { category = it },
-            description = stringResource(R.string.report_a_bug_or_share_an_idea_it_goes),
+            description = ui("Report a bug or share an idea. It opens an email to the developer."),
             icon = FluentIcons.Regular.Edit,
             label = { ui(it) }
         )
@@ -476,49 +404,24 @@ private fun FeedbackPage(a: ScreenArgs) {
                 placeholder = stringResource(R.string.whats_on_your_mind), singleLine = false, minHeight = 120.dp
             )
             SwText("${message.length}/1000", a, Modifier.fillMaxWidth(), type = SwType.Caption, color = a.w.text3, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-            SwTextBox(
-                a, email, { email = it; outcome = null }, Modifier.fillMaxWidth(),
-                placeholder = stringResource(R.string.email_optional_only_if_youd_like_a)
-            )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    when {
-                        isSending -> {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = a.w.accent)
-                            Spacer(Modifier.width(8.dp))
-                            SwText(ui("Sending…"), a, type = SwType.Caption, color = a.w.text2)
-                        }
-                        outcome == "sent" -> {
+                    when (outcome) {
+                        "opened" -> {
                             Icon(FluentIcons.Regular.Checkmark, null, tint = a.w.success, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
-                            SwText(stringResource(R.string.sent), a, type = SwType.Caption, color = a.w.success)
+                            SwText(ui("Your email app is open. Press Send there."), a, type = SwType.Caption, color = a.w.success)
                         }
-                        outcome == "queued" -> {
-                            Icon(FluentIcons.Regular.ArrowClockwise, null, tint = a.w.accent, modifier = Modifier.size(16.dp))
+                        "noapp" -> {
+                            Icon(FluentIcons.Regular.Dismiss, null, tint = a.w.critical, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
-                            SwText(ui("Saved. Sends when you're online"), a, type = SwType.Caption, color = a.w.text2)
+                            SwText(ui("No email app found. Write to") + " " + DeveloperContact.EMAIL, a, type = SwType.Caption, color = a.w.critical)
                         }
                     }
                 }
-                SwButton(a, stringResource(R.string.send_feedback), { send() }, accent = true, enabled = message.isNotBlank() && !isSending)
+                SwButton(a, ui("Email feedback"), { send() }, accent = true, enabled = message.isNotBlank())
             }
         }
-        if (waiting > 0 && !isSending) {
-            SwCard(
-                a,
-                if (waiting == 1) ui("1 feedback is waiting to be sent") else ui("$waiting feedback items are waiting to be sent"),
-                description = ui("They go out automatically when you're online."),
-                stack = true
-            ) {
-                SwButton(a, ui("Send now"), {
-                    isSending = true
-                    scope.launch {
-                        waiting = FeedbackOutbox.flush(ctx)
-                        isSending = false
-                        if (waiting == 0) outcome = "sent"
-                    }
-                })
-            }
-        }
+        SwHint(a, ui("Nothing is sent until you press Send in your email app. Your device model and Android version are added to the message."))
     }
 }

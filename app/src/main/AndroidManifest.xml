@@ -78,6 +78,18 @@
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- "Bluebird crashed" window (see crash/CrashReporter.kt). It runs in its own process and its own task, so it
+             stays on screen even if the desktop crashes again while starting, and it is not listed in Recents. -->
+        <activity
+            android:name=".crash.CrashReportActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.crash"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|keyboard|keyboardHidden|navigation|fontScale" />
+
         <!-- File Provider for sharing files -->
         <provider
             android:name="androidx.core.content.FileProvider"

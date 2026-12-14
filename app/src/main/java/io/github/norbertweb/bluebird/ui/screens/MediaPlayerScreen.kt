@@ -1,7 +1,5 @@
 package io.github.norbertweb.bluebird.ui.screens
 
-import com.trebronwayne.aubree.compose.Aubree
-import com.trebronwayne.aubree.AubreeState
 import io.github.norbertweb.bluebird.ui.components.BluebirdDropdownMenu
 import io.github.norbertweb.bluebird.i18n.ui
 import io.github.norbertweb.bluebird.i18n.pluralText
@@ -2404,7 +2402,7 @@ private fun HomeStage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
     ) {
-        Aubree(state = AubreeState.SLEEPY, size = 120.dp, contentDescription = "")
+        Icon(FluentIcons.Regular.MusicNote2, contentDescription = null, tint = tcm, modifier = Modifier.size(64.dp))
         Text("Nothing playing", color = tc, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Text(
             if (recents.isEmpty()) "Pick a song or video from your library to start."
@@ -3831,7 +3829,7 @@ private fun W11Empty(
     ) {
         if (loading) CircularProgressIndicator(color = FTV.Accent, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
         else {
-            if (mascot) Aubree(state = AubreeState.SLEEPY, size = 96.dp, contentDescription = "")
+            if (mascot) Icon(FluentIcons.Regular.MusicNote2, contentDescription = null, tint = pal.textSec, modifier = Modifier.size(56.dp))
             Text(title, color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             Text(subtitle, color = pal.textSec, fontSize = 13.sp, textAlign = TextAlign.Center)
             action?.invoke()

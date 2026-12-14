@@ -1,0 +1,1 @@
+Removes all tracking and Firebase, adds a local crash report window with email to the developer, smaller Windows 11 style notifications, and F-Droid support.

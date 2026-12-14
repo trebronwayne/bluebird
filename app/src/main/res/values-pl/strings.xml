@@ -573,8 +573,6 @@
     <string name="check_for_updates">Check for updates</string>
     <string name="failed_retry">Failed — retry</string>
     <string name="sent">Sent</string>
-    <string name="send_anonymous_crash_reports_and_usage">Send anonymous crash reports and usage data</string>
-    <string name="usage_diagnostics">Usage &amp; diagnostics</string>
     <string name="data_diagnostics">Data &amp; diagnostics</string>
     <string name="pick_a_photo_from_your_gallery">Pick a photo from your gallery</string>
     <string name="change_profile_picture">Change profile picture</string>
@@ -795,11 +793,7 @@
     <string name="show_a_tip_desc">See a helpful tip right now</string>
     <!-- pending translation (English fallback) -->
     <string name="app_info">App info</string>
-    <!-- Aubree, time-of-day greetings, review tip and keep-running setting -->
-    <string name="aubree_meet_title">Poznaj Aubree 🥹</string>
-    <string name="aubree_meet_body">Aubree to nowa towarzyszka Bluebirda. Czeka razem z Tobą, cieszy się, gdy wszystko idzie dobrze, i dotrzymuje towarzystwa, gdy ekran jest pusty.</string>
-    <string name="aubree_say_hi">Przywitaj się</string>
-    <string name="aubree_welcome_back">Witaj ponownie</string>
+    <!-- Time-of-day greetings, review tip and keep-running setting -->
     <string name="tip_review_uptodown">Podoba Ci się Bluebird? Ocena w Uptodown pomaga innym go znaleźć.</string>
     <string name="tip_action_rate">Oceń w Uptodown</string>
     <string name="keep_running_title">Utrzymuj Bluebird w tle</string>
@@ -889,5 +883,4 @@
     <string name="support_on_kofi">Wesprzyj na Ko-fi</string>
     <string name="notification_sound_title">Dźwięk powiadomienia</string>
     <string name="notification_sound_desc">Odtwarzaj krótki dźwięk, gdy pojawi się powiadomienie</string>
-    <string name="aubree_nice_to_meet_you">Miło cię poznać!</string>
 </resources>

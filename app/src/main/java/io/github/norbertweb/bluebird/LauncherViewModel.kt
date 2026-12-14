@@ -1,7 +1,6 @@
 package io.github.norbertweb.bluebird
 
 import io.github.norbertweb.bluebird.ui.components.ViewFocusGuard
-import com.trebronwayne.aubree.AubreeState
 import io.github.norbertweb.bluebird.webapps.WebAppLauncher
 import io.github.norbertweb.bluebird.webapps.WebAppsRegistry
 import io.github.norbertweb.bluebird.browser.pwa.PwaApp
@@ -24,8 +23,6 @@ import android.provider.Settings
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.firebase.analytics.FirebaseAnalytics
-import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import io.github.norbertweb.bluebird.ui.components.BluebirdExecutable
@@ -51,6 +48,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
@@ -102,7 +100,9 @@ enum class LauncherScreen {
     DESKTOP, SETTINGS, FILE_EXPLORER, BROWSER,
     CALCULATOR, CALENDAR, MEDIA_PLAYER, IMAGE_VIEWER,
     WORD_IMPRESS, BLUEBIRD_STORE, RECYCLE_BIN, PremiumTextEditorScreen,
-    TERMINAL, PROGRAM_MANAGER, WEB_APP_VIEWER, COPY_PROGRESS, PROPERTIES
+    TERMINAL, PROGRAM_MANAGER, WEB_APP_VIEWER, COPY_PROGRESS, PROPERTIES,
+    /** First-run legal notice (not affiliated with Microsoft, trademarks, warranty). Fixed size. */
+    DISCLAIMER
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -110,7 +110,7 @@ enum class LauncherScreen {
 // and File Explorer (previously each did its own synchronous, non-
 // recursive, no-progress File.copyTo() on the main thread).
 // ─────────────────────────────────────────────────────────────────
-enum class CopyOpType { COPY, MOVE }
+enum class CopyOpType { COPY, MOVE, EXTRACT, COMPRESS, DELETE }
 enum class CopyJobStatus { SCANNING, RUNNING, DONE, ERROR, CANCELLED }
 
 data class CopyJob(
@@ -128,8 +128,22 @@ data class CopyJob(
     /** Recent transfer-rate samples used by the animated throughput chart. */
     val speedHistory: List<Long> = emptyList(),
     val error: String? = null,
-    val startTime: Long = System.currentTimeMillis()
+    val startTime: Long = System.currentTimeMillis(),
+    /** Folder the items come from (shown as the first link in the transfer window heading). */
+    val sourceDir: String = "",
+    val paused: Boolean = false
 )
+
+/** Handed to [LauncherViewModel.enqueueCustomTransfer] work blocks (zip extract / add / compress). */
+interface TransferControl {
+    /** Totals once known (also leaves the SCANNING state). */
+    fun setTotals(totalBytes: Long, totalFiles: Int)
+    /** [bytes] more bytes were processed while working on [currentName]. */
+    fun addBytes(bytes: Long, currentName: String)
+    fun fileDone()
+    /** Blocks while the user has the transfer paused; throws IOException("cancelled") if cancelled. */
+    fun checkpoint()
+}
 
 // ─────────────────────────────────────────────────────────────────
 // Background effects — io.github.norbertweb.io.github.norbertweb.bluebird particle animations + live wallpapers.
@@ -195,6 +209,7 @@ object WindowIconKey {
     const val WEB_APP          = "web_app"
     const val COPY_PROGRESS    = "copy"
     const val PROPERTIES       = "properties"
+    const val DISCLAIMER       = "disclaimer"
 }
 
 data class UserProfile(
@@ -286,7 +301,7 @@ data class LauncherUiState(
     val iconSize: String = "Medium",
     val taskbarPosition: String = "Bottom",
     val startMenuLayout: String = "Balanced",
-    val transparencyEffects: Boolean = true,
+    val transparencyEffects: Boolean = false,
     val animationSpeed: Float = 1f,         // 0 = off, 1 = normal, 2 = fast
 
     // System
@@ -339,7 +354,6 @@ data class LauncherUiState(
     val locationAccess: Boolean = true,
     val cameraAccess: Boolean = true,
     val micAccess: Boolean = true,
-    val usageDiagnostics: Boolean = true, // on by default; user can opt out in Settings
     val unknownSources: Boolean = false,
     val biometricUnlock: Boolean = false,
 
@@ -431,7 +445,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         loadPersistedData()
         // Counts this launch and records the first-seen date for the pop-up scheduler (PopupSchedule).
         PopupSchedule.registerSession(application)
-        applyDiagnosticsCollectionSetting(_uiState.value.usageDiagnostics)
         // Installed apps are loaded lazily after the first desktop frame.
         // This keeps PackageManager/icon decoding out of the critical launch path.
         loadInstalledBpkApps()
@@ -524,7 +537,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val iconSize           = prefs.getString("icon_size", "Medium") ?: "Medium"
         val taskbarPosition    = prefs.getString("taskbar_position", "Bottom") ?: "Bottom"
         val startMenuLayout    = prefs.getString("start_menu_layout", "Balanced") ?: "Balanced"
-        val transparencyEffects= prefs.getBoolean("transparency_effects", true)
+        val transparencyEffects= prefs.getBoolean("transparency_effects", false)
         val animationSpeed     = prefs.getFloat("animation_speed", 1f)
         val launchOnBoot       = prefs.getBoolean("launch_on_boot", false)
         val snapLayouts        = prefs.getBoolean("snap_layouts", true)
@@ -565,7 +578,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val locationAccess     = prefs.getBoolean("location_access", true)
         val cameraAccess       = prefs.getBoolean("camera_access", true)
         val micAccess          = prefs.getBoolean("mic_access", true)
-        val usageDiagnostics   = prefs.getBoolean("usage_diagnostics", true)
         val unknownSources     = prefs.getBoolean("unknown_sources", false)
         val biometricUnlock    = prefs.getBoolean("biometric_unlock", false)
         val use24Hour          = prefs.getBoolean("use_24_hour", false)
@@ -691,7 +703,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             locationAccess        = locationAccess,
             cameraAccess          = cameraAccess,
             micAccess             = micAccess,
-            usageDiagnostics      = usageDiagnostics,
             unknownSources        = unknownSources,
             biometricUnlock       = biometricUnlock,
             use24HourClock        = use24Hour,
@@ -815,7 +826,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             putBoolean("location_access",   state.locationAccess)
             putBoolean("camera_access",     state.cameraAccess)
             putBoolean("mic_access",        state.micAccess)
-            putBoolean("usage_diagnostics", state.usageDiagnostics)
             putBoolean("unknown_sources",   state.unknownSources)
             putBoolean("biometric_unlock",  state.biometricUnlock)
             putBoolean("use_24_hour",       state.use24HourClock)
@@ -883,9 +893,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     /**
      * Index of the final setup step:
-     * 0 Language · 1 Welcome · 2 Permissions · 3 Name · 4 Photo · 5 Home screen · 6 Updates · 7 All set.
+     * 0 Language · 1 Welcome · 2 Permissions · 3 Name · 4 Photo · 5 Home screen · 6 All set.
      */
-    companion object { const val SETUP_LAST_STEP = 7 }
+    companion object { const val SETUP_LAST_STEP = 6 }
 
 
     fun decrementSetupStep() {
@@ -1463,8 +1473,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         appLabel: String = "Bluebird",
         accentColor: String = "#0078D4",
         actionLabel: String? = null,
-        actionUrl: String? = null,
-        aubree: AubreeState? = null
+        actionUrl: String? = null
     ) {
         val accent = try {
             androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(accentColor))
@@ -1478,8 +1487,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 body        = body,
                 accent      = accent,
                 actionLabel = actionLabel,
-                actionUrl   = actionUrl,
-                aubree      = aubree
+                actionUrl   = actionUrl
             )
         )
     }
@@ -1497,8 +1505,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val actionUrl: String? = null,
         /** English text for tips that are not in the translation files yet (shown through UiText). */
         val literal: String? = null,
-        val actionLiteral: String? = null,
-        val aubree: AubreeState = AubreeState.ASK
+        val actionLiteral: String? = null
     )
 
     private val tipLibrary = listOf(
@@ -1509,8 +1516,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         Tip(
             literal = "Enjoying Bluebird? A rating on Uptodown helps other people find it.",
             actionLiteral = "Rate on Uptodown",
-            actionUrl = AppLinks.STORE_REVIEW_URL,
-            aubree = AubreeState.HAPPY
+            actionUrl = AppLinks.STORE_REVIEW_URL
         ),
         Tip(R.string.tip_unpin_taskbar),
         Tip(R.string.tip_open_calendar),
@@ -1535,8 +1541,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun postTip(
         text: String,
         actionLabel: String? = null,
-        actionUrl: String? = null,
-        aubree: AubreeState = AubreeState.ASK
+        actionUrl: String? = null
     ) {
         val tipTitle = localizedContext().getString(R.string.tip_title)
         postSystemNotification(
@@ -1545,8 +1550,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             body        = text,
             appLabel    = tipTitle,
             actionLabel = actionLabel,
-            actionUrl   = actionUrl,
-            aubree      = aubree
+            actionUrl   = actionUrl
         )
     }
 
@@ -1562,7 +1566,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val text = tip.literal?.let { io.github.norbertweb.bluebird.i18n.UiText.get(ctx, it) } ?: ctx.getString(tip.text)
         val label = tip.actionLiteral?.let { io.github.norbertweb.bluebird.i18n.UiText.get(ctx, it) }
             ?: tip.actionLabel?.let { ctx.getString(it) }
-        postTip(text, label, tip.actionUrl, tip.aubree)
+        postTip(text, label, tip.actionUrl)
     }
 
     /**
@@ -1610,8 +1614,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             body = body,
             appLabel = "Bluebird BPK",
             actionLabel = "Open guide",
-            actionUrl = AppLinks.ACTION_OPEN_BPK_GUIDE,
-            aubree = AubreeState.HAPPY
+            actionUrl = AppLinks.ACTION_OPEN_BPK_GUIDE
         )
     }
 
@@ -1642,7 +1645,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         if (versionCode > last) {
             lastSeenTipVersionCode = versionCode
-            if (updateTipText != null) postTip(updateTipText, aubree = AubreeState.CELEBRATE)
+            if (updateTipText != null) postTip(updateTipText)
         }
     }
 
@@ -1763,6 +1766,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             LauncherScreen.PROGRAM_MANAGER -> "Program Manager"
             LauncherScreen.WEB_APP_VIEWER -> "Web Apps Viewer"
             LauncherScreen.PROPERTIES -> extras["path"]?.let { "${File(it).name.ifBlank { "Item" }} Properties" } ?: "Properties"
+            LauncherScreen.DISCLAIMER -> "Disclaimer"
 
             else                         -> "Window"
         }
@@ -1827,6 +1831,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             LauncherScreen.RECYCLE_BIN   -> WindowIconKey.RECYCLE_BIN
             LauncherScreen.TERMINAL        -> WindowIconKey.TERMINAL
             LauncherScreen.PROPERTIES      -> WindowIconKey.PROPERTIES
+            LauncherScreen.DISCLAIMER      -> WindowIconKey.DISCLAIMER
 
 
 
@@ -1853,15 +1858,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         ViewFocusGuard.releaseFocus()
         val state = _uiState.value
         val closing = state.openWindows.find { it.id == windowId } ?: return
+        if (closing.screen == LauncherScreen.COPY_PROGRESS && state.copyJobs.isNotEmpty()) {
+            // Closing the transfer window cancels every running transfer, like Explorer.
+            state.copyJobs.forEach { if (it.status == CopyJobStatus.RUNNING || it.status == CopyJobStatus.SCANNING) cancelCopyJob(it.id) }
+            _uiState.update { it.copy(copyJobs = emptyList()) }
+        }
         // Windows 11 reopens an app the way you left it — including maximized.
         if (!isBpkInstallerWindow(closing.screen, closing.extras)) {
             prefs.edit().putBoolean("win_max_${windowGeometryKey(closing.screen, closing.extras)}", closing.isMaximized).apply()
         }
         val current = state.openWindows.filterNot { it.id == windowId }
-        _uiState.value = state.copy(
-            openWindows    = current,
-            activeWindowId = current.lastOrNull { !it.isMinimized }?.id
-        )
+        _uiState.update {
+            it.copy(
+                openWindows    = current,
+                activeWindowId = current.lastOrNull { w -> !w.isMinimized }?.id
+            )
+        }
     }
 
     fun setActiveWindow(windowId: String) {
@@ -2356,35 +2368,140 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val cancelledJobIds = ConcurrentHashMap.newKeySet<String>()
     private var undoDismissJob: kotlinx.coroutines.Job? = null
 
+    private val pausedJobIds = ConcurrentHashMap.newKeySet<String>()
+
+    /** Adds a block to the (single) transfer window, opening / restoring the window if needed. */
+    private fun registerJob(job: CopyJob) {
+        // Atomic: two transfers started at the same moment must both end up in the list.
+        _uiState.update { it.copy(copyJobs = it.copyJobs + job) }
+        val existing = _uiState.value.openWindows.find { it.screen == LauncherScreen.COPY_PROGRESS }
+        if (existing == null) openWindow(LauncherScreen.COPY_PROGRESS)
+        else if (existing.isMinimized) restoreWindow(existing.id)
+    }
+
     fun enqueueFileOperation(sources: List<File>, destDir: File, isCut: Boolean) {
         if (sources.isEmpty()) return
         val job = CopyJob(
             operation   = if (isCut) CopyOpType.MOVE else CopyOpType.COPY,
             sourceNames = sources.map { it.name },
-            destDir     = destDir.absolutePath
+            destDir     = destDir.absolutePath,
+            sourceDir   = sources.first().parentFile?.absolutePath.orEmpty()
         )
-        _uiState.value = _uiState.value.copy(copyJobs = _uiState.value.copyJobs + job)
-        if (_uiState.value.openWindows.none { it.screen == LauncherScreen.COPY_PROGRESS }) {
-            openWindow(LauncherScreen.COPY_PROGRESS)
-        }
+        registerJob(job)
         viewModelScope.launch(Dispatchers.IO) { runCopyJob(job.id, sources, destDir, isCut) }
     }
 
-    fun cancelCopyJob(id: String) { cancelledJobIds.add(id) }
+    /**
+     * A transfer whose work is done by the caller (zip extract, add to zip, compress). It gets its own
+     * block in the same transfer window, with progress, pause and cancel like a copy.
+     */
+    fun enqueueCustomTransfer(
+        operation: CopyOpType,
+        sourceNames: List<String>,
+        sourceDir: String,
+        destDir: String,
+        work: suspend (TransferControl) -> Unit,
+        onFinished: (success: Boolean) -> Unit = {}
+    ) {
+        val job = CopyJob(operation = operation, sourceNames = sourceNames, destDir = destDir, sourceDir = sourceDir)
+        registerJob(job)
+        val id = job.id
+        viewModelScope.launch(Dispatchers.IO) {
+            var bytes = 0L
+            var files = 0
+            var lastTick = System.currentTimeMillis()
+            var lastBytes = 0L
+            val control = object : TransferControl {
+                override fun setTotals(totalBytes: Long, totalFiles: Int) {
+                    // A work block may run several phases (extract, then add); each phase starts its own count.
+                    bytes = 0L; files = 0; lastBytes = 0L; lastTick = System.currentTimeMillis()
+                    updateJob(id) { it.copy(totalBytes = totalBytes, totalFiles = totalFiles, copiedBytes = 0L, filesDone = 0, status = CopyJobStatus.RUNNING) }
+                }
+                override fun addBytes(bytes2: Long, currentName: String) {
+                    bytes += bytes2
+                    val now = System.currentTimeMillis()
+                    if (now - lastTick > 150) {
+                        val speed = (bytes - lastBytes) * 1000 / (now - lastTick).coerceAtLeast(1)
+                        lastBytes = bytes
+                        lastTick = now
+                        updateJob(id) {
+                            it.copy(copiedBytes = bytes, currentFileName = currentName, speedBytesPerSec = speed,
+                                speedHistory = (it.speedHistory + speed).takeLast(60))
+                        }
+                    }
+                }
+                override fun fileDone() {
+                    files++
+                    updateJob(id) { it.copy(filesDone = files, copiedBytes = bytes) }
+                }
+                override fun checkpoint() {
+                    if (id in cancelledJobIds) throw IOException("cancelled")
+                    if (id in pausedJobIds) {
+                        while (id in pausedJobIds && id !in cancelledJobIds) Thread.sleep(80)
+                        lastTick = System.currentTimeMillis(); lastBytes = bytes
+                        if (id in cancelledJobIds) throw IOException("cancelled")
+                    }
+                }
+            }
+            var ok = false
+            try {
+                work(control)
+                ok = id !in cancelledJobIds
+                updateJob(id) {
+                    it.copy(status = if (ok) CopyJobStatus.DONE else CopyJobStatus.CANCELLED, copiedBytes = bytes, filesDone = files)
+                }
+            } catch (e: Exception) {
+                val cancelled = id in cancelledJobIds || e.message == "cancelled"
+                updateJob(id) {
+                    if (cancelled) it.copy(status = CopyJobStatus.CANCELLED)
+                    else it.copy(status = CopyJobStatus.ERROR, error = e.message ?: "Operation failed")
+                }
+            }
+            cancelledJobIds.remove(id)
+            pausedJobIds.remove(id)
+            withContext(Dispatchers.Main) { onFinished(ok); refreshDesktopFiles() }
+            val st = _uiState.value.copyJobs.firstOrNull { it.id == id }?.status
+            if (st != CopyJobStatus.ERROR) {
+                delay(700)
+                dismissCopyJob(id)
+            }
+        }
+    }
+
+    fun cancelCopyJob(id: String) {
+        cancelledJobIds.add(id)
+        pausedJobIds.remove(id)
+    }
+
+    fun pauseCopyJob(id: String) {
+        pausedJobIds.add(id)
+        updateJob(id) { it.copy(paused = true) }
+    }
+
+    fun resumeCopyJob(id: String) {
+        pausedJobIds.remove(id)
+        updateJob(id) { it.copy(paused = false) }
+    }
 
     fun dismissCopyJob(id: String) {
-        val remaining = _uiState.value.copyJobs.filter { it.id != id }
-        _uiState.value = _uiState.value.copy(copyJobs = remaining)
-        if (remaining.isEmpty()) {
+        _uiState.update { st -> st.copy(copyJobs = st.copyJobs.filter { it.id != id }) }
+        if (_uiState.value.copyJobs.isEmpty()) {
             _uiState.value.openWindows.find { it.screen == LauncherScreen.COPY_PROGRESS }
                 ?.let { closeWindow(it.id) }
         }
     }
 
     private fun updateJob(id: String, transform: (CopyJob) -> CopyJob) {
-        _uiState.value = _uiState.value.copy(
-            copyJobs = _uiState.value.copyJobs.map { if (it.id == id) transform(it) else it }
-        )
+        // Atomic read-modify-write: the copy threads of several transfers update this list at the same
+        // time; the old `value = value.copy(...)` lost updates (a block's progress froze or vanished).
+        _uiState.update { st -> st.copy(copyJobs = st.copyJobs.map { if (it.id == id) transform(it) else it }) }
+    }
+
+    /** Waits while [jobId] is paused. True if it actually waited. */
+    private fun waitWhilePaused(jobId: String): Boolean {
+        if (jobId !in pausedJobIds) return false
+        while (jobId in pausedJobIds && jobId !in cancelledJobIds) Thread.sleep(80)
+        return true
     }
 
     private fun uniqueDestName(destDir: File, name: String): String {
@@ -2487,7 +2604,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
                 withContext(Dispatchers.Main) { refreshDesktopFiles() }
-                delay(3000)
+                delay(700)
                 if (_uiState.value.copyJobs.any { it.id == jobId && it.status != CopyJobStatus.RUNNING }) {
                     dismissCopyJob(jobId)
                 }
@@ -2508,14 +2625,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             var lastUpdate = System.currentTimeMillis()
             var lastBytesForSpeed = 0L
 
+            var partialTarget: File? = null
             fun copyFileWithProgress(from: File, to: File) {
                 to.parentFile?.mkdirs()
+                partialTarget = to
                 from.inputStream().use { input ->
                     to.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
                         var read: Int
                         while (input.read(buffer).also { read = it } != -1) {
                             if (jobId in cancelledJobIds) throw IOException("cancelled")
+                            if (waitWhilePaused(jobId)) {
+                                if (jobId in cancelledJobIds) throw IOException("cancelled")
+                                lastUpdate = System.currentTimeMillis(); lastBytesForSpeed = copiedBytes
+                            }
                             output.write(buffer, 0, read)
                             copiedBytes += read
                             val now = System.currentTimeMillis()
@@ -2551,11 +2674,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                                 out.mkdirs()
                             } else {
                                 copyFileWithProgress(f, out)
+                                partialTarget = null
+                                // A move deletes each file as soon as it has arrived, so a cancel leaves the rest behind.
+                                if (isCut) f.delete()
                                 filesDone++
                             }
                         }
                     } else {
                         copyFileWithProgress(src, destTarget)
+                        partialTarget = null
                         filesDone++
                     }
                     if (jobId !in cancelledJobIds) {
@@ -2564,7 +2691,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                 } catch (ce: IOException) {
                     if (jobId in cancelledJobIds) {
-                        destTarget.deleteRecursively()
+                        // Keep every file and folder that was already copied; remove only the unfinished one.
+                        partialTarget?.delete()
                         break
                     } else {
                         throw ce
@@ -2603,12 +2731,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
             withContext(Dispatchers.Main) { refreshDesktopFiles() }
 
-            delay(3000)
+            delay(700)
             if (_uiState.value.copyJobs.any { it.id == jobId && it.status != CopyJobStatus.RUNNING }) {
                 dismissCopyJob(jobId)
             }
         } catch (e: Exception) {
             cancelledJobIds.remove(jobId)
+            pausedJobIds.remove(jobId)
             updateJob(jobId) { it.copy(status = CopyJobStatus.ERROR, error = e.message ?: "Copy failed") }
         }
     }
@@ -2891,21 +3020,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.value = _uiState.value.copy(micAccess = enabled); saveAll()
     }
 
-    fun setUsageDiagnostics(enabled: Boolean) {
-        _uiState.value = _uiState.value.copy(usageDiagnostics = enabled); saveAll()
-        applyDiagnosticsCollectionSetting(enabled)
-    }
-
-    // Single source of truth for turning Firebase Analytics + Crashlytics
-    // collection on/off, called both from setUsageDiagnostics (user toggles
-    // it in Settings) and from init (applying the persisted choice at
-    // startup, before anything else runs).
-    private fun applyDiagnosticsCollectionSetting(enabled: Boolean) {
-        val context = getApplication<Application>()
-        FirebaseAnalytics.getInstance(context).setAnalyticsCollectionEnabled(enabled)
-        FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enabled)
-    }
-
     // ─── Time & Language ──────────────────────────────────────────────────────
     fun setUse24HourClock(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(use24HourClock = enabled); saveAll()
@@ -3105,8 +3219,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 id          = "battery_low_$threshold",
                 title       = title,
                 body        = body,
-                accentColor = if (threshold <= 10) "#E81123" else "#FFB900",
-                aubree      = AubreeState.LOW_BATTERY
+                accentColor = if (threshold <= 10) "#E81123" else "#FFB900"
             )
         }
     }
@@ -3294,7 +3407,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             iconSize              = "Medium",
             taskbarPosition       = "Bottom",
             startMenuLayout       = "Balanced",
-            transparencyEffects   = true,
+            transparencyEffects   = false,
             animationSpeed        = 1f,
             launcherFont          = "Default (Roboto)",
             gridSize              = "4 × 5",

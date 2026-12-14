@@ -22,8 +22,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.trebronwayne.aubree.AubreeState
-import com.trebronwayne.aubree.compose.Aubree
 import io.github.norbertweb.bluebird.R
 import io.github.norbertweb.bluebird.browser.model.*
 import io.github.norbertweb.bluebird.browser.pwa.PwaApp
@@ -154,7 +152,6 @@ private fun PanelRow(
 private fun Empty(message: String, colors: EdgeColors) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Aubree(state = AubreeState.EMPTY, size = 80.dp, contentDescription = "")
             EdgeText(message, colors.textSecondary, size = 12.sp, maxLines = 3)
         }
     }

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/trebronwayne/bluebird/security/advisories/new
+    about: Please report security problems privately, not as a public issue. See SECURITY.md.
+  - name: Report an accessibility barrier
+    url: https://github.com/trebronwayne/bluebird/blob/master/ACCESSIBILITY.md
+    about: Read how to report accessibility problems, or use the accessibility issue template.
+  - name: Ask a question or get help
+    url: mailto:trebronwayne@gmail.com
+    about: For questions that are not bugs or feature requests, email the developer.

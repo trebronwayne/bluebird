@@ -27,6 +27,11 @@ object AppLinks {
     /** Open-source repository. */
     const val REPO_URL = "https://github.com/trebronwayne/bluebird"
 
+    /** Policies, hosted in the repository so they always match the source. */
+    const val PRIVACY_URL = "$REPO_URL/blob/master/PRIVACY_POLICY.md"
+    const val TERMS_URL = "$REPO_URL/blob/master/TERMS_AND_CONDITIONS.md"
+
+
     /** Special toast-action URL: the toast host turns it into the Android share sheet. */
     const val ACTION_SHARE_APP = "bluebird://action/share-app"
 

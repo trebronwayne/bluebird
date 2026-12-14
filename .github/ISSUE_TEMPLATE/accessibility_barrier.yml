@@ -1,0 +1,46 @@
+name: Accessibility barrier
+description: Something in Bluebird is hard or impossible to use because of a disability or an assistive technology
+title: "[Accessibility]: "
+labels: ["accessibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. See our [accessibility statement](https://github.com/trebronwayne/bluebird/blob/master/ACCESSIBILITY.md) for what we support and the known limitations. You do not need to give any personal details about your disability.
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What is the barrier?
+      description: What were you trying to do, and what stopped you?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: What kind of barrier is it?
+      options:
+        - Screen reader (TalkBack)
+        - Text size or zoom
+        - Colour or contrast
+        - Touch target size or gestures
+        - External keyboard or switch access
+        - Motion or animation
+        - Sound
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: tech
+    attributes:
+      label: Assistive technology and settings
+      placeholder: "TalkBack 15, font size Largest, display size Large"
+  - type: input
+    id: version
+    attributes:
+      label: Bluebird version, device and Android version
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: How could it work better? (optional)

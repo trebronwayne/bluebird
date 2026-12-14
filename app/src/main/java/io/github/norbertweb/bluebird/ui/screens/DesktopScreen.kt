@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import io.github.norbertweb.bluebird.LauncherScreen
 import io.github.norbertweb.bluebird.LauncherViewModel
 import io.github.norbertweb.bluebird.WallpaperTarget
 import io.github.norbertweb.bluebird.AppLinks
@@ -61,7 +62,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // The real light/dark state (same source the Start menu, taskbar and windows use). uiState.isDarkTheme does not
-    // follow the system theme, which left the toasts and Aubree's cards dark in light mode.
+    // follow the system theme, which left the toasts dark in light mode.
     val isDarkNow = io.github.norbertweb.bluebird.ui.theme.LocalIsDarkTheme.current
     val textScale = LocalTextScale.current
 
@@ -105,32 +106,27 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
     // toastEvents flow (fires exactly once per new device notification).
     val activeToasts = remember { mutableStateListOf<ToastNotifData>() }
 
-    // The one-time "Meet Aubree" welcome dialog was removed. The "Welcome back" card below still
-    // runs, so it no longer waits for the dialog to have been dismissed.
-    val metAubree = true
-
-    // "Welcome back": only when Bluebird starts fresh, that is when its process is new (it was closed or
-    // Android stopped it, and now it is opened again). Switching back to a running Bluebird, rotating the
-    // screen, or returning from another app shows nothing. The first ever start has the Meet Aubree
-    // welcome instead.
-    var welcomeBackAt by remember { mutableStateOf(0L) }
-    LaunchedEffect(Unit) {
-        if (WelcomeBackState.handled) return@LaunchedEffect
-        WelcomeBackState.handled = true
-        if (metAubree) {
-            kotlinx.coroutines.delay(800) // let the desktop settle first
-            welcomeBackAt = System.currentTimeMillis()
-        }
-    }
-
     // Defer PackageManager/app-icon discovery until the first desktop composition has
     // rendered. This keeps expensive launcher enumeration out of the critical startup frame.
     LaunchedEffect(Unit) { viewModel.ensureInstalledAppsLoaded() }
+    // First launch: show the disclaimer window once (not affiliated with Microsoft, trademarks, warranty).
+    // It is marked as seen as soon as it opens, so it never comes back after a restart. It can be opened again
+    // from Settings → About and feedback.
+    LaunchedEffect(Unit) {
+        val prefs = DesktopPreferences(context)
+        if (!prefs.disclaimerSeen) {
+            prefs.disclaimerSeen = true
+            kotlinx.coroutines.delay(700)
+            viewModel.openWindow(LauncherScreen.DISCLAIMER)
+        }
+    }
     // Tips are scheduled from HERE (not MainActivity): this is where the toast host that listens
     // for them actually lives, and during first-run setup DesktopScreen isn't on screen yet. The
     // short delay lets the desktop settle so the tip is actually seen.
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(2500)
+        // Pop-ups are off by default. Tips are only scheduled (and counted as shown) while they are on.
+        if (!DesktopPreferences(context).notificationToasts) return@LaunchedEffect
         viewModel.maybeShowScheduledTip()
         viewModel.checkForUpdateTip(updateTipText = null)
         // BPK reminder waits a few seconds so it never lands on top of a regular tip.
@@ -138,8 +134,11 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
         viewModel.maybeShowBpkReminder()
     }
     LaunchedEffect(Unit) {
-        if (DesktopPreferences(context).notificationSound) NotificationSound.warmUp(context)
+        if (DesktopPreferences(context).notificationToasts && DesktopPreferences(context).notificationSound) NotificationSound.warmUp(context)
         viewModel.toastEvents.collect { toast ->
+            // Pop-ups are off by default and switched on in Settings. Read the switch for every pop-up so a
+            // change takes effect at once. When off, the pop-up is simply dropped.
+            if (!DesktopPreferences(context).notificationToasts) return@collect
             // Same message already showing? Replace it instead of stacking a copy.
             activeToasts.removeAll { it.id == toast.id || (it.title == toast.title && it.body == toast.body) }
             activeToasts.add(toast)
@@ -497,13 +496,6 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
                     )
                 } catch (e: Exception) { e.printStackTrace() }
             }
-        )
-
-        // ── 12b. Aubree's "Welcome back" card, sliding down from the top ──
-        io.github.norbertweb.bluebird.ui.components.WelcomeBackCard(
-            trigger = welcomeBackAt,
-            enabled = metAubree && !uiState.isLocked,
-            isDark  = isDarkNow
         )
 
         // ── 13. Scheduled pop-ups (set as default launcher / feedback).

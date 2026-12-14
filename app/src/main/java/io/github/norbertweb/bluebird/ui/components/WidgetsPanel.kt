@@ -477,13 +477,6 @@ private data class TodoTask(
     val dueAt: Long? = null
 )
 
-private data class WeatherData(
-    val city: String, val condition: String, val temp: Int,
-    val high: Int, val low: Int, val forecast: List<DayForecast>
-)
-private data class DayForecast(val day: String, val icon: String, val high: Int, val low: Int)
-private data class StockTicker(val symbol: String, val change: String, val price: String, val isUp: Boolean, val points: List<Float>)
-private data class NewsArticle(val title: String, val source: String, val url: String)
 private data class CalendarEvent(val title: String, val time: String, val color: Color)
 
 // ─── Sticky notes ───────────────────────────────────────────────────────────
@@ -1146,7 +1139,7 @@ fun WidgetsPanel(
         }
     }
 
-    /** Long-press → Edit: reopen the widget's own settings (weather location, calendar, ...). */
+    /** Long-press → Edit: reopen the widget's own settings (calendar, ...). */
     fun editWidget(id: Int) {
         val provider = runCatching { appWidgetManager.getAppWidgetInfo(id) }.getOrNull() ?: return
         if (provider.configure != null && !launchConfigure(id, provider, editing = true)) {
@@ -2022,7 +2015,7 @@ private fun WidgetContextHost(
 // External app widget host — renders a widget picked from another app exactly as the app
 // designed it (no extra frame), with a long-press menu:
 //   Resize (Small / Medium / Large, only if the widget allows vertical resizing)
-//   Edit   (only if the widget has a settings screen it lets hosts reopen — weather, calendar...)
+//   Edit   (only if the widget has a settings screen it lets hosts reopen — calendar...)
 //   Remove
 // ─────────────────────────────────────────────────────────
 @Composable
@@ -2592,197 +2585,6 @@ private fun ClockWidget(isDark: Boolean, context: Context, textScale: Float) {
 }
 
 // ─────────────────────────────────────────────────────────
-// 2. Weather Widget (real API via OpenWeatherMap free tier)
-// ─────────────────────────────────────────────────────────
-@Composable
-private fun WeatherWidget(isDark: Boolean, context: Context, textScale: Float, refreshTick: Int) {
-    var weatherData by remember { mutableStateOf<WeatherData?>(null) }
-    var loading     by remember { mutableStateOf(true) }
-    var error       by remember { mutableStateOf(false) }
-
-    // ── 1. Track whether we have location permission ──────────────────────────
-    var hasLocationPermission by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
-                    == PackageManager.PERMISSION_GRANTED ||
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
-                    == PackageManager.PERMISSION_GRANTED
-        )
-    }
-
-    // ── 2. Permission launcher ────────────────────────────────────────────────
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        hasLocationPermission = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-    }
-
-    // ── 3. Ask for permission on first composition if not granted ─────────────
-    LaunchedEffect(Unit) {
-        if (!hasLocationPermission) {
-            permissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                )
-            )
-        }
-    }
-
-    // ── 4. Fetch weather once we have permission (or on refresh) ──────────────
-    LaunchedEffect(refreshTick, hasLocationPermission) {
-        if (!hasLocationPermission) { loading = false; return@LaunchedEffect }
-
-        loading = true; error = false
-
-        // Resolve current lat/lon on IO thread
-        val location: Pair<Double, Double>? = withContext(Dispatchers.IO) {
-            try {
-                val lm = context.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
-                val provider = when {
-                    lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)     -> android.location.LocationManager.GPS_PROVIDER
-                    lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER) -> android.location.LocationManager.NETWORK_PROVIDER
-                    else -> null
-                } ?: return@withContext null
-
-                @Suppress("MissingPermission")
-                val loc = lm.getLastKnownLocation(provider) ?: return@withContext null
-                Pair(loc.latitude, loc.longitude)
-            } catch (e: Exception) { null }
-        }
-
-        if (location == null) { error = true; loading = false; return@LaunchedEffect }
-
-        val (lat, lon) = location
-
-        withContext(Dispatchers.IO) {
-            try {
-                val apiKey = "42b87f7284bf8558f040e20a112874b9"   // ← your key
-                val url  = "https://api.openweathermap.org/data/2.5/forecast" +
-                        "?lat=$lat&lon=$lon&units=imperial&cnt=5&appid=$apiKey"
-                val raw  = URL(url).readText()
-                val json = JSONObject(raw)
-                val city = json.getJSONObject("city").getString("name")
-                val list = json.getJSONArray("list")
-                val current = list.getJSONObject(0)
-                val temp    = current.getJSONObject("main").getDouble("temp").toInt()
-                val high    = current.getJSONObject("main").getDouble("temp_max").toInt()
-                val low     = current.getJSONObject("main").getDouble("temp_min").toInt()
-                val cond    = current.getJSONArray("weather").getJSONObject(0).getString("main")
-                val forecast = (0 until minOf(5, list.length())).map { i ->
-                    val item  = list.getJSONObject(i)
-                    val dt    = item.getLong("dt") * 1000
-                    val day   = SimpleDateFormat("EEE", Locale.getDefault()).format(Date(dt))
-                    val ic    = item.getJSONArray("weather").getJSONObject(0).getString("main")
-                    val hi    = item.getJSONObject("main").getDouble("temp_max").toInt()
-                    val lo    = item.getJSONObject("main").getDouble("temp_min").toInt()
-                    val emoji = when {
-                        ic.contains("Clear")   -> "☀️"
-                        ic.contains("Cloud")   -> "⛅"
-                        ic.contains("Rain")    -> "🌧"
-                        ic.contains("Snow")    -> "❄️"
-                        ic.contains("Thunder") -> "⛈"
-                        else                   -> "🌤"
-                    }
-                    DayForecast(day, emoji, hi, lo)
-                }
-                withContext(Dispatchers.Main) {
-                    weatherData = WeatherData(city, cond, temp, high, low, forecast)
-                    loading = false
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) { error = true; loading = false }
-            }
-        }
-    }
-
-    // ── 5. UI — identical to before ──────────────────────────────────────────
-    val gradientColors = when {
-        weatherData?.condition?.contains("Clear") == true ||
-                weatherData?.condition?.contains("Sunny") == true ->
-            listOf(Color(0xFF1565C0), Color(0xFF42A5F5))
-        weatherData?.condition?.contains("Cloud") == true ->
-            listOf(Color(0xFF546E7A), Color(0xFF90A4AE))
-        weatherData?.condition?.contains("Rain") == true ->
-            listOf(Color(0xFF455A64), Color(0xFF607D8B))
-        weatherData?.condition?.contains("Snow") == true ->
-            listOf(Color(0xFF78909C), Color(0xFFB0BEC5))
-        else -> listOf(Color(0xFF1565C0), Color(0xFF42A5F5))
-    }
-
-    Card(
-        modifier  = Modifier.fillMaxWidth(),
-        shape     = RoundedCornerShape(14.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-    ) {
-        Box(
-            modifier = Modifier.fillMaxWidth()
-                .background(Brush.linearGradient(gradientColors))
-                .padding(16.dp)
-        ) {
-            when {
-                !hasLocationPermission -> Box(
-                    Modifier.fillMaxWidth().height(80.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(imageVector = FluentIcon.LocationOff, contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
-                        Spacer(Modifier.height(4.dp))
-                        Text(stringResource(R.string.location_permission_needed),
-                            color = Color.White.copy(alpha = 0.7f), fontSize = (11 * textScale).sp)
-                    }
-                }
-                loading -> Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-                }
-                error -> Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(imageVector = FluentIcon.CloudOff, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
-                        Spacer(Modifier.height(4.dp))
-                        Text(stringResource(R.string.could_not_load_weather), color = Color.White.copy(alpha = 0.7f), fontSize = (11 * textScale).sp)
-                    }
-                }
-                weatherData != null -> {
-                    val data = weatherData!!
-                    Column {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                            Column {
-                                Text(data.city, color = Color.White, fontSize = (15 * textScale).sp, fontWeight = FontWeight.SemiBold)
-                                Text(data.condition, color = Color.White.copy(alpha = 0.8f), fontSize = (12 * textScale).sp)
-                                Spacer(Modifier.height(8.dp))
-                                Text("${data.temp}°", fontSize = (48 * textScale).sp, color = Color.White, fontWeight = FontWeight.Light)
-                                Text(stringResource(R.string.weather_high_low, data.high, data.low), color = Color.White.copy(alpha = 0.7f), fontSize = (11 * textScale).sp)
-                            }
-                            Icon(
-                                when {
-                                    data.condition.contains("Clear") || data.condition.contains("Sunny") -> FluentIcon.WeatherSunny
-                                    data.condition.contains("Cloud") -> FluentIcon.WeatherCloudy
-                                    data.condition.contains("Rain")  -> FluentIcon.WeatherRain
-                                    else -> FluentIcon.WeatherSunny
-                                },
-                                null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(56.dp)
-                            )
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            items(data.forecast) { day ->
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(end = 12.dp)) {
-                                    Text(day.day, color = Color.White.copy(alpha = 0.7f), fontSize = (11 * textScale).sp)
-                                    Text(day.icon, fontSize = (16 * textScale).sp)
-                                    Text("${day.high}°", color = Color.White, fontSize = (11 * textScale).sp)
-                                    Text("${day.low}°", color = Color.White.copy(alpha = 0.5f), fontSize = (10 * textScale).sp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-// ─────────────────────────────────────────────────────────
 // 3. Now Playing Widget (MediaSession) — NEW
 // ─────────────────────────────────────────────────────────
 @Composable
@@ -2939,183 +2741,6 @@ private fun NowPlayingWidget(isDark: Boolean, context: Context, textScale: Float
         }
     }
 }
-
-// ─────────────────────────────────────────────────────────
-// 4. Stock / Markets Widget (real quotes via Stooq's public CSV endpoint —
-//    no API key required; delayed data, refreshed on demand)
-// ─────────────────────────────────────────────────────────
-private val TRACKED_SYMBOLS = listOf("msft.us", "aapl.us", "googl.us", "amzn.us", "tsla.us", "nvda.us", "meta.us", "nflx.us")
-private const val STOCKS_COLLAPSED_COUNT = 5
-
-@Composable
-private fun StockWidget(isDark: Boolean, textScale: Float, refreshTick: Int) {
-    val textColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-    var stocks   by remember { mutableStateOf<List<StockTicker>>(emptyList()) }
-    var loading  by remember { mutableStateOf(true) }
-    var error    by remember { mutableStateOf(false) }
-    var expanded by remember { mutableStateOf(false) }
-
-    LaunchedEffect(refreshTick) {
-        loading = true
-        val result = withContext(Dispatchers.IO) {
-            try {
-                val symbols = TRACKED_SYMBOLS.joinToString(",")
-                val url = "https://stooq.com/q/l/?s=$symbols&f=sd2t2ohlc&h&e=csv"
-                val lines = URL(url).readText().lines().drop(1).filter { it.isNotBlank() }
-                lines.mapNotNull { line ->
-                    val cols = line.split(",")
-                    if (cols.size < 7) return@mapNotNull null
-                    val symbol = cols[0].removeSuffix(".US")
-                    val open  = cols[3].toDoubleOrNull() ?: return@mapNotNull null
-                    val high  = cols[4].toDoubleOrNull() ?: open
-                    val low   = cols[5].toDoubleOrNull() ?: open
-                    val close = cols[6].toDoubleOrNull() ?: open
-                    val changePct = if (open != 0.0) (close - open) / open * 100.0 else 0.0
-                    // Real open/low/high/close shape (4 points) rather than a
-                    // fabricated multi-day history — honest about what we have.
-                    val lo = minOf(open, low, high, close)
-                    val hi = maxOf(open, low, high, close).coerceAtLeast(lo + 0.01)
-                    val points = listOf(open, low, high, close).map { ((it - lo) / (hi - lo)).toFloat() }
-                    StockTicker(
-                        symbol   = symbol.uppercase(),
-                        change   = "${if (changePct >= 0) "+" else ""}${"%.2f".format(changePct)}%",
-                        price    = "$" + "%.2f".format(close),
-                        isUp     = changePct >= 0,
-                        points   = points
-                    )
-                }
-            } catch (e: Exception) { null }
-        }
-        if (result.isNullOrEmpty()) { error = stocks.isEmpty() } else { stocks = result; error = false }
-        loading = false
-    }
-
-    WidgetCard(isDark) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.markets), color = textColor, fontSize = (15 * textScale).sp, fontWeight = FontWeight.SemiBold)
-            if (loading) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = LocalWidgetAccent.current)
-            else Icon(imageVector = FluentIcon.ArrowTrendingUp, contentDescription = null, tint = LocalWidgetAccent.current, modifier = Modifier.size(18.dp))
-        }
-        Spacer(Modifier.height(10.dp))
-        when {
-            error && stocks.isEmpty() -> Text(stringResource(R.string.could_not_load_markets), color = textColor.copy(alpha = 0.5f), fontSize = (12 * textScale).sp, fontWeight = FontWeight.Medium)
-            else -> {
-                val shown = if (expanded) stocks else stocks.take(STOCKS_COLLAPSED_COUNT)
-                shown.forEach { stock ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(0.25f)) {
-                        Text(stock.symbol, color = textColor, fontSize = (13 * textScale).sp, fontWeight = FontWeight.SemiBold)
-                        Text(stock.price, color = textColor.copy(alpha = 0.5f), fontSize = (10 * textScale).sp, fontWeight = FontWeight.Medium)
-                    }
-                    Canvas(modifier = Modifier.weight(0.4f).height(22.dp)) {
-                        val pts  = stock.points
-                        val path = Path()
-                        pts.forEachIndexed { i, yRatio ->
-                            val x = i * (size.width / (pts.size - 1))
-                            val y = size.height * (1 - yRatio)
-                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                        }
-                        drawPath(path,
-                            color = if (stock.isUp) bluebirdColors.SuccessGreen else bluebirdColors.DangerRed,
-                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
-                    }
-                    Text(
-                        stock.change,
-                        color      = if (stock.isUp) bluebirdColors.SuccessGreen else bluebirdColors.DangerRed,
-                        fontSize   = (12 * textScale).sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier   = Modifier.weight(0.25f)
-                    )
-                }
-                }
-                if (stocks.size > STOCKS_COLLAPSED_COUNT) {
-                    ExpandToggle(expanded, textScale) { expanded = !expanded }
-                }
-            }
-        }
-    }
-}
-
-// ─────────────────────────────────────────────────────────
-// 6. News Widget (real headlines via BBC News' public RSS feed)
-// ─────────────────────────────────────────────────────────
-private const val NEWS_RSS_URL = "https://feeds.bbci.co.uk/news/rss.xml"
-
-private const val NEWS_COLLAPSED_COUNT = 4
-
-@Composable
-private fun NewsWidget(isDark: Boolean, textScale: Float, refreshTick: Int) {
-    val context   = LocalContext.current
-    val textColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-    var articles  by remember { mutableStateOf<List<NewsArticle>>(emptyList()) }
-    var loading   by remember { mutableStateOf(true) }
-    var expanded  by remember { mutableStateOf(false) }
-
-    LaunchedEffect(refreshTick) {
-        loading = true
-        val fetched = withContext(Dispatchers.IO) {
-            try { parseRssFeed(URL(NEWS_RSS_URL).readText()) } catch (e: Exception) { null }
-        }
-        if (fetched.isNullOrEmpty()) {
-            if (articles.isEmpty()) { articles = emptyList() }
-        } else {
-            articles = fetched
-        }
-        loading = false
-    }
-
-    WidgetCard(isDark) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.news), color = textColor, fontSize = (15 * textScale).sp, fontWeight = FontWeight.SemiBold)
-            if (loading) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = LocalWidgetAccent.current)
-            else Icon(imageVector = FluentIcon.DocumentText, contentDescription = null, tint = LocalWidgetAccent.current, modifier = Modifier.size(18.dp))
-        }
-        Spacer(Modifier.height(10.dp))
-        val shownArticles = if (expanded) articles.take(8) else articles.take(NEWS_COLLAPSED_COUNT)
-        shownArticles.forEach { article ->
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }.padding(vertical = 6.dp),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(LocalWidgetAccent.current.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center
-                ) { Icon(imageVector = FluentIcon.DocumentText, contentDescription = null, tint = LocalWidgetAccent.current, modifier = Modifier.size(22.dp)) }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(article.title, color = textColor, fontWeight = FontWeight.Medium,
-                        fontSize = (12 * textScale).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(2.dp))
-                    Text(article.source, fontSize = (10 * textScale).sp, color = textColor.copy(alpha = 0.5f), fontWeight = FontWeight.Medium)
-                }
-            }
-        }
-        if (articles.size > NEWS_COLLAPSED_COUNT) {
-            ExpandToggle(expanded, textScale) { expanded = !expanded }
-        }
-    }
-}
-
-/** Minimal RSS 2.0 parser — good enough for standard <item><title>/<link> feeds. */
-private fun parseRssFeed(xml: String): List<NewsArticle> {
-    val items = xml.split("<item>").drop(1)
-    return items.mapNotNull { item ->
-        val title = Regex("<title>(.*?)</title>", RegexOption.DOT_MATCHES_ALL)
-            .find(item)?.groupValues?.get(1)
-            ?.replace("<![CDATA[", "")?.replace("]]>", "")?.trim() ?: return@mapNotNull null
-        val link = Regex("<link>(.*?)</link>", RegexOption.DOT_MATCHES_ALL)
-            .find(item)?.groupValues?.get(1)?.trim() ?: return@mapNotNull null
-        NewsArticle(title = title, source = "BBC News", url = link)
-    }
-}
-
-
 
 // ─────────────────────────────────────────────────────────
 // 7. Calendar Widget (real events, fixed permission refresh)
@@ -3329,7 +2954,7 @@ private fun getRecentPhotos(context: Context, maxCount: Int): List<Uri> {
 // scores, and Google's Directions/Traffic API respectively). Rather than
 // ship something that looks live but never changes, they're gone. If you
 // get an API key for either later (e.g. TheSportsDB, Google Maps Platform),
-// they can follow the same real-fetch pattern now used by Weather/Stocks/News.
+// they can read real data when needed.
 
 // ─────────────────────────────────────────────────────────
 // 11. To‑Do Widget (persistent, swipe-to-delete, priorities, due dates)

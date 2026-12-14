@@ -573,8 +573,6 @@
     <string name="check_for_updates">Kagua masasisho</string>
     <string name="failed_retry">Imeshindwa — jaribu tena</string>
     <string name="sent">Imetumwa</string>
-    <string name="send_anonymous_crash_reports_and_usage">Tuma ripoti zisizojulikana za hitilafu na data ya matumizi</string>
-    <string name="usage_diagnostics">Matumizi na uchunguzi</string>
     <string name="data_diagnostics">Data na uchunguzi</string>
     <string name="pick_a_photo_from_your_gallery">Chagua picha kutoka matunzio yako</string>
     <string name="change_profile_picture">Badilisha picha ya wasifu</string>
@@ -795,11 +793,7 @@
     <string name="show_a_tip_desc">Ona kidokezo chenye msaada sasa hivi</string>
     <!-- pending translation (English fallback) -->
     <string name="app_info">App info</string>
-    <!-- Aubree, time-of-day greetings, review tip and keep-running setting -->
-    <string name="aubree_meet_title">Kutana na Aubree 🥹</string>
-    <string name="aubree_meet_body">Aubree ni rafiki mpya wa Bluebird. Husubiri pamoja nawe, hufurahi mambo yanapokwenda vizuri, na hukupa kampuni skrini inapokuwa tupu.</string>
-    <string name="aubree_say_hi">Sema hujambo</string>
-    <string name="aubree_welcome_back">Karibu tena</string>
+    <!-- Time-of-day greetings, review tip and keep-running setting -->
     <string name="tip_review_uptodown">Unapenda Bluebird? Ukadiriaji wako kwenye Uptodown huwasaidia watu wengine kuipata.</string>
     <string name="tip_action_rate">Kadiria kwenye Uptodown</string>
     <string name="keep_running_title">Weka Bluebird ikiendelea kufanya kazi</string>
@@ -889,5 +883,4 @@
     <string name="support_on_kofi">Saidia kwenye Ko-fi</string>
     <string name="notification_sound_title">Sauti ya arifa</string>
     <string name="notification_sound_desc">Cheza sauti fupi arifa inapoonekana</string>
-    <string name="aubree_nice_to_meet_you">Nimefurahi kukutana nawe!</string>
 </resources>

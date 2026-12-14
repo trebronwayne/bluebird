@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import fluent.ui.system.icons.FluentIcons
 import fluent.ui.system.icons.regular.Accessibility
-import fluent.ui.system.icons.regular.ArrowSync
+import fluent.ui.system.icons.regular.Info
 import fluent.ui.system.icons.regular.Apps
 import fluent.ui.system.icons.regular.Bluetooth
 import fluent.ui.system.icons.regular.Desktop
@@ -83,7 +83,6 @@ import io.github.norbertweb.bluebird.AppLinks
 import io.github.norbertweb.bluebird.LauncherUiState
 import io.github.norbertweb.bluebird.LauncherViewModel
 import io.github.norbertweb.bluebird.R
-import io.github.norbertweb.bluebird.UpdatePrefs
 import io.github.norbertweb.bluebird.i18n.ui
 import io.github.norbertweb.bluebird.ui.components.BpkPackageManager
 import io.github.norbertweb.bluebird.ui.components.DesktopPreferences
@@ -121,7 +120,7 @@ internal enum class SettingsCategory(val label: String, val icon: ImageVector, v
     GAMING          ("Gaming",              FluentIcons.Regular.Games,         Color(0xFFA7ADB5)),
     ACCESSIBILITY   ("Accessibility",       FluentIcons.Regular.Accessibility, Color(0xFF2C90F5)),
     PRIVACY_SECURITY("Privacy & security",  FluentIcons.Regular.Shield,        Color(0xFF9EA5AD)),
-    FEEDBACK_UPDATES("Bluebird Update",     FluentIcons.Regular.ArrowSync,     Color(0xFF2E9FE6)),
+    FEEDBACK_UPDATES("About and feedback",    FluentIcons.Regular.Info,          Color(0xFF2E9FE6)),
     ABOUT           ("System",              FluentIcons.Regular.Desktop,       Color(0xFF3FA9F5))
 }
 
@@ -141,8 +140,8 @@ internal fun SettingsCategory.summary(): String = when (this) {
     SettingsCategory.LANGUAGE         -> "Display language and region"
     SettingsCategory.GAMING           -> "Game Mode and captures"
     SettingsCategory.ACCESSIBILITY    -> "Text size, visual effects"
-    SettingsCategory.PRIVACY_SECURITY -> "Diagnostics and data"
-    SettingsCategory.FEEDBACK_UPDATES -> "Check for updates, send feedback"
+    SettingsCategory.PRIVACY_SECURITY -> "Data and crash reports"
+    SettingsCategory.FEEDBACK_UPDATES -> "Version, send feedback"
     SettingsCategory.ABOUT            -> "Device, version and support"
 }
 
@@ -184,7 +183,7 @@ private class SearchEntry(val title: String, val blurb: String, val cat: Setting
 
 private val searchIndex = listOf(
     SearchEntry("Default launcher", "Set Bluebird as your home app", SettingsCategory.SYSTEM, "launcher"),
-    SearchEntry("Notifications", "Notification sound", SettingsCategory.SYSTEM, "notifications"),
+    SearchEntry("Notifications", "Notification pop-ups and sound", SettingsCategory.SYSTEM, "notifications"),
     SearchEntry("Support Bluebird", "Share, star, donate", SettingsCategory.SYSTEM, "support"),
     SearchEntry("About", "Device specifications, version", SettingsCategory.SYSTEM, "about"),
     SearchEntry("Background", "Wallpaper, gradient, picture", SettingsCategory.APPEARANCE, "background"),
@@ -202,7 +201,7 @@ private val searchIndex = listOf(
     SearchEntry("Text size", "Make text bigger or smaller", SettingsCategory.ACCESSIBILITY),
     SearchEntry("Transparency effects", "Blur and translucent surfaces", SettingsCategory.ACCESSIBILITY),
     SearchEntry("Language", "Display language", SettingsCategory.LANGUAGE),
-    SearchEntry("Usage diagnostics", "Crash reports and usage data", SettingsCategory.PRIVACY_SECURITY),
+    SearchEntry("Crash reports", "Last crash report and privacy", SettingsCategory.PRIVACY_SECURITY),
     SearchEntry("Change profile picture", "Pick a photo", SettingsCategory.ACCOUNTS),
     SearchEntry("Change username", "Update your display name", SettingsCategory.ACCOUNTS)
 )
@@ -339,7 +338,7 @@ fun SettingsScreen(
                         SettingsRail(
                             Modifier.fillMaxSize(), args.copy(compact = true), selected, goTo,
                             query, { query = it }, canGoUp = false, onBack = {}, touch = true,
-                            onClose = { drawerOpen = false }
+                            onClose = { drawerOpen = false }, showSearch = false
                         )
                     }
                 }
@@ -428,7 +427,8 @@ private fun SettingsRail(
     canGoUp: Boolean,
     onBack: () -> Unit,
     touch: Boolean,
-    onClose: (() -> Unit)? = null
+    onClose: (() -> Unit)? = null,
+    showSearch: Boolean = true
 ) {
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
@@ -442,8 +442,10 @@ private fun SettingsRail(
         Spacer(Modifier.height(8.dp))
         SettingsProfileBlock(a, 60.dp, onClick = { goTo(SettingsCategory.ACCOUNTS, null) }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
-        SwSearchBox(a, query, onQuery, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
-        Spacer(Modifier.height(10.dp))
+        if (showSearch) {
+            SwSearchBox(a, query, onQuery, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+            Spacer(Modifier.height(10.dp))
+        }
         RailItem(a, ui("Home"), FluentIcons.Regular.Home, Color(0xFFE8943A), selected == null && query.isEmpty(), touch) { goTo(null, null) }
         listedCategories.forEach { cat ->
             RailItem(a, ui(cat.label), cat.icon, cat.tint, selected == cat && query.isEmpty(), touch) { goTo(cat, null) }
@@ -477,6 +479,12 @@ private fun SettingsPage(
                 SwIconButton(a, SwIcons.Back, onBack, size = 44.dp, iconSize = 20.dp, enabled = canGoUp)
                 SwIconButton(a, SwIcons.Hamburger, onMenu, size = 44.dp, iconSize = 20.dp)
             }
+            // Lives here, outside the swapped page content, so it stays on screen (and keeps focus and the
+            // keyboard) while the page changes from Home to the search results as you type.
+            SwSearchBox(
+                a.copy(compact = true), query, onQuery,
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp)
+            )
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val compact = maxWidth < SwBreak.CompactContent
@@ -496,7 +504,7 @@ private fun SettingsPage(
                 ) {
                     when {
                         query.isNotBlank() -> SearchResultsPage(pa, query)
-                        selected == null -> HomePage(pa, showSearch = minimal, query = query, onQuery = onQuery)
+                        selected == null -> HomePage(pa, showProfile = minimal)
                         else -> {
                             PageHeader(pa, selected)
                             CategoryContent(pa, selected)
@@ -521,7 +529,7 @@ private fun CategoryContent(a: ScreenArgs, cat: SettingsCategory) {
         SettingsCategory.GAMING           -> GamingPage(a)
         SettingsCategory.ACCESSIBILITY    -> AccessibilityPage(a)
         SettingsCategory.PRIVACY_SECURITY -> PrivacyPage(a)
-        SettingsCategory.FEEDBACK_UPDATES -> UpdatePage(a)
+        SettingsCategory.FEEDBACK_UPDATES -> FeedbackHubPage(a)
     }
 }
 
@@ -595,10 +603,9 @@ private fun SearchResultsPage(a: ScreenArgs, query: String) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun HomePage(a: ScreenArgs, showSearch: Boolean, query: String, onQuery: (String) -> Unit) {
-    if (showSearch) {
+private fun HomePage(a: ScreenArgs, showProfile: Boolean) {
+    if (showProfile) {
         SettingsProfileBlock(a, 60.dp, onClick = { a.goTo(SettingsCategory.ACCOUNTS, null) }, modifier = Modifier.fillMaxWidth())
-        SwSearchBox(a, query, onQuery, Modifier.fillMaxWidth())
     }
     DeviceHero(a)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -647,15 +654,14 @@ internal fun DeviceHero(a: ScreenArgs) {
 @Composable
 private fun QuickLinks(a: ScreenArgs) {
     val ctx = a.ctx
-    val updatePending = remember { UpdatePrefs.isUpdatePending(ctx) }
     val isDefault = remember { AppLinks.isDefaultLauncher(ctx) }
     val bpkCount by produceState(initialValue = -1, ctx) {
         value = withContext(Dispatchers.IO) { runCatching { BpkPackageManager(ctx).apps().size }.getOrDefault(0) }
     }
     val tiles = listOf(
         QuickTile(
-            FluentIcons.Regular.ArrowSync, Color(0xFF2E9FE6), ui("Bluebird Update"),
-            if (updatePending) ui("Update available") else ui("Check for updates")
+            FluentIcons.Regular.Info, Color(0xFF2E9FE6), ui("About and feedback"),
+            ui("Version and send feedback")
         ) { a.goTo(SettingsCategory.FEEDBACK_UPDATES, null) },
         QuickTile(
             FluentIcons.Regular.ShieldCheckmark, if (isDefault) a.w.success else Color(0xFFE8943A), ui("Default launcher"),

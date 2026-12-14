@@ -63,7 +63,7 @@ fun PremiumTextEditorScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val systemDark = isSystemInDarkTheme()
+    val systemDark = LocalIsDarkTheme.current // the resolved app mode (System by default)
     val state = remember(filePath) { PremiumEditorState(filePath, initialContent, savedSettings, systemDark) }
     LaunchedEffect(systemDark) { state.setSystemTheme(systemDark) }
 

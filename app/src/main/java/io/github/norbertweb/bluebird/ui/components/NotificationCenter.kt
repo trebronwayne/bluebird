@@ -22,11 +22,11 @@ import java.util.Locale
 //  NotificationCenter.kt — Bluebird's own, in-app notifications
 //
 //  No Android notification permission is involved: these live inside the
-//  launcher and are shown on the calendar flyout. They come from two places:
-//    1. the app itself   → NotificationCenter.post(...)      (e.g. calendar reminders)
-//    2. a remote source  → NotificationCenter.ingest(list)   (Firestore / Remote Config, later)
+//  launcher and are shown on the calendar flyout. They are posted by the app itself
+//  with NotificationCenter.post(...) (for example calendar reminders). Bluebird has no
+//  server, so nothing is ever fetched from the internet.
 //
-//  Structure of a notification (also the shape of a remote document):
+//  Structure of a notification:
 //
 //    id          String   required   stable and unique; re-posting the same id updates it
 //    category    String   optional   announcement | update | security | reminder | system
@@ -38,8 +38,7 @@ import java.util.Locale
 //    actionLabel String   optional   button text, e.g. "View details"
 //    actionUri   String   optional   https link, or an in-app link your launcher understands
 //
-//  Read / dismissed state is kept on the device, separate from the content, so
-//  a remote notification never needs per-user writes.
+//  Read / dismissed state is kept on the device, separate from the content.
 // ═══════════════════════════════════════════════════════════════════════════
 
 enum class NotificationCategory(val label: String) {
@@ -87,10 +86,8 @@ data class BluebirdNotification(
 
     companion object {
         /**
-         * Builds a notification from a loose map — works for a Firestore document
-         * (`snapshot.data`) or for parsed Remote Config JSON. Returns null when a
-         * required field is missing, so one malformed document can't break the list.
-         * Firestore Timestamps: convert first with `ts.toDate().time`.
+         * Builds a notification from a loose map (for example parsed JSON). Returns null when a
+         * required field is missing, so one malformed entry can't break the list.
          */
         fun fromMap(map: Map<String, Any?>): BluebirdNotification? {
             val id = (map["id"] as? String)?.trim().orEmpty()
@@ -138,7 +135,6 @@ object NotificationCenter {
     private var all by mutableStateOf<List<BluebirdNotification>>(emptyList())
     private var readIds by mutableStateOf<Set<String>>(emptySet())
     private var dismissedIds by mutableStateOf<Set<String>>(emptySet())
-    private var remoteIds by mutableStateOf<Set<String>>(emptySet())
 
     var doNotDisturb by mutableStateOf(false)
         private set
@@ -170,7 +166,11 @@ object NotificationCenter {
         }
         readIds = sp.getStringSet("read", emptySet())?.toSet().orEmpty()
         dismissedIds = sp.getStringSet("dismissed", emptySet())?.toSet().orEmpty()
-        remoteIds = sp.getStringSet("remote", emptySet())?.toSet().orEmpty()
+        // Builds before the privacy clean-up mirrored a server feed. Drop anything left over from it, once.
+        sp.getStringSet("remote", null)?.let { old ->
+            all = all.filter { it.id !in old }
+            sp.edit().remove("remote").apply()
+        }
         doNotDisturb = sp.getBoolean("dnd", false)
         loaded = true
     }
@@ -178,7 +178,7 @@ object NotificationCenter {
     /** Post one notification from inside the app. Same id = update in place. */
     fun post(notification: BluebirdNotification) = ingest(listOf(notification))
 
-    /** Merge notifications from a remote source. Dismissed ones stay dismissed. */
+    /** Add or update several notifications at once. Dismissed ones stay dismissed. */
     fun ingest(list: List<BluebirdNotification>) {
         if (list.isEmpty()) return
         val byId = LinkedHashMap<String, BluebirdNotification>()
@@ -186,19 +186,6 @@ object NotificationCenter {
         list.forEach { byId[it.id] = it }
         all = byId.values.sortedByDescending { it.createdAt }.take(MAX_ITEMS)
         persist()
-    }
-
-    /**
-     * Mirror of the server's list (used by the Firestore listener). Same as [ingest], and
-     * additionally removes remote notifications that were deleted on the server since the
-     * last sync. Notifications posted by the app itself are never touched.
-     */
-    fun syncRemote(list: List<BluebirdNotification>) {
-        val incoming = list.map { it.id }.toSet()
-        val gone = remoteIds - incoming
-        remoteIds = incoming
-        if (gone.isNotEmpty()) all = all.filter { it.id !in gone }
-        if (list.isNotEmpty()) ingest(list) else persist()
     }
 
     fun markRead(id: String) {
@@ -241,7 +228,6 @@ object NotificationCenter {
             .putString("items", JSONArray().also { a -> all.forEach { a.put(it.toJson()) } }.toString())
             .putStringSet("read", HashSet(readIds))
             .putStringSet("dismissed", HashSet(dismissedIds))
-            .putStringSet("remote", HashSet(remoteIds))
             .apply()
     }
 }

@@ -583,7 +583,6 @@ object UiText {
         "Select text first" to R.string.select_text_first,
         "Selected" to R.string.language_selected,
         "Selected profile photo" to R.string.setup_photo_selected,
-        "Send anonymous crash reports and usage data" to R.string.send_anonymous_crash_reports_and_usage,
         "Send feedback" to R.string.send_feedback,
         "Send the Bluebird website to a friend" to R.string.share_bluebird_desc,
         "Sent" to R.string.sent,
@@ -694,7 +693,6 @@ object UiText {
         "Update your display name" to R.string.update_your_display_name,
         "Updates and reinstall" to R.string.updates_and_reinstall,
         "Upload" to R.string.upload,
-        "Usage & diagnostics" to R.string.usage_diagnostics,
         "Use HTTPS for update feeds and verify the downloaded package hash. A hash detects file mismatch; it does not prove who published the app." to R.string.use_https_for_update_feeds_and_verify,
         "Use this language" to R.string.setup_language_continue,
         "Use your device's preferred language" to R.string.language_system_subtitle,
@@ -748,10 +746,6 @@ object UiText {
         "Zoom in" to R.string.zoom_in,
         "Zoom out" to R.string.zoom_out,
         "e.g. Mirembe Comfort" to R.string.setup_name_example,
-        "Meet Aubree 🥹" to R.string.aubree_meet_title,
-        "Aubree is Bluebird’s new companion. She waits with you, cheers when things go well, and keeps you company when a screen is empty." to R.string.aubree_meet_body,
-        "Say hi" to R.string.aubree_say_hi,
-        "Welcome back" to R.string.aubree_welcome_back,
         "Enjoying Bluebird? A rating on Uptodown helps other people find it." to R.string.tip_review_uptodown,
         "Rate on Uptodown" to R.string.tip_action_rate,
         "Keep Bluebird running" to R.string.keep_running_title,
@@ -840,7 +834,6 @@ object UiText {
         "Support on Ko-fi" to R.string.support_on_kofi,
         "Notification sound" to R.string.notification_sound_title,
         "Play a short sound when a notification appears" to R.string.notification_sound_desc,
-        "Nice to meet you!" to R.string.aubree_nice_to_meet_you,
     )
     fun resId(english: String): Int? = map[english] ?: builtInAppNameRes(english)
     fun get(context: Context, english: String): String = resId(english)?.let { context.getString(it) } ?: english

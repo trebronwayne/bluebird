@@ -24,7 +24,8 @@ Full feature list, grouped by the part of the shell each one lives in. Where use
 | **Wallpaper slideshow mode** | Automatically rotate through a selected set of wallpapers |
 | **Double-tap taskbar toggle** | Double-tap empty desktop space to hide/show the taskbar (full immersive mode) |
 | **Adaptive canvas scaling** | Icon grid, windows, and text scale to the device's actual size/density, so the desktop looks correctly proportioned in both portrait and landscape |
-| **Dark / Light / For You / Special themes** | Full theme switching, live and persistent, with an 8-color accent picker |
+| **Light / Dark mode and theme styles** | Mode is System by default, or Light / Dark. Styles: Bluebird, Windows 11 (light and dark, with Windows 11 surface and accent values), Ocean, Forest, Sunset and Violet. Live and persistent |
+| **First-run disclaimer** | A fixed-size window explains that Bluebird is independent and not affiliated with Microsoft; reopen it from Settings → About and feedback |
 
 ## Taskbar
 
@@ -36,8 +37,7 @@ Full feature list, grouped by the part of the shell each one lives in. Where use
 | **Window switcher** | Tap a running window's taskbar icon to focus or restore it |
 | **System tray** | Battery level, Wi-Fi indicator, Bluetooth, clock, date — Fluent-style tray glyphs |
 | **Notification badge** | Badge count on Action Center button when there are unread notifications |
-| **Toast notifications** | Transient, Windows-style toast popups for incoming notifications and system events |
-| **Aubree** | The Bluebird mascot appears in toasts and on empty screens, with a one-time welcome |
+| **Toast notifications** | Compact Windows 11 style toast pop-ups for Bluebird's own notifications and system events |
 
 ## Start Menu
 
@@ -141,12 +141,12 @@ Settings are exposed through `LauncherUiState` across these categories:
 | **Sound** | Media/ringtone/notification/alarm volume, system sounds, haptics |
 | **Network** | Wi-Fi/Bluetooth toggles, data saver, hotspot, VPN, custom DNS |
 | **Accessibility** | High contrast, larger/bold text, reduce motion, magnification, captions |
-| **Privacy & Security** | Screen lock, permissions, usage diagnostics, biometric unlock |
+| **Privacy & Security** | Screen lock, permissions, no-tracking statement and last crash report, biometric unlock |
 | **Time & Language** | 24-hour clock, timezone, date format, first day of week |
 
 ## Notifications
 
-Live system notifications via `NotificationListenerService`, grouped in Action Center with app name/title/body/timestamp, plus Windows-style toast popups for incoming notifications.
+Action Center lists Bluebird's own notifications (for example calendar reminders and tips) with title, message and time, and Windows 11 style toast pop-ups announce new ones. Everything stays on the device: Bluebird has no server and does not fetch notifications from the internet.
 
 ## First-Launch Setup (OOBE)
 
@@ -183,3 +183,11 @@ Every app below runs as its own floating window inside Bluebird's window manager
 | **Bluebird Store** | Built-in app store for custom web apps |
 | **Terminal** | On-device shell access |
 | **Web App Manager / Viewer** | Manage and run installed web apps |
+
+## Privacy, crashes and updates
+
+- **No tracking.** No Firebase, no analytics, no ads and no Google services. Bluebird can be built and installed from F-Droid or IzzyOnDroid ([FDROID.md](FDROID.md)).
+- **Crash window.** If Bluebird crashes, the next start opens a Windows 11 style "Bluebird crashed" window. You can read the report, then email it to the developer or copy it. Nothing is sent automatically.
+- **No update checker.** Bluebird never contacts a server to look for updates. Update through F-Droid, IzzyOnDroid or the GitHub releases page.
+- **Notification pop-ups are off by default.** Turn them on in Settings → System → Notifications.
+- **Send feedback.** Opens a draft in your own email app, so you decide whether to send it.

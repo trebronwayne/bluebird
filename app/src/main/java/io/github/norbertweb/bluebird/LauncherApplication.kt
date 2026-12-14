@@ -15,9 +15,9 @@ class LauncherApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Register the daily update check / update reminder / feedback delivery jobs. Off the main
-        // thread so it can never slow the launcher's startup.
-        Thread({ BackgroundJobs.onAppStart(this) }, "bluebird-jobs").start()
+        // Bluebird makes no background network requests: no update checks, no analytics, no crash upload.
+        // Crashes are only written to a local file, so the next start can offer to email them (CrashReporter).
+        io.github.norbertweb.bluebird.crash.CrashReporter.install(this)
     }
 
     override fun attachBaseContext(base: Context) {

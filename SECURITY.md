@@ -1,60 +1,60 @@
 # Security Policy
 
-## Supported Versions
+## Supported versions
+
+Security fixes go into the **latest release**. Please update before reporting, in case the problem is already fixed.
 
 | Version | Supported |
 |---------|-----------|
-| 2.2.x   |  Active support |
-| < 2.2   |  No longer supported |
+| Latest release (see [Releases](https://github.com/trebronwayne/bluebird/releases)) | Yes |
+| Older releases | No |
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-If you discover a security vulnerability in Bluebird, **please do not open a public GitHub issue**. Instead:
+Please **do not open a public issue** for a security problem.
 
-1. **Email**: trebronwayne@gmail.com
-2. **Subject**: `[SECURITY] Bluebird - Brief description`
-3. **Include**:
-   - Description of the vulnerability
-   - Steps to reproduce
-   - Potential impact
-   - Any suggested fixes (optional)
+Use either of these private routes:
 
-You will receive a response within **48 hours** acknowledging your report. We aim to release a patch within **14 days** for critical vulnerabilities.
+1. **GitHub private reporting:** open the repository's **Security** tab and choose **Report a vulnerability**.
+2. **Email:** trebronwayne@gmail.com with the subject `[SECURITY] Bluebird - short description`.
+
+Please include:
+
+- What the problem is and where it is (screen, file or component)
+- Steps to reproduce it, and the Bluebird version, Android version and device
+- The impact you expect
+- A suggested fix, if you have one (optional)
+
+You can expect an acknowledgement within **72 hours** and a first assessment within **7 days**. Bluebird is maintained by one person, so these are targets rather than guarantees. For confirmed critical issues, the aim is a fix in the next release, and you will be credited in the release notes unless you prefer not to be.
+
+Please give us reasonable time to fix a problem before you disclose it publicly.
 
 ## Scope
 
-The following are **in scope** for security reports:
+In scope:
 
-- Data leakage (e.g. SMS content, contacts exposed to other apps)
-- Permission escalation
-- Insecure storage of user data (username, profile picture, wallpaper)
-- Intent vulnerabilities (unvalidated implicit intents)
-- FileProvider path traversal
+- Exposure of user data to other apps
+- Permission or privilege escalation
+- Path traversal or unsafe file access, including FileProvider and the BPK app installer
+- Unsafe handling of intents, deep links and shared files
+- JavaScript-to-native bridge abuse in the built-in browser, web apps and `.bpk` apps
+- Anything in the build or release process that could let tampered code reach users
 
-The following are **out of scope**:
+Out of scope:
 
-- Issues requiring physical access to an unlocked device
-- Issues in third-party libraries (report those upstream)
-- Android OS-level vulnerabilities
+- Problems that need physical access to an unlocked device
+- Vulnerabilities in third-party libraries (please report these upstream)
+- Android operating-system vulnerabilities
+- Behaviour that the user has explicitly granted a permission for, such as File Explorer working with files after "All files access" is allowed
 
-## Data Bluebird Stores
+## What Bluebird stores and sends
 
-Bluebird stores the following data locally on-device in `SharedPreferences` (not encrypted):
+- **Stored on the device only:** preferences (name, theme, wallpaper paths, pinned apps, desktop shortcuts, Recycle Bin records), the last crash report, and files you create in the built-in apps. Preferences are kept in Android's `SharedPreferences` and are not encrypted.
+- **Not sent anywhere:** Bluebird has no account, analytics, advertising or crash-reporting service, and it does not upload usage data. A crash report is written to a local file and is emailed only if the user chooses to send it.
+- **Network:** the built-in browser, the Bluebird Store page and web apps use the network. Bluebird itself makes no background requests.
 
-- Username (text string)
-- Profile picture path (file path to internal storage copy)
-- Wallpaper file paths (internal storage)
-- Pinned app package names
-- Desktop shortcut definitions (file paths and package names)
-- Recycle Bin item metadata (file paths, deletion timestamps)
-- Theme preferences (dark/light, accent color)
+## Permissions
 
-**Bluebird does not currently**:
-- Transmit any user data to external servers
-- Store SMS message content
-- Store contact information
-- Access the internet (except the built-in WebView browser, which uses the system's network stack)
+The full list, and why each is needed, is in the permissions table of [BUILDING.md](BUILDING.md#permissions). Bluebird has no location, camera, microphone, contacts, SMS or call-log permission.
 
-## Permissions and Privacy
-
-Bluebird requests sensitive permissions (SMS, Contacts, Call Log, Camera). These are used exclusively for the built-in Phone, Messages, and profile picture features. No data is shared with any third party.
+See also the [Privacy Policy](PRIVACY_POLICY.md).

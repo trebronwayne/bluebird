@@ -1,49 +1,143 @@
-# Bluebird BPK Samples
+<div align="center">
 
-Twelve Windows 11–styled **React** apps, packaged as ready-to-install `.bpk` files, plus six reusable **installer templates**.
+# Bluebird
+
+### A Windows 11 style desktop launcher for Android
+
+[![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B-brightgreen?style=flat-square&logo=android)](https://developer.android.com)
+[![Language](https://img.shields.io/badge/Language-Kotlin-7F52FF?style=flat-square&logo=kotlin)](https://kotlinlang.org)
+[![License](https://img.shields.io/badge/License-Apache--2.0-blue?style=flat-square)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/trebronwayne/bluebird?style=flat-square)](https://github.com/trebronwayne/bluebird/releases/latest)
+[![Build](https://github.com/trebronwayne/bluebird/actions/workflows/build-release.yml/badge.svg?branch=master)](https://github.com/trebronwayne/bluebird/actions/workflows/build-release.yml)
+
+<br/>
+
+<img src="docs/bluebird-demo.webp" alt="Bluebird running on a smartphone: Start menu, File Explorer, Program Manager, built-in apps, rotation between landscape and portrait" width="620">
+
+<br/>
+<br/>
+
+[![Get it on GitHub](https://img.shields.io/badge/GET_IT_ON-GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/trebronwayne/bluebird/releases/latest)
+[![Get it on Uptodown](https://img.shields.io/badge/GET_IT_ON-Uptodown-1B7EE3?style=for-the-badge)](https://bluebird-desktop-pc-launcher.en.uptodown.com/android)
+[![Get it on F-Droid](https://img.shields.io/badge/GET_IT_ON-F--Droid-1976D2?style=for-the-badge&logo=fdroid&logoColor=white)](https://f-droid.org/packages/io.github.trebronwayne.bluebird)
+[![Get it on IzzyOnDroid](https://img.shields.io/badge/GET_IT_ON-IzzyOnDroid-4F5BD5?style=for-the-badge)](https://apt.izzysoft.de/fdroid/index/apk/io.github.trebronwayne.bluebird)
+
+<sub>F-Droid and IzzyOnDroid listings are pending review. Their links become active once the listings are published.</sub>
+
+<br/>
+
+[**Features**](FEATURES.md) &nbsp;·&nbsp; [**Privacy**](PRIVACY_POLICY.md) &nbsp;·&nbsp; [**Build from source**](BUILDING.md) &nbsp;·&nbsp; [**Changelog**](CHANGELOG.md)
+
+</div>
+
+---
+
+## Overview
+
+Bluebird is an open-source home screen launcher that presents an Android phone as a Windows 11 style desktop. It is a complete launcher, not a theme: every window, icon and menu is implemented from scratch in Jetpack Compose.
+
+Desktop-style launchers are usually designed for tablets and landscape orientation, and they degrade on a phone held in portrait. Bluebird scales its icon grid, windows and typography to the real size and density of the device, so the layout remains usable one-handed on a standard phone.
+
+## Screenshots
+
+<div align="center">
+<img src="docs/screenshot-desktop.webp" alt="Bluebird desktop in portrait" height="300">
+&nbsp;
+<img src="docs/screenshot-explorer.webp" alt="File Explorer" height="300">
+&nbsp;
+<img src="docs/screenshot-startmenu.webp" alt="Start menu" height="300">
+</div>
+
+## Key features
+
+| Area | Description |
+|---|---|
+| **Window management** | Floating, draggable and resizable windows, a taskbar that tracks running apps, a Start menu and system search. |
+| **Built-in applications** | File Explorer on the real Android filesystem with a recycle bin, a terminal, a rich-text word processor (Word Impress), a text editor, a media player, an image viewer and a web browser. |
+| **BPK packages** | Install your own HTML, CSS and JavaScript applications as first-class desktop programs. |
+| **Appearance** | Mica and Acrylic materials tinted by your wallpaper, live wallpapers, desktop effects, light and dark themes. |
+| **Notifications** | Windows 11 style notification pop-ups (off by default) and an Action Center for Bluebird's own notifications. |
+| **Localization** | 26 languages, some partially translated. |
+
+The complete list is in [FEATURES.md](FEATURES.md).
+
+## Privacy and security
+
+- No advertising, analytics, telemetry or trackers, and no Google services.
+- Bluebird does not check for updates and makes no network request on its own.
+- If the application crashes, the next launch shows a report window. Nothing is sent automatically; you decide whether to email the report to the developer.
+- Source code under the Apache License 2.0, buildable without proprietary dependencies, accounts or signing keys.
+
+Details are in [PRIVACY_POLICY.md](PRIVACY_POLICY.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## Disclaimer
+
+Bluebird is an independent, open-source project. It is not affiliated with, endorsed by or sponsored by Microsoft Corporation. Windows and Windows 11 are trademarks of Microsoft and are named only to describe the design that Bluebird takes inspiration from. Bluebird is an Android launcher, not an operating system, and it cannot run Windows programs. The software is provided without warranty under the Apache License 2.0. The same notice is shown in the app the first time it starts.
+
+## Installation
+
+**Requirements:** Android 8.0 (API 26) or newer.
+
+1. Install Bluebird from one of the sources above.
+2. Open it and complete the short setup.
+3. When Android asks, set Bluebird as the default home app.
+
+Updates are delivered by the source you installed from. The F-Droid build is signed by F-Droid, while the GitHub, Uptodown and IzzyOnDroid builds are signed by the developer. Android does not allow an app to be updated across different signatures, so choose one source and keep using it, or uninstall before switching.
+
+## Build from source
 
 ```bash
-npm install
-npm run build        # -> dist/*.bpk and dist/catalog.json (SHA-256 for every package)
-npm test             # 60+ automated checks (needs Chromium; set CHROME_BIN if Playwright can't find it)
+git clone https://github.com/trebronwayne/bluebird.git
+cd bluebird
+./gradlew installDebug
 ```
 
-Copy any file from `dist/` to your phone and open it in Bluebird.
+No keystore or `google-services.json` is needed. See [BUILDING.md](BUILDING.md) for release builds, permissions and known limitations, and [FDROID.md](FDROID.md) for F-Droid and IzzyOnDroid packaging.
 
-## Apps
+## Documentation
 
-| App | Installer template | Permissions |
-|---|---|---|
-| Notepad | `win11-store` | `app_storage` |
-| Calculator | `win11-flyout` | – |
-| To Do | `installshield-xp` | `app_storage` |
-| Clock | `windows7` | `app_storage` |
-| Paint | `inno-classic` | `app_storage` |
-| Sticky Notes | `vista-wizard` | `app_storage` |
-| Minesweeper | `win11-store` | `app_storage` |
-| 2048 | `win11-flyout` | `app_storage` |
-| Markdown Pad | `installshield-xp` | `app_storage` |
-| Converter | `windows7` | – |
-| Wallet | `inno-classic` | `app_storage` |
-| Boards | `vista-wizard` | `app_storage` |
+| Document | Contents |
+|---|---|
+| [FEATURES.md](FEATURES.md) | Full feature list |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | State management, data flow, technology stack, project structure |
+| [BUILDING.md](BUILDING.md) | Build and run instructions, permissions, known limitations |
+| [FDROID.md](FDROID.md) | F-Droid and IzzyOnDroid distribution |
+| [CHANGELOG.md](CHANGELOG.md) | Release history |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, code style, pull request process |
+| [PRIVACY_POLICY.md](PRIVACY_POLICY.md) | Data handling |
+| [TERMS_AND_CONDITIONS.md](TERMS_AND_CONDITIONS.md) | Terms of use |
+| [SECURITY.md](SECURITY.md) | Reporting vulnerabilities |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community standards and how to report conduct problems |
+| [ACCESSIBILITY.md](ACCESSIBILITY.md) | Accessibility commitment, supported environments, known limitations, reporting a barrier |
 
-All apps work offline, follow the system light/dark theme (with a theme button in each header), adapt from phone portrait to desktop windows, and keep working if the user taps **Don't allow** on a permission prompt (data then stays in `localStorage`).
+## Contributing
 
-## Add your own app
+Contributions are welcome: testing on different devices, clear bug reports, documentation and code. Start with the [good first issues](https://github.com/trebronwayne/bluebird/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or read [CONTRIBUTING.md](CONTRIBUTING.md). A useful bug report includes the device model, Android version and steps to reproduce.
 
-1. `apps/<slug>/app.jsx`, `app.css`, `meta.json` (`slug`, `name`, `description`, `color`, `template`, `permissions`).
-2. Import the shared layer: `import { mount, usePersist, AppHeader, ... } from "../../shared/lib.jsx"`.
-3. `python3 tools/make-icons.py` (or drop your own 256×256 `icon.png` in the app folder).
-4. `npm run build`.
+## Acknowledgements
 
-## Installer templates
+Built with [Jetpack Compose](https://developer.android.com/jetpack/compose), [Media3](https://developer.android.com/media/media3), [Coil](https://coil-kt.github.io/coil/), [Haze](https://github.com/chrisbanes/haze) and [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons). The design language is inspired by Windows 11.
 
-`installer-templates/<name>/{index.html,style.css,installer.js}` + the shared `_sdk/sdk.js`. Pick one with `"template"` in `meta.json`. Optional in `meta.json`: `installerAccent`, `tile`, `titleBar` (draws the XP title bar).
+<a href="https://github.com/trebronwayne/bluebird/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=trebronwayne/bluebird" alt="Contributors" />
+</a>
 
-Open `build/<slug>/installer/index.html` directly in a desktop browser to preview a template: with no Bluebird host present, the SDK installs a mock that plays the whole flow.
+## Support
 
-## Runtime rules this project follows
+If Bluebird is useful to you, you can support its development on [Ko-fi](https://ko-fi.com/nobertlamn).
 
-* One **classic** script bundle (`format: iife`); Bluebird's runtime cannot load `file://` ES modules.
-* JavaScript stays in an external file; no inline scripts.
-* No descendant-plus-pseudo CSS selectors (`.a :hover`); `build.mjs` fails if one appears.
+## License
+
+Licensed under the Apache License 2.0. See [LICENSE](LICENSE).
+
+## Contact
+
+[Issues and feature requests](https://github.com/trebronwayne/bluebird/issues) · trebronwayne@gmail.com
+
+<div align="center">
+
+<br/>
+
+Bluebird · [Back to top](#bluebird)
+
+</div>

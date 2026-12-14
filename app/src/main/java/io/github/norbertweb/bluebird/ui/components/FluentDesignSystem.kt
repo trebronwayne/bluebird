@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import io.github.norbertweb.bluebird.ui.theme.ThemeSettings
 
 // ─────────────────────────────────────────────────────────
 // FLUENT DESIGN SYSTEM
@@ -30,12 +31,13 @@ object DS {
     // surfaces instead of one flat plane with a faint outline — this is
     // what gives light and dark mode each their own distinct, deliberate
     // tone instead of one palette with alpha tweaks.
-    val surfaceDark  = Color(0xFF202020)
-    val surfaceLight = Color(0xFFF7F7F7)
+    // Surfaces and accent follow the chosen theme style (see ui/theme/ThemeStyles.kt).
+    val surfaceDark:  Color get() = ThemeSettings.style.windowDark
+    val surfaceLight: Color get() = ThemeSettings.style.windowLight
     val borderDark   = Color(0xFF3A3A3A)
     val borderLight  = Color(0xFFD8D8D8)
-    val accentStart  = Color(0xFF0078D4)
-    val accentEnd    = Color(0xFF005FB8)
+    val accentStart:  Color get() = ThemeSettings.style.accent
+    val accentEnd:    Color get() = ThemeSettings.style.accentEnd
     val hoverDark    = Color(0x1AFFFFFF)
     val hoverLight   = Color(0x0A1B1E26)
     val pressedDark  = Color(0x26FFFFFF)
@@ -56,7 +58,8 @@ object DS {
     val chipCorner    = 6.dp
     val overlayCorner = 20.dp  // Shared shell flyout radius
 
-    val accentBrushValue: Brush = Brush.linearGradient(
+    // A getter, so the gradient follows the chosen theme style.
+    val accentBrushValue: Brush get() = Brush.linearGradient(
         colors = listOf(accentStart, accentEnd),
         start = Offset(0f, 0f), end = Offset(160f, 160f)
     )

@@ -1,7 +1,7 @@
 # Bluebird Privacy Policy
 
 **Effective date:** 4 December 2026
-**Last updated:** 6 December 2026
+**Last updated:** 18 December 2026
 
 This Privacy Policy explains what information the Bluebird launcher application ("**Bluebird**", the "**App**") collects, how it is used, who receives it, and the choices available to you. "**We**", "**us**" and "**our**" refer to the Bluebird project maintainers (see [Section 14](#14-contact-us)).
 
@@ -16,9 +16,10 @@ Bluebird is open source. The statements in this policy describe the behaviour of
 | **Account** | Bluebird does not require you to create an account or sign in. |
 | **Advertising** | Bluebird does not include advertising SDKs and does not sell personal data. |
 | **Stays on your device** | Your settings, layout, files, installed BPK apps and their data, and app logs are stored locally on your device. |
-| **Diagnostics** | Usage analytics and crash reports are **on by default** and can be **turned off at any time** in Settings. |
-| **Feedback** | Only if you choose to send feedback, the message and the details listed in Section 3.3 are sent to our servers. |
-| **Optional network features** | Weather, finance and news widgets and update checks contact third-party services (Section 3.4). |
+| **Analytics and tracking** | None. Bluebird has **no analytics, no tracking, no advertising and no crash-reporting service**, and it makes no network request to report anything about you. |
+| **Crashes** | If Bluebird crashes, the details are saved **only on your device**. You may then choose to email them to the developer (Section 3.1). |
+| **Feedback** | Only if you choose to send feedback, Bluebird opens a draft in **your own email app**. Nothing is sent until you press Send there (Section 3.3). |
+| **Optional network features** | The built-in browser, the Bluebird Store and web or BPK apps you install contact third-party services (Section 3.4). |
 | **BPK apps** | Packages you install are made by third parties. Bluebird asks for your permission before an app uses a sensitive capability (Section 5). |
 
 ---
@@ -39,30 +40,17 @@ You can remove this data by clearing the App's storage in Android settings or by
 
 ## 3. Information that may leave your device
 
-### 3.1 Usage analytics and crash reports (Firebase)
+### 3.1 Crash reports (stored on your device, sent only if you choose)
 
-Bluebird uses **Google Firebase Analytics** and **Firebase Crashlytics**. Depending on your device and settings, these services may collect information such as app version, device model, operating system version, language, approximate region derived from IP address, a pseudonymous app-instance identifier, how features are used, and crash stack traces with device state at the time of a crash. We use it to understand which features are used and to find and fix bugs and crashes.
+Bluebird contains **no analytics or crash-reporting service** and does not upload crash information. If Bluebird crashes, it saves a short text report **in its own storage on your device**: the time, the app version, your Android version, the device manufacturer and model, the technical error (stack trace) and a few recent internal activity notes (for example "a menu was opened"). The next time Bluebird starts it shows a window saying that Bluebird crashed, and lets you **email the report to the developer** or copy it. You can read the whole report in that window first. You can open the last report again in Settings → Privacy & security. It is deleted when you clear the App's storage or uninstall the App.
 
-- This collection is **enabled by default**.
-- You can **disable it at any time** in Bluebird's Settings (usage diagnostics). Disabling it turns off both Analytics and Crashlytics collection on the device.
+### 3.2 Updates
 
-Google processes this information under its own terms and privacy documentation: <https://firebase.google.com/support/privacy>.
+Bluebird **never checks for updates**, in the background or otherwise, and does not contact any server for that purpose. Update it through the app store you installed it from (for example F-Droid or IzzyOnDroid) or by downloading a new version from the GitHub releases page yourself. The only update-related requests are those described in Section 3.4 for the Store and for BPK apps.
 
-### 3.2 Remote configuration (Firebase)
+### 3.3 Feedback you send
 
-Bluebird includes **Firebase Remote Config**, which lets us adjust certain App settings without publishing a new version. In doing so, the App contacts Google's servers, which receive the technical information inherent to any network request (such as IP address and app/device identifiers).
-
-### 3.3 Feedback you submit
-
-If you use the in-app feedback feature, the following is sent to our **Google Firestore** database:
-
-- the **message** you write;
-- the **email address**, if you choose to provide one;
-- the **category** you select;
-- the **App version**, **device model**, **device manufacturer** and **Android version**;
-- the **time** the feedback was created.
-
-Feedback is sent only when you submit it. If you are offline, it may be kept in a local queue on your device and retried later. **Please do not include sensitive personal information in your feedback message.**
+If you use **Send feedback** (or the optional rating pop-up), Bluebird opens **your email app** with a draft addressed to the developer. The draft contains the message you wrote, the category you chose, the **App version**, **device manufacturer and model** and **Android version**. Bluebird does not send the email: **nothing leaves your device unless you press Send in your email app**, and you can edit or delete anything first. If you send it, the developer receives your message and your email address (as the sender), and your email provider handles the message under its own terms. **Please do not include sensitive personal information in your feedback.**
 
 ### 3.4 Optional network features
 
@@ -70,10 +58,7 @@ Some features contact third-party services directly from your device. Each of th
 
 | Feature | Service | Data sent |
 |---|---|---|
-| Weather widget | OpenWeatherMap | Your device's **latitude and longitude**, obtained only if you grant location permission. |
-| Finance widget | Stooq | The list of market symbols shown in the widget. |
-| News widget | BBC News RSS feed | A standard request for the public feed. |
-| Update checks and package updates | GitHub or an HTTPS feed configured for an app | A standard request; package updates are verified by SHA-256 hash. |
+| BPK app updates | GitHub or an HTTPS feed configured for an app | A standard request, made only for BPK apps that declare an update feed; package updates are verified by SHA-256 hash. |
 | Bluebird Store | GitHub (raw.githubusercontent.com), or a catalog address you configure in the Store | A standard request for the catalog, images and any package you choose to download. **No profile, interests, history or device information is included.** |
 
 If you do not use a feature, or do not grant the related permission, the corresponding request is not made.
@@ -98,8 +83,7 @@ The Bluebird Store lets you browse and download BPK apps. To do so it downloads 
 | Permission | Why it is used |
 |---|---|
 | All-files access / storage and media access | To browse, open and manage files and show your photos, video and audio in Bluebird's file explorer, gallery and media features. |
-| Internet and network state | For the optional network features in Section 3.4, feedback, diagnostics and BPK apps you allow to go online. |
-| Location (requested by the weather widget when you enable it) | To show weather for your current position. |
+| Internet and network state | For the optional network features in Section 3.4, the browser and web apps, and BPK apps you allow to go online. |
 | Notifications and foreground service (media playback) | To show notifications and keep media playing while the App is in the background. |
 | Query installed apps | To list and launch the apps installed on your device in the launcher. |
 | Modify system settings (optional) | Only when you or an app you allow changes screen brightness. |
@@ -117,33 +101,33 @@ Bluebird applies a permission model to BPK apps. A package may declare the capab
 
 ## 6. How we use information
 
-We use the information described above to: operate the App and its optional features; diagnose and fix defects and crashes; understand feature usage to improve Bluebird; respond to feedback and support requests; maintain the security and integrity of the App; and comply with legal obligations.
+We use the information described above to: operate the App and its optional features; diagnose and fix defects and crashes that you choose to report; respond to feedback and support requests; maintain the security and integrity of the App; and comply with legal obligations. We do not measure how you use the App.
 
 ## 7. Legal bases
 
-Where data protection law (such as the GDPR or UK GDPR) requires a legal basis, we rely on: **legitimate interests** in maintaining and improving the App and keeping it secure (diagnostics, remote configuration); **consent** where you choose to act (submitting feedback, granting location access, enabling an optional widget); and **legal obligation** where applicable. Where we rely on consent, you may withdraw it at any time as described in Section 10.
+Where data protection law (such as the GDPR or UK GDPR) requires a legal basis, we rely on: **legitimate interests** in maintaining and improving the App and keeping it secure; **consent** where you choose to act (emailing feedback or a crash report, enabling an optional widget); and **legal obligation** where applicable. Where we rely on consent, you may withdraw it at any time as described in Section 10.
 
 ## 8. Sharing of information
 
 We do **not** sell your personal data. We share information only with:
 
-- **Service providers** that process data on our behalf, namely Google (Firebase Analytics, Crashlytics, Firestore and Remote Config);
+- **Nobody on our behalf:** the App has no service providers or analytics partners, and we receive nothing from the App unless you email it to us;
 - **Third-party services you choose to use** through the features in Section 3.4, which receive data directly from your device under their own policies; and
 - **Authorities or other parties** where required by law, to protect rights, safety or security, or in connection with a lawful request.
 
 ## 9. Retention
 
 - **On-device data** remains until you delete it, clear the App's storage or uninstall the App.
-- **Diagnostics and analytics** are retained by Google according to the retention settings configured for the project.
-- **Feedback** is retained for as long as it is useful for improving Bluebird, then deleted or anonymised.
+- **Crash reports** stay on your device until you clear the App's storage or uninstall the App. A report you email to us is kept only as long as it is useful for fixing the problem.
+- **Feedback** you email to us is retained for as long as it is useful for improving Bluebird, then deleted.
 
 ## 10. Your choices and rights
 
-- **Turn off diagnostics:** Settings → usage diagnostics.
+- **Crash reports:** there is nothing to turn off, because nothing is collected. Delete the stored report by clearing the App's storage.
 - **Revoke device permissions:** Android settings → Apps → Bluebird → Permissions.
 - **Control BPK app capabilities:** Bluebird settings for BPK apps.
 - **Delete local data:** clear storage or uninstall.
-- **Access, correction, deletion, objection, restriction and portability:** depending on where you live, you may have rights over personal data we hold about you (for example the email address you provided with feedback). Contact us (Section 14) and tell us the email address and approximate date of the feedback so that we can locate it. We will respond within the time required by applicable law.
+- **Access, correction, deletion, objection, restriction and portability:** depending on where you live, you may have rights over personal data we hold about you (for example the email address you used to send us feedback). Contact us (Section 14) and tell us the email address and approximate date of your message so that we can locate it. We will respond within the time required by applicable law.
 - **Complaints:** you may lodge a complaint with your local data protection authority.
 
 Applicable laws may include, depending on your location, the GDPR/UK GDPR, the California Consumer Privacy Act, and Uganda's Data Protection and Privacy Act, 2019. We do not discriminate against anyone who exercises their privacy rights.
@@ -154,11 +138,11 @@ We use reasonable technical and organisational measures to protect information, 
 
 ## 12. Children
 
-Bluebird is not directed to children under 13 (or under 16 in the European Economic Area, or the minimum age set by local law). We do not knowingly collect personal data from children. If you believe a child has provided personal data through feedback, contact us and we will delete it.
+Bluebird is not directed to children under 13 (or under 16 in the European Economic Area, or the minimum age set by local law). We do not knowingly collect personal data from children. If you believe a child has emailed personal data to us, contact us and we will delete it.
 
 ## 13. International transfers and changes to this policy
 
-Google and other providers may process data in countries other than your own, which may have different data protection laws. Where required, transfers rely on appropriate safeguards such as standard contractual clauses.
+The third-party services in Section 3.4 and your own email provider may process data in countries other than your own, which may have different data protection laws.
 
 We may update this policy. Material changes will be published in the repository and, where appropriate, in the App, and the "Last updated" date above will change. Continued use after an update means you accept the revised policy.
 

@@ -99,6 +99,7 @@ Glass surfaces (Taskbar, Start Menu, Search, Action Center, Widgets, Power Menu)
 | **Target SDK** | Android 15 | API 35 |
 | **Compile SDK** | 36 | — |
 | **Java Version** | 17 | — |
+| **Telemetry** | None: no Firebase, analytics, ads or Google services | — |
 
 ---
 
@@ -111,77 +112,54 @@ Bluebird/
 │   ├── proguard-rules.pro
 │   └── src/main/
 │       ├── AndroidManifest.xml
+│       ├── res/                              # Strings (26 languages), fonts, drawables, icons
 │       └── java/io/github/norbertweb/bluebird/
-│           ├── BluebirdApplication.kt
-│           ├── DesktopModeHelper.kt
-│           ├── LauncherViewModel.kt          # Core logic, LauncherUiState
 │           ├── MainActivity.kt               # Entry point, OOBE routing, immersive mode
+│           ├── LauncherViewModel.kt          # Core logic, LauncherUiState
+│           ├── LauncherApplication.kt        # Installs the local crash handler
+│           ├── AppActions.kt, AppLinks.kt, DesktopModeHelper.kt, PopupSchedule.kt
+│           ├── FeedbackMailer.kt             # Feedback and crash reports: opens the user's email app
 │           │
-│           ├── browser/                      # WebView-based browser
-│           │   ├── data/BrowserRepository.kt
-│           │   ├── ui/BrowserScreen.kt, NewTabPage.kt
-│           │   └── utils/AdBlocker.kt, DownloadHelper.kt, UrlUtils.kt
+│           ├── crash/
+│           │   ├── CrashReporter.kt          # Saves a crash report on the device, never uploads it
+│           │   └── CrashReportActivity.kt    # "Bluebird crashed" window with email / copy buttons
 │           │
-│           ├── core/filesystem/
-│           │   └── BluebirdFileSystem.kt     # Real filesystem support
+│           ├── browser/                      # WebView-based browser, PWA install, ad blocking
+│           ├── data/NotificationListener.kt  # Inert service stub (media-session access for Now Playing)
+│           ├── editor/                       # Text/code editor with syntax highlighting
+│           ├── i18n/                         # UiText.kt, AppNames.kt, Plurals.kt, BluebirdLanguages.kt
+│           ├── media/                        # MediaLibraryRepository.kt, PlaybackService.kt (Media3)
+│           ├── notebook/                     # Notebook app (Nb*.kt)
+│           ├── store/                        # Bluebird Store (BPK app catalog)
+│           ├── webapps/                      # Web App Manager, WebAPK window and launcher
+│           ├── wordprocessor/                # Word Impress: RichTextEngine, Pagination, PdfExport, Wdoc*
 │           │
-│           ├── data/
-│           │   ├── BootReceiver.kt           # Auto-launch on boot
-│           │   └── NotificationListener.kt   # System notifications
-│           │
-│           ├── editor/                       # Text/code editor
-│           │   ├── core/EditorModels.kt, PremiumEditorState.kt
-│           │   ├── highlighting/SyntaxEngine.kt
-│           │   └── ui/screens/PremiumTextEditorScreen.kt
-│           │
-│           ├── media/
-│           │   ├── MediaLibraryRepository.kt
-│           │   └── PlaybackService.kt
-│           │
-│           ├── ui/
-│           │   ├── components/
-│           │   │   ├── ActionCenter.kt, StartMenu.kt, Taskbar.kt
-│           │   │   ├── Desktop.kt, WindowManager.kt, WidgetsPanel.kt
-│           │   │   ├── CommonComponents.kt, HazeBlurSetup.kt, WallpaperAccent.kt
-│           │   │   ├── FluentDesignSystem.kt # Shared DS tokens (colors, spacing, corners)
-│           │   │   ├── NotificationToast.kt, SearchOverlay.kt
-│           │   │   ├── TerminalScreen.kt, WebAppManager.kt
-│           │   │   └── DesktopPreferences.kt, DesktopWallpaperState.kt
-│           │   ├── screens/
-│           │   │   ├── AppScreens.kt         # Calculator, Calendar, Photos, TaskManager
-│           │   │   ├── DesktopScreen.kt, SetupScreen.kt, SettingsScreen.kt
-│           │   │   ├── FileExplorerScreen.kt, ImageViewerScreen.kt
-│           │   │   ├── MediaPlayerScreen.kt, MessagesScreen.kt, RecycleBinScreen.kt
-│           │   │   ├── LockScreenActivity.kt, BrowserScreen.kt
-│           │   │   └── Launcherupdatesettings.kt
-│           │   └── theme/Theme.kt            # bluebirdColors, dark/light Material3 themes
-│           │
-│           ├── wordprocessor/                # Word Impress
-│           │   ├── WordImpress.kt, RichTextEngine.kt, BlockViews.kt
-│           │   ├── Pagination.kt, PdfExport.kt
-│           │   └── WdocIO.kt, WdocModel.kt
-│           │
-│           └── update/
-│               ├── UpdateManager.kt          # GitHub-based update checker & downloader
-│               ├── UpdateNotificationHelper.kt
-│               └── Updatemodels.kt
+│           └── ui/
+│               ├── components/
+│               │   ├── ActionCenter.kt, CalendarFlyout.kt, StartMenu.kt, Taskbar.kt, PowerMenu.kt
+│               │   ├── Desktop.kt, WindowManager.kt, WidgetsPanel.kt, SearchOverlay.kt
+│               │   ├── NotificationCenter.kt   # In-app notifications, stored on the device only
+│               │   ├── NotificationToast.kt    # Compact Windows 11 style toasts
+│               │   ├── Bpk*.kt, ProgramManager.kt  # BPK package manager and runtime
+│               │   ├── HazeBlurSetup.kt, WallpaperAccent.kt, FluentDesignSystem.kt, FluentIcon.kt
+│               │   └── DesktopPreferences.kt, DesktopWallpaperState.kt, ...
+│               ├── screens/
+│               │   ├── DesktopScreen.kt, SetupScreen.kt (OOBE), FeedbackPrompt.kt
+│               │   ├── SettingsScreen.kt, SettingsPages.kt, SettingsSystemPages.kt  # incl. Privacy, About and feedback, Themes
+│               │   ├── FileExplorerScreen.kt, ImageViewerScreen.kt, MediaPlayerScreen.kt, RecycleBinScreen.kt
+│               │   ├── DisclaimerScreen.kt          # First-run legal notice (fixed-size window)
+│               │   └── Win11*.kt, WinComponents.kt, WinTheme.kt   # Windows 11 style building blocks
+│               └── theme/                    # Theme.kt (light/dark mode, Material3 schemes), ThemeStyles.kt (Bluebird, Windows 11, Ocean, ...)
 │
-├── gradle/
-│   ├── libs.versions.toml
-│   └── wrapper/gradle-wrapper.properties
-│
-├── build.gradle.kts
-├── settings.gradle.kts
-├── gradle.properties
-├── CHANGELOG.md
-├── CONTRIBUTING.md
-├── ARCHITECTURE.md
-├── FEATURES.md
-├── BUILDING.md
-├── LICENSE
-├── SECURITY.md
-├── README.md
-└── screenshots/
+├── fastlane/metadata/android/en-US/          # F-Droid / IzzyOnDroid store listing
+├── fdroid/io.github.trebronwayne.bluebird.yml  # Draft fdroiddata recipe
+├── gradle/libs.versions.toml, wrapper/
+├── .github/                                  # workflows/ (release build), ISSUE_TEMPLATE/, PULL_REQUEST_TEMPLATE.md
+├── build.gradle.kts, settings.gradle.kts, gradle.properties, version.properties
+├── CHANGELOG.md, CONTRIBUTING.md, ARCHITECTURE.md, FEATURES.md, BUILDING.md, FDROID.md
+├── PRIVACY_POLICY.md, TERMS_AND_CONDITIONS.md, SECURITY.md, CODE_OF_CONDUCT.md, ACCESSIBILITY.md, LICENSE, README.md
+├── bpk_samples/                              # Example BPK apps
+└── screenshots/, docs/
 ```
 
 See [FEATURES.md](FEATURES.md) for the full feature list, [BUILDING.md](BUILDING.md) for build/run instructions and permissions, and [CHANGELOG.md](CHANGELOG.md) for release history.

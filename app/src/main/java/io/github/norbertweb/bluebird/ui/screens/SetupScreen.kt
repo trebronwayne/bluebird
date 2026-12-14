@@ -65,9 +65,6 @@ import io.github.norbertweb.bluebird.AppLinks
 import io.github.norbertweb.bluebird.LauncherViewModel
 import io.github.norbertweb.bluebird.PopupSchedule
 import io.github.norbertweb.bluebird.R
-import io.github.norbertweb.bluebird.UpdateCheckResult
-import io.github.norbertweb.bluebird.UpdateChecker
-import io.github.norbertweb.bluebird.UpdateNotifier
 import io.github.norbertweb.bluebird.i18n.BluebirdLanguages
 import io.github.norbertweb.bluebird.i18n.ui
 import kotlinx.coroutines.CompletableDeferred
@@ -75,10 +72,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 // ═════════════════════════════════════════════════════════════════════════════
-//  Windows 11 OOBE style setup — 8 steps
+//  Windows 11 OOBE style setup — 7 steps
 //  0 Language · 1 Welcome · 2 Permissions · 3 Name · 4 Photo
-//  5 Home screen (default launcher) · 6 Check for updates · 7 You're all set
-//  (LauncherViewModel.SETUP_LAST_STEP must be 7.)
+//  5 Home screen (default launcher) · 6 You're all set
+//  (LauncherViewModel.SETUP_LAST_STEP must be 6. Bluebird makes no network requests during setup.)
 // ═════════════════════════════════════════════════════════════════════════════
 
 private const val PERMISSIONS_STEP = 2
@@ -113,20 +110,17 @@ fun SetupScreen(
     val uiState by viewModel.uiState.collectAsState()
     val step = uiState.setupStep.coerceIn(0, LauncherViewModel.SETUP_LAST_STEP)
     val context = LocalContext.current
-    val dark = isSystemInDarkTheme()
+    // Follows the chosen mode (System by default), not only the device setting.
+    val dark = io.github.norbertweb.bluebird.ui.theme.LocalIsDarkTheme.current
     val colors = if (dark) OobeDark else OobeLight
 
     var setupCompleted by rememberSaveable { mutableStateOf(false) }
     // Intro splash plays once, only when the wizard starts from the beginning.
     var introDone by rememberSaveable { mutableStateOf(step > 0) }
-    // 0 = unknown, 1 = up to date, 2 = update available, 3 = could not check
-    var updateStatus by rememberSaveable { mutableStateOf(0) }
     var showPermissionRationale by remember { mutableStateOf<PermissionItem?>(null) }
 
     BackHandler(enabled = step > 0 && introDone && !setupCompleted) {
         viewModel.decrementSetupStep()
-        // The update check moves on by itself, so from the last page go back past it.
-        if (step == LauncherViewModel.SETUP_LAST_STEP) viewModel.decrementSetupStep()
     }
 
     val mediaTitle = stringResource(R.string.setup_permission_media_title)
@@ -314,8 +308,6 @@ fun SetupScreen(
                     grantedStates = grantedStates,
                     autoRequestingItem = autoRequestingItem,
                     onRequestPermission = onRequestPermission,
-                    updateStatus = updateStatus,
-                    onUpdateStatus = { updateStatus = it },
                     onBack = { viewModel.decrementSetupStep() },
                     onSetupCompleted = { setupCompleted = true }
                 )
@@ -376,8 +368,6 @@ private fun StepContent(
     grantedStates: Map<String, Boolean>,
     autoRequestingItem: PermissionItem?,
     onRequestPermission: (PermissionItem) -> Unit,
-    updateStatus: Int,
-    onUpdateStatus: (Int) -> Unit,
     onBack: () -> Unit,
     onSetupCompleted: () -> Unit
 ) {
@@ -405,20 +395,10 @@ private fun StepContent(
             onBack = onBack
         )
         5 -> HomeScreenStep(onNext = { viewModel.advanceSetupStep() }, onBack = onBack)
-        6 -> UpdatesStep(
-            onNext = { viewModel.advanceSetupStep() },
-            onBack = onBack,
-            onStatus = onUpdateStatus
-        )
-        7 -> AllSetStep(
+        6 -> AllSetStep(
             userName = userName,
-            updateStatus = updateStatus,
             onFinish = onSetupCompleted,
-            onBack = {
-                // Skip back over the self-advancing update check.
-                viewModel.decrementSetupStep()
-                viewModel.decrementSetupStep()
-            }
+            onBack = onBack
         )
         else -> LaunchedEffect(Unit) { onSetupCompleted() }
     }
@@ -1078,134 +1058,12 @@ private fun HomeScreenStep(onNext: () -> Unit, onBack: () -> Unit) {
 }
 
 // ─────────────────────────────────────────────────────────
-// Step 6 — Checking for updates (reads the release info published in Firebase)
-// ─────────────────────────────────────────────────────────
-
-private sealed class UpdatePhase {
-    object Checking : UpdatePhase()
-    object UpToDate : UpdatePhase()
-    class Available(val name: String, val notes: String, val url: String) : UpdatePhase()
-    object Failed : UpdatePhase()
-}
-
-@Composable
-private fun UpdatesStep(
-    onNext: () -> Unit,
-    onBack: () -> Unit,
-    onStatus: (Int) -> Unit
-) {
-    val ctx = LocalContext.current
-    val w = LocalOobe.current
-    var attempt by remember { mutableStateOf(0) }
-    var phase by remember { mutableStateOf<UpdatePhase>(UpdatePhase.Checking) }
-
-    LaunchedEffect(attempt) {
-        phase = UpdatePhase.Checking
-        // Same call the Settings page uses; give up after 15 s so a bad connection never traps the wizard.
-        val result = withTimeoutOrNull(15_000L) { UpdateChecker.check(ctx, minFetchSeconds = 0L) }
-        when (result) {
-            is UpdateCheckResult.Available -> {
-                phase = UpdatePhase.Available(result.versionName, result.notes, result.url)
-                onStatus(2)
-                UpdateNotifier.post(ctx)
-            }
-            UpdateCheckResult.UpToDate -> {
-                phase = UpdatePhase.UpToDate
-                onStatus(1)
-                delay(1400) // Windows moves on by itself once everything is fine
-                onNext()
-            }
-            else -> {
-                phase = UpdatePhase.Failed
-                onStatus(3)
-            }
-        }
-    }
-
-    val current = phase
-    when (current) {
-        is UpdatePhase.Checking -> SetupPage(
-            title = "",
-            subtitle = null,
-            illustration = { OobeUpdateArt(it) },
-            onBack = onBack,
-            centerContent = true,
-            actions = {}
-        ) {
-            OobeRingSpinner(dim = 64.dp, color = w.accent, track = w.textTertiary.copy(alpha = 0.35f))
-            Spacer(Modifier.height(8.dp))
-            Text(ui("Checking for updates"), color = w.text, fontSize = 18.sp, textAlign = TextAlign.Center)
-        }
-
-        is UpdatePhase.UpToDate -> SetupPage(
-            title = "",
-            subtitle = null,
-            illustration = { OobeUpdateArt(it) },
-            onBack = onBack,
-            centerContent = true,
-            actions = {}
-        ) {
-            Box(
-                Modifier.size(64.dp).clip(CircleShape).background(w.success),
-                contentAlignment = Alignment.Center
-            ) { Icon(OobeIcons.Check, null, tint = Color.White, modifier = Modifier.size(34.dp)) }
-            Spacer(Modifier.height(8.dp))
-            Text(ui("You're up to date"), color = w.text, fontSize = 18.sp, textAlign = TextAlign.Center)
-        }
-
-        is UpdatePhase.Available -> SetupPage(
-            title = ui("An update is available"),
-            subtitle = if (current.name.isNotBlank()) stringResource(R.string.version_is_available, current.name)
-            else ui("A new version of Bluebird is ready."),
-            illustration = { OobeUpdateArt(it) },
-            onBack = onBack,
-            actions = {
-                OobeLinkButton(stringResource(R.string.setup_continue), onNext)
-                OobePrimaryButton(
-                    stringResource(R.string.download),
-                    {
-                        try {
-                            ctx.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(current.url.ifBlank { AppLinks.STORE_URL }))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        } catch (_: Exception) { }
-                    }
-                )
-            }
-        ) {
-            if (current.notes.isNotBlank()) {
-                Text(current.notes, color = w.textSecondary, fontSize = 14.sp, lineHeight = 20.sp)
-            }
-            Text(
-                ui("You can finish setting up now and install the update later. Bluebird will remind you."),
-                color = w.textTertiary,
-                fontSize = 12.sp,
-                lineHeight = 17.sp
-            )
-        }
-
-        is UpdatePhase.Failed -> SetupPage(
-            title = ui("Couldn't check for updates"),
-            subtitle = ui("Check your connection. Bluebird will try again later."),
-            illustration = { OobeUpdateArt(it) },
-            onBack = onBack,
-            actions = {
-                OobeLinkButton(stringResource(R.string.setup_continue), onNext)
-                OobePrimaryButton(ui("Try again"), { attempt += 1 })
-            }
-        ) {}
-    }
-}
-
-// ─────────────────────────────────────────────────────────
-// Step 7 — You're all set
+// Step 6 — You're all set
 // ─────────────────────────────────────────────────────────
 
 @Composable
 private fun AllSetStep(
     userName: String,
-    updateStatus: Int,
     onFinish: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -1235,11 +1093,6 @@ private fun AllSetStep(
                 if (isDefault) ui("Bluebird is your home screen")
                 else ui("Set Bluebird as your home screen later in Settings")
             )
-            when (updateStatus) {
-                1 -> OobeFeatureRow(OobeIcons.Sync, ui("Bluebird is up to date"))
-                2 -> OobeFeatureRow(OobeIcons.Download, ui("An update is waiting for you"))
-                3 -> OobeFeatureRow(OobeIcons.Sync, ui("Updates will be checked again later"))
-            }
             OobeFeatureRow(OobeIcons.Shield, stringResource(R.string.all_data_local))
         }
     }

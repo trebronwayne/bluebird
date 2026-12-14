@@ -3,8 +3,9 @@ package io.github.norbertweb.bluebird
 import io.github.norbertweb.bluebird.ui.components.applySystemBarVisibility
 import io.github.norbertweb.bluebird.browser.ui.BrowserLinks
 import io.github.norbertweb.bluebird.ui.components.FlyoutHooks
+import io.github.norbertweb.bluebird.crash.CrashReporter
 import io.github.norbertweb.bluebird.ui.components.LocalTransparencyEnabled
-import io.github.norbertweb.bluebird.ui.components.NotificationFirestoreSource
+import io.github.norbertweb.bluebird.ui.components.NotificationCenter
 import io.github.norbertweb.bluebird.ui.components.trimAppIconCache
 import android.content.ComponentCallbacks2
 import android.content.Context
@@ -41,11 +42,6 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: LauncherViewModel by viewModels()
 
-    // Android 13+ needs the user's OK before Bluebird can post the "update available" reminder.
-    private val notificationPermission = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-    ) { /* granted or not, the reminder job simply stays quiet if it is off */ }
-
     // Context wrapper — handles Views and XML inflation outside Compose
     override fun attachBaseContext(base: Context) {
         val desktopContext = DesktopModeHelper.buildDesktopContext(base)
@@ -53,8 +49,14 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Crashes are recorded to a local file only (nothing is uploaded). Installed first, so it covers
+        // everything below. If the last run crashed, a "Bluebird crashed" window opens with an email button.
+        CrashReporter.install(this)
+        // Saved colour style (Bluebird, Windows 11, …) must be in place before the first frame.
+        io.github.norbertweb.bluebird.ui.theme.ThemeSettings.load(this)
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) CrashReporter.showPendingReport(this)
 
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
 
@@ -97,9 +99,15 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsState()
             val context = LocalContext.current
             val systemDarkTheme = isSystemInDarkTheme()
+            // Mode: System by default; Light / Dark when the user picks one in Settings → Colors.
+            val themeIsDark = when (uiState.appTheme) {
+                AppTheme.LIGHT -> false
+                AppTheme.DARK, AppTheme.SPECIAL -> true
+                else -> systemDarkTheme
+            }
 
-            // Bluebird's own notifications: live feed from the Firestore "notifications" collection.
-            LaunchedEffect(Unit) { NotificationFirestoreSource.start(context) }
+            // Bluebird's own in-app notifications (calendar reminders etc.) live on the device only.
+            LaunchedEffect(Unit) { NotificationCenter.init(context) }
 
             // Turns each calendar event's reminder into a notification (loops while the launcher is alive,
             // so it must stay in its own LaunchedEffect).
@@ -151,12 +159,9 @@ class MainActivity : ComponentActivity() {
                     LocalTextScale provides uiState.textScale,
                     LocalTransparencyEnabled provides uiState.transparencyEffects
                 ) {
-                    // Always follows the Android system's own light/dark setting now —
-                    // see Theme.kt. uiState.isDarkTheme is kept in LauncherUiState only
-                    // for other screens that still read it as an approximation (e.g. to
-                    // pick icon tint before this composable is reached), not as a
-                    // user-facing override anymore.
-                    bluebirdTheme(darkTheme = systemDarkTheme) {
+                    // Follows the Android system's light/dark setting by default; the user can force Light or
+                    // Dark in Settings → Personalization → Colors → "Choose your mode" (see Theme.kt).
+                    bluebirdTheme(darkTheme = themeIsDark) {
                         Surface(modifier = Modifier.fillMaxSize()) {
                             if (!uiState.hasCompletedSetup) {
                                 SetupScreen(
@@ -231,17 +236,6 @@ class MainActivity : ComponentActivity() {
         androidx.core.content.ContextCompat.registerReceiver(
             this, packageChangeReceiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
         )
-
-        // Android 13+ needs the user's OK before Bluebird can post the "update available"
-        // reminder. Asked only when there is actually an update to remind about, and only once.
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-            UpdatePrefs.isUpdatePending(this) &&
-            !UpdatePrefs.askedNotificationPermission(this) &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            UpdatePrefs.setAskedNotificationPermission(this)
-            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        }
     }
 
     override fun onStop() {

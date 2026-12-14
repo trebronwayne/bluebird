@@ -1,0 +1,37 @@
+# Draft recipe for https://gitlab.com/fdroid/fdroiddata  (file: metadata/io.github.trebronwayne.bluebird.yml)
+# Open a merge request there with this file. See FDROID.md for the steps and what to change first.
+
+Categories:
+  - System
+License: Apache-2.0
+AuthorName: Trebron Wayne
+AuthorEmail: trebronwayne@gmail.com
+WebSite: https://github.com/trebronwayne/bluebird
+SourceCode: https://github.com/trebronwayne/bluebird
+IssueTracker: https://github.com/trebronwayne/bluebird/issues
+Changelog: https://github.com/trebronwayne/bluebird/blob/HEAD/CHANGELOG.md
+
+# No anti-features are declared: Bluebird makes no network request on its own. If the F-Droid reviewers
+# decide the Store catalog (fetched from GitHub when you open the Store) counts, add:
+#   AntiFeatures:
+#     NonFreeNet:
+#       en-US: The Bluebird Store downloads its catalog from GitHub.
+
+AutoName: Bluebird
+
+RepoType: git
+Repo: https://github.com/trebronwayne/bluebird.git
+
+Builds:
+  - versionName: 2.4.9
+    versionCode: 22
+    commit: v2.4.9
+    subdir: app
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+UpdateCheckData: version.properties|versionCode=(\d+)|.|versionName=([\d.]+)
+CurrentVersion: 2.4.9
+CurrentVersionCode: 22

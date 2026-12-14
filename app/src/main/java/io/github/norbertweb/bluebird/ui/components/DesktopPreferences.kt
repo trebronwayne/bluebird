@@ -54,16 +54,25 @@ class DesktopPreferences(context: Context) {
         get() = prefs.getBoolean("show_icons", true)
         set(v) = prefs.edit().putBoolean("show_icons", v).apply()
 
+    /** Notification pop-ups (toasts). OFF by default; turned on in Settings → System → Notifications. */
+    var notificationToasts: Boolean
+        get() = prefs.getBoolean("notification_toasts", false)
+        set(v) = prefs.edit().putBoolean("notification_toasts", v).apply()
+
+    /** Id of the chosen theme style (colour family): bluebird, windows11, ocean, forest, sunset or violet. */
+    var themeStyle: String
+        get() = prefs.getString("theme_style", "bluebird") ?: "bluebird"
+        set(v) = prefs.edit().putString("theme_style", v).apply()
+
+    /** The first-run disclaimer window has been shown. Reopen it any time from Settings → About and feedback. */
+    var disclaimerSeen: Boolean
+        get() = prefs.getBoolean("disclaimer_seen", false)
+        set(v) = prefs.edit().putBoolean("disclaimer_seen", v).apply()
+
     /** A short sound when a notification toast appears. On by default; turned off in Settings → System → Notifications. */
     var notificationSound: Boolean
         get() = prefs.getBoolean("notification_sound", true)
         set(v) = prefs.edit().putBoolean("notification_sound", v).apply()
-
-    // ── Aubree ─────────────────────────────────────────────────────
-    /** True once the person has seen the one-time "Meet Aubree" welcome. */
-    var metAubree: Boolean
-        get() = prefs.getBoolean("met_aubree", false)
-        set(v) = prefs.edit().putBoolean("met_aubree", v).apply()
 
     // ── Wallpaper ──────────────────────────────────────────────────
     // FIX: default changed from APPARENT to DEFAULT so the bundled wallpaper

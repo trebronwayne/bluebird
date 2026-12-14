@@ -9,28 +9,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Disclaimer, themes and community files
+- **First-run disclaimer window.** On first launch Bluebird opens a fixed-size "Disclaimer" window with its own shield icon on the taskbar. It says Bluebird is not affiliated with, endorsed by or sponsored by Microsoft, that Windows and related names are Microsoft trademarks used only to describe the design inspiration, that Bluebird is an Android launcher and not Windows, that file operations act on real files, that it collects no data, and that it comes with no warranty (Apache-2.0). It cannot be resized, maximised or snapped. It shows once, and you can open it again from Settings → About and feedback → Legal disclaimer
+- **The file-transfer (copy, move, delete) window is always light**, like the Windows copy dialog, in dark mode and in every theme
+- **Light / dark mode is now a real setting.** Settings → Personalization → Colors → *Choose your mode* offers System (the default), Light and Dark, and the whole launcher follows it. Before, Bluebird only followed the device
+- **Theme styles.** Settings → Personalization → Themes adds **Windows 11 (light)** and **Windows 11 (dark)**, which use the Windows 11 surface and accent values, plus Bluebird's own **Ocean, Forest, Sunset and Violet** styles. The Ocean, Forest, Sunset and Violet styles keep your current light or dark mode. The style is saved and applies at once. No Microsoft wallpapers or artwork are bundled
+- **GitHub community standards.** Added `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), `ACCESSIBILITY.md`, issue forms for bugs, feature requests and accessibility barriers, a pull request template, and a rewritten `SECURITY.md` (the old one still described SMS, contacts and camera permissions that Bluebird no longer has)
+
+### Privacy, F-Droid and IzzyOnDroid
+- Bluebird now has **no tracking of any kind**: Firebase Analytics, Crashlytics, Firestore, Remote Config and the Google services plugin are gone, and so is the JitPack dependency. The app needs no secret `google-services.json` and no keystore to build from source, which is what F-Droid and IzzyOnDroid need
+- **If Bluebird crashes**, the next start opens a Windows 11 style "Bluebird crashed" window. It shows what happened and lets you email the report to the developer (trebronwayne@gmail.com) or copy it. Nothing is sent automatically, and the report is stored only on your device. You can open the last report again in Settings → Privacy & security
+- Settings → Privacy & security no longer has a usage-diagnostics switch (there is nothing to switch off); it says plainly that no data is collected
+- **Feedback** (Settings → About and feedback → Send feedback, and the rating pop-up) now opens a draft in your email app instead of uploading it. The "Want a reply?" step is gone, because replies come to your own address
+- **Bluebird has no update checker.** The old Firebase Remote Config check is gone and nothing replaces it. The update step in the setup wizard is removed, and Settings → Bluebird Update is now **About and feedback** (version and send feedback). Update through F-Droid, IzzyOnDroid or the GitHub releases page
+- The Action Center no longer has any server-fed notifications (the old Firestore feed). Bluebird's own notifications (calendar reminders and so on) stay on the device, and anything older builds copied from the server is removed once on first start
+- Removed the unused weather, finance (Stooq) and news (BBC) widget code and the OpenWeatherMap API key that was still in the source. Bluebird has no location permission and makes no network request on its own
+- **Notification pop-ups are off by default.** Turn them on in Settings → System → Notifications. While they are off, tips and battery alerts are not shown
+- Settings search no longer loses the search box and keyboard when you type on a phone. The box stays at the top, and the drawer no longer hides the results
+- Docs updated: ARCHITECTURE, BUILDING (permissions now match the manifest), FEATURES, README, privacy policy and terms; added FDROID.md
+- **Notification toasts** now follow the Windows 11 notification layout and are smaller: 280 dp wide instead of 340 dp, with a small app header, a bold title, a short body and a compact action button, and no countdown bar
+- **Aubree is removed completely**, including the welcome pop-up, the "Welcome back" card and the mascot on toasts and empty screens (empty screens now use plain text or a simple icon)
+- Release builds are unsigned when no keystore is available, and the Google dependency-metadata block is left out of the APK
+- Privacy policy rewritten to match
+
 ### Fixes and changes
 - Media player: every list is now newest first (by when the file was last modified). Music shows mp3 files only; other audio types (voice notes, recordings, wav, m4a, ogg and so on) are on the new Others tab. Playlists, the queue and Recent keep their own order
-- Notification toasts, the Meet Aubree welcome and the Welcome back card now follow the light theme (they used a dark-only flag that ignored the system theme)
+- Notification toasts now follow the light theme (they used a dark-only flag that ignored the system theme)
 - The greeting on the clock widget is bigger and bolder, with a blue-to-violet gradient that reads well in light and dark
 - Support: a Ko-fi card (a sentence with the link, and a button) at the top of Settings → About → Support Bluebird
-- Saying hi to Aubree now gets a happy toast back ("Nice to meet you!"); the Welcome back card sits lower, clear of the status bar and front camera cutouts
 - Notification sound: toasts play a short sound (res/raw/notification_sound.ogg). On by default; turn it off in Settings → System → Notifications. It stays silent when the phone is on silent or vibrate
 - Translations for the new text in the same 18 languages as before
 - Tips: tapping "Show a tip" repeatedly no longer leaves tips stuck replaying. The toast list is capped at what the screen can show, and a repeated message replaces itself
 - Widgets panel now closes when you open Start, Search, Action Center, Calendar or Power, and each of those closes the widgets panel
 - "Share Bluebird" now shares the Uptodown page, and a new tip asks for a rating on Uptodown
 - The clock widget greets you by time of day (Night owl, Late night, Good evening and many more)
-- Aubree shows a "Welcome back" card at the top of the screen only when Bluebird starts fresh (it was closed, or Android stopped it, and you open it again), never when you just switch back to it
 - Settings → System → "Keep Bluebird running" opens Android's battery optimization list, so you can pick Bluebird and choose "Don't optimize"; Bluebird also lets go of cached icons when Android is short on memory, so it is less likely to be stopped
-- Translations for Aubree, the greetings, the review tip and the keep-running setting in Arabic, Bengali, Chinese (Simplified), Dutch, French, German, Hindi, Italian, Japanese, Korean, Polish, Portuguese, Russian, Spanish, Swahili, Turkish, Ukrainian and Urdu. Amharic, Hausa, Kinyarwanda, Somali, Luganda and Acholi show English for these until someone translates them
+- Translations for the greetings, the review tip and the keep-running setting in Arabic, Bengali, Chinese (Simplified), Dutch, French, German, Hindi, Italian, Japanese, Korean, Polish, Portuguese, Russian, Spanish, Swahili, Turkish, Ukrainian and Urdu. Amharic, Hausa, Kinyarwanda, Somali, Luganda and Acholi show English for these until someone translates them
 - Release workflow: you can type a version (for example 2.4.1) instead of choosing patch, minor or major. The build number is a plain counter that goes up by 1 on every release, continuing from the last published build (15, so the next is 16)
-
-### Aubree, the mascot
-- A one-time "Meet Aubree" welcome the first time the desktop appears (new installs and updates)
-- Toasts show Aubree: tips (asking), battery alerts (low battery), BPK reminders (typing) and the update tip (celebrating)
-- Aubree on empty screens: File Explorer (also waiting while a folder loads), Recycle Bin, Photos, Browser bookmarks/history/downloads, Search with no results, and the media player when nothing is playing
-- Uses AubreeKit 1.0.0 from JitPack. The welcome text is English in every language until it is added to the translation files; everything else reuses text that is already translated
 
 ### Added
 - Windows 11 search field shared by Start and Search, with a distinct header band and boundary

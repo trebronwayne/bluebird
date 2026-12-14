@@ -1,6 +1,6 @@
 # Contributing to Bluebird
 
-First off, thank you for considering contributing to Bluebird. This project recreates a full Windows 11 desktop experience on Android using Jetpack Compose, and there's plenty of room to help — from fixing a layout bug to building out a whole new built-in app.
+First off, thank you for considering contributing to Bluebird. This project recreates a full Windows 11 desktop experience on Android using Jetpack Compose, and there's plenty of room to help — from testing a release on another device to fixing a layout bug or building out a built-in app.
 
 This guide covers how to set up the project, the standards we follow, and how to submit changes.
 
@@ -24,7 +24,9 @@ This guide covers how to set up the project, the standards we follow, and how to
 
 ## Code of Conduct
 
-Be respectful, be constructive, and assume good intent. Bluebird is a solo/small-team project built in public — disagreements about implementation are fine and expected, personal attacks are not.
+Everyone taking part in this project is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md). In short: be respectful, be constructive, and assume good intent. Disagreements about implementation are fine and expected, personal attacks are not. Report problems to **trebronwayne@gmail.com**.
+
+Security problems are the exception to "open an issue": report them privately, as described in [SECURITY.md](SECURITY.md). Accessibility barriers are welcome as issues; see [ACCESSIBILITY.md](ACCESSIBILITY.md).
 
 ---
 
@@ -32,10 +34,11 @@ Be respectful, be constructive, and assume good intent. Bluebird is a solo/small
 
 You don't need to write Kotlin to help:
 
-- **Bug reports** — even a clear description with device/Android version is valuable
+- **Device testing** — try Bluebird on your Android device and share your model, Android version, and any issues
+- **Bug reports** — a clear description with device/Android version is valuable
 - **Design feedback** — screenshots comparing Bluebird to real Windows 11 behavior are especially useful, since visual/behavioral parity is a core goal
 - **Documentation** — README clarity, code comments, this file
-- **Translations** — Localization system now exists ; opening an issue to discuss or add clarity is welcome
+- **Translations** — localization is available; open an issue to discuss or contribute
 - **Code** — bug fixes, new features, performance improvements
 
 If you're not sure whether something is worth doing, open an issue first and ask — it saves everyone time versus a PR that doesn't align with the project direction.
@@ -56,14 +59,15 @@ If you're not sure whether something is worth doing, open an issue first and ask
 ### Getting the code running
 
 ```bash
-git clone https://github.com/norbert-web/bluebird.git
+git clone https://github.com/trebronwayne/bluebird.git
 cd bluebird
 ```
 
-1. Open the `Bluebird/` folder in Android Studio and let Gradle sync complete.
-2. Connect a device or start an emulator (API 26+).
-3. Run `./gradlew installDebug` or use the Run button.
-4. When prompted, set Bluebird as your default launcher to test the full experience.
+Open the repository folder in Android Studio and let Gradle sync complete.
+
+1. Connect a device or start an emulator (API 26+).
+2. Run `./gradlew installDebug` or use the Run button.
+3. When prompted, set Bluebird as your default launcher to test the full experience.
 
 To go back to your normal launcher at any point: **Settings → System → Default launcher → Home App**, and pick something else.
 
@@ -76,13 +80,16 @@ To go back to your normal launcher at any point: **Settings → System → Defau
 - **All state mutations go through `LauncherViewModel`.** Never mutate `LauncherUiState` directly from a composable — this is the single most important architectural rule in the codebase, since the entire shell relies on unidirectional data flow through one `StateFlow`
 - Add `@Preview` annotations to new composables where it's useful for reviewing UI in isolation
 - New icons should use **Fluent UI System Icons** to stay visually consistent with the v2.x "Windows 11 parity" direction — avoid introducing Material icons for new UI unless no Fluent equivalent exists
+- New text goes through `ui("…")` or a string resource, and every new icon button needs a `contentDescription` (see [ACCESSIBILITY.md](ACCESSIBILITY.md))
+- **No tracking, analytics, advertising SDKs, remote config or proprietary dependencies.** Bluebird must stay buildable for F-Droid (see [FDROID.md](FDROID.md))
+- Colours come from the theme (`LocalIsDarkTheme`, `bluebirdColors`, `DS`), never hard-coded for one mode, so every theme style and the light/dark mode keep working. The file-transfer window is the one deliberate exception: like Windows, it stays light
 - Keep new built-in apps self-contained in their own package (see `wordprocessor/`, `editor/`, `browser/` for examples of the existing pattern)
 
 ---
 
 ## Bug Reports
 
-Open an issue on [GitHub Issues](https://github.com/norbert-web/bluebird/issues) and include:
+[Open an issue](https://github.com/trebronwayne/bluebird/issues/new/choose) using the bug report form, and include:
 
 - Android version and device model (RAM matters too — Bluebird targets low-RAM devices, so this helps a lot)
 - Steps to reproduce
@@ -94,18 +101,18 @@ Open an issue on [GitHub Issues](https://github.com/norbert-web/bluebird/issues)
 
 ## Feature Requests
 
-Check the [Roadmap in the README](README.md#roadmap) first — it may already be planned. If not, open an issue describing the feature and, ideally, how it maps to real Windows 11 behavior (since visual/behavioral fidelity to Windows 11 is the project's north star).
+Check [existing issues](https://github.com/trebronwayne/bluebird/issues) first. If your idea isn't already there, open an issue describing the feature and, ideally, how it maps to real Windows 11 behavior (since visual/behavioral fidelity to Windows 11 is the project's north star).
 
 ---
 
 ## Pull Requests
 
-1. **Fork** the repository.
-2. **Create a branch** off `develop` (not `main`): `git checkout -b feature/your-feature-name`
-3. **Make your changes**, following the conventions above.
-4. **Test on a real device.** Emulators can miss launcher-specific behavior — see the note under Development Setup.
-5. **Commit** with a clear, descriptive message (see style below).
-6. **Push** your branch and open a Pull Request against `develop`.
+1. Fork the repository.
+2. Create a focused branch from `master`, for example: `git checkout -b fix/your-fix-name`.
+3. Make your changes, following the conventions above.
+4. Test on a real device when possible. Emulators can miss launcher-specific behavior — see the note under Development Setup.
+5. Commit with a clear, descriptive message (see style below).
+6. Push your branch and open a Pull Request against `master`.
 7. In the PR description, explain *what* changed and *why*, and include before/after screenshots for any visual change.
 
 Small, focused PRs are much easier to review than large ones touching many unrelated areas — if a change spans multiple concerns, consider splitting it into separate PRs.
@@ -114,13 +121,7 @@ Small, focused PRs are much easier to review than large ones touching many unrel
 
 ## Branching Strategy
 
-| Branch | Purpose |
-|--------|---------|
-| `main` | Stable, released code only |
-| `develop` | Integration branch for the next release — **PRs should target this** |
-| `feature/*` | New features |
-| `fix/*` | Bug fixes |
-| `release/*` | Release preparation |
+The default branch is `master`; use focused `feature/*`, `fix/*`, or `docs/*` branches and target pull requests at `master`.
 
 ---
 
@@ -152,6 +153,6 @@ This isn't strictly enforced, but it makes the commit history and future changel
 
 ## Questions
 
-Not sure where something belongs, or want to discuss an idea before building it? Use [GitHub Discussions](https://github.com/norbert-web/bluebird/discussions) or email **trebronwayne@gmail.com**.
+Not sure where something belongs? [Open an issue](https://github.com/trebronwayne/bluebird/issues) or email **trebronwayne@gmail.com**.
 
-Thanks again for taking the time to contribute — every issue, PR, and piece of feedback helps Bluebird get closer to the real thing.
+Thanks again for taking the time to help — every issue, PR, and piece of feedback helps Bluebird get closer to the real thing.

@@ -6,8 +6,6 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
-    id("com.google.gms.google-services")
-    id("com.google.firebase.crashlytics")
 }
 
 // Local signing fallback: reads from keystore.properties (kept out of git)
@@ -19,6 +17,8 @@ val hasLocalKeystoreProperties = keystorePropertiesFile.exists()
 if (hasLocalKeystoreProperties) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
+// F-Droid (and anyone building from source) has no keystore: release then builds UNSIGNED instead of failing.
+val hasReleaseKeystore = hasLocalKeystoreProperties || !System.getenv("KEYSTORE_PATH").isNullOrBlank()
 
 // Version comes from version.properties (kept in sync by the release workflow) and can be
 // overridden on the command line: ./gradlew assembleRelease -PversionNameOverride=2.4.1 -PversionCodeOverride=16
@@ -71,8 +71,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (hasReleaseKeystore) signingConfigs.getByName("release") else null
         }
+    }
+
+    // F-Droid / IzzyOnDroid: do not embed Google's encrypted dependency-metadata blob in the APK or bundle.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     compileOptions {
@@ -149,17 +155,8 @@ implementation("io.github.niyajali:fluentui-system-icons:1.0.1")
     // powers. Compose has no first-party blur-behind-content API, Haze is
     // the standard solution (works down to minSdk, no API 31+ requirement).
     implementation("dev.chrisbanes.haze:haze:1.6.10")
-    // Aubree, the mascot (animated states for welcome, waiting, empty screens and errors)
-    implementation("com.github.trebronwayne.AubreeKit:aubree-compose:1.0.0")
     implementation("dev.chrisbanes.haze:haze-materials:1.6.10")
 
-    // Firebase
-    implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
-    implementation("com.google.firebase:firebase-analytics")
-    implementation("com.google.firebase:firebase-crashlytics")
-implementation("com.google.firebase:firebase-firestore-ktx")
-implementation("com.google.firebase:firebase-config-ktx")
-
-    // Daily update check, update reminders and feedback delivery (see BackgroundJobs.kt)
-    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // No Firebase, no Google Play services, no analytics, no crash-reporting SDK and no JitPack
+    // dependency: every dependency above comes from Google Maven or Maven Central (F-Droid / IzzyOnDroid).
 }

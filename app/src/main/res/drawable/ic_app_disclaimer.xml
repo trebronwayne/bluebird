@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Taskbar / title-bar icon of the Disclaimer window: a shield with an "i". Original artwork. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#0F6CBD"
+        android:pathData="M24,4 L40,10 L40,22 C40,32 33.5,40 24,44 C14.5,40 8,32 8,22 L8,10 Z" />
+    <path
+        android:fillColor="#479EF5"
+        android:pathData="M24,4 L40,10 L40,22 C40,32 33.5,40 24,44 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,12.2 A2.5,2.5 0 1,1 23.99,12.2 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M21.8,19 L26.2,19 L26.2,33 L21.8,33 Z" />
+</vector>

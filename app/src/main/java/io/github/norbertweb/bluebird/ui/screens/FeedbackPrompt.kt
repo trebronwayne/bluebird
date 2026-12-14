@@ -36,8 +36,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.norbertweb.bluebird.AppLinks
-import io.github.norbertweb.bluebird.BackgroundJobs
-import io.github.norbertweb.bluebird.FeedbackOutbox
+import io.github.norbertweb.bluebird.DeveloperContact
+import io.github.norbertweb.bluebird.FeedbackMailer
 import io.github.norbertweb.bluebird.PopupSchedule
 import io.github.norbertweb.bluebird.PromptOutcome
 import io.github.norbertweb.bluebird.i18n.ui
@@ -47,23 +47,23 @@ import androidx.compose.foundation.text.KeyboardOptions
 import kotlinx.coroutines.launch
 
 /**
- * A short, three-step feedback conversation in the Windows 11 OOBE look.
+ * A short, two-step feedback conversation in the Windows 11 OOBE look.
  *
  *  1. "How's Bluebird working for you?"  → five faces (one tap)
  *  2. a follow-up that changes with the rating, plus what kind of feedback it is
  *     (experience / suggestion / problem / other) and a free-text box
- *  3. "Want a reply?" → optional email (so the developer can answer)
  *  then a thank-you. Happy users (4–5) are also offered to rate Bluebird on Uptodown.
  *
- * Delivery goes through [FeedbackOutbox], the same path as Settings → Send feedback: it is saved
- * on the device first and sent to Firebase as soon as there is a connection.
- * The rating travels in the message as "[Popup · Rating 4/5]" so you can tell these apart from
+ * Bluebird has no server, so delivery is an email: [FeedbackMailer] opens the person's own email app with
+ * the message already written (the same path as Settings → Send feedback), and nothing is sent until they
+ * press Send there. Replies simply come back to their own address.
+ * The rating travels in the message as "[Popup · Rating 4/5]" so these can be told apart from
  * Settings feedback; the category is Experience / Idea / Bug / Other.
  *
- * Outcome: ACCEPTED = feedback sent, DISMISSED = closed, NEVER = "Don't ask again".
+ * Outcome: ACCEPTED = the email was opened, DISMISSED = closed, NEVER = "Don't ask again".
  *
- * @param preview true when opened from Settings → Accessibility: the whole flow works but nothing is
- *                saved or sent, and the schedule is not touched.
+ * @param preview true when opened from Settings → Accessibility: the whole flow works but no email is
+ *                opened, and the schedule is not touched.
  */
 @Composable
 fun FeedbackPrompt(
@@ -73,20 +73,18 @@ fun FeedbackPrompt(
     val ctx = LocalContext.current
     val dark = LocalIsDarkTheme.current
     val sheet = rememberOobeSheetState()
-    val scope = rememberCoroutineScope()
 
     var outcome by remember { mutableStateOf(PromptOutcome.DISMISSED) }
     var step by rememberSaveable { mutableStateOf(0) }
     var rating by rememberSaveable { mutableStateOf(0) }
     var category by rememberSaveable { mutableStateOf(-1) }
     var message by rememberSaveable { mutableStateOf("") }
-    var email by rememberSaveable { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
-    var delivered by remember { mutableStateOf(false) }
+    // False when the phone has no email app (then the thank-you page gives the address instead).
+    var mailOpened by remember { mutableStateOf(true) }
     val showNever = remember { PopupSchedule.feedbackDismissals(ctx) >= PopupSchedule.SHOW_NEVER_AFTER }
 
-    // The outbox / Firebase only know Bug · Idea · Other (same as Settings), so "My experience" is stored as
-    // "Other" and named in the message tag instead: "[Popup · Rating 4/5 · Experience]".
+    // Settings feedback only knows Bug · Idea · Other, so "My experience" is sent as "Other" and
+    // named in the message tag instead: "[Popup · Rating 4/5 · Experience]".
     val categoryCodes = listOf("Other", "Idea", "Bug", "Other")
     val categoryTags = listOf("Experience", "Idea", "Bug", "Other")
     // Sensible default for the chips, chosen from the rating (they can still change it).
@@ -95,34 +93,17 @@ fun FeedbackPrompt(
         rating == 3 -> 0
         else -> 1
     }
-    val emailTrim = email.trim()
-    val emailValid = emailTrim.isEmpty() ||
-        android.util.Patterns.EMAIL_ADDRESS.matcher(emailTrim).matches()
 
     fun send() {
-        if (sending) return
         val text = message.trim()
         val body = buildString {
             append("[Popup · Rating ").append(rating).append(" / 5 · ").append(categoryTags[effectiveCategory]).append("]")
             if (text.isNotEmpty()) append(' ').append(text)
         }
-        sending = true
-        scope.launch {
-            if (preview) {
-                // Settings preview: walk through the whole flow, but send nothing to Firebase.
-                kotlinx.coroutines.delay(700)
-                delivered = true
-            } else {
-                val item = FeedbackOutbox.create(ctx, body, emailTrim, categoryCodes[effectiveCategory])
-                FeedbackOutbox.enqueue(ctx, item)
-                val ok = FeedbackOutbox.trySend(ctx, item)
-                if (!ok) BackgroundJobs.flushFeedbackSoon(ctx)
-                delivered = ok
-            }
-            sending = false
-            outcome = PromptOutcome.ACCEPTED
-            step = 3
-        }
+        // Settings preview: walk through the whole flow, but open no email app.
+        if (!preview) mailOpened = FeedbackMailer.composeFeedback(ctx, categoryCodes[effectiveCategory], body)
+        outcome = PromptOutcome.ACCEPTED
+        step = 2
     }
 
     OobeTheme(dark) {
@@ -139,18 +120,17 @@ fun FeedbackPrompt(
         OobeSheet(
             state = sheet,
             onClosed = { onFinished(outcome) },
-            canDismissByScrim = (step == 0 || step == 3) && !sending,
+            canDismissByScrim = step == 0 || step == 2,
             onBack = {
                 when {
-                    sending -> Unit
-                    step in 1..2 -> { step -= 1 }
+                    step == 1 -> { step = 0 }
                     else -> sheet.close()
                 }
             }
         ) {
-            val showArt = !compact || step == 0 || step == 3
+            val showArt = !compact || step == 0 || step == 2
             val artContent: @Composable (Dp) -> Unit = { d ->
-                if (step == 3) OobeHeroArt(d, OobeIcons.Check, listOf(OobeIcons.Home, OobeIcons.Person, OobeIcons.Shield))
+                if (step == 2) OobeHeroArt(d, OobeIcons.Check, listOf(OobeIcons.Home, OobeIcons.Person, OobeIcons.Shield))
                 else OobeLaptopArt(d)
             }
 
@@ -164,33 +144,20 @@ fun FeedbackPrompt(
                     m
                 )
             }
-            val primaryNext: @Composable (Modifier) -> Unit = { m ->
-                OobePrimaryButton(ui("Next"), { step = 2 }, m, enabled = message.isNotBlank())
-            }
             val primarySend: @Composable (Modifier) -> Unit = { m ->
-                OobePrimaryButton(
-                    text = when {
-                        sending -> ui("Sending…")
-                        emailTrim.isEmpty() -> ui("Send without email")
-                        else -> ui("Send")
-                    },
-                    onClick = { send() },
-                    modifier = m,
-                    enabled = emailValid && !sending
-                )
+                OobePrimaryButton(ui("Email feedback"), { send() }, m, enabled = message.isNotBlank())
             }
             val primaryDone: @Composable (Modifier) -> Unit = { m ->
                 OobePrimaryButton(ui("Done"), { sheet.close() }, m)
             }
             val primary: @Composable (Modifier) -> Unit = when (step) {
                 0 -> primaryNotNow
-                1 -> primaryNext
-                2 -> primarySend
+                1 -> primarySend
                 else -> primaryDone
             }
 
             val secondaryBack: @Composable (Modifier) -> Unit = { m ->
-                OobeLinkButton(ui("Back"), { if (!sending) step -= 1 }, m)
+                OobeLinkButton(ui("Back"), { step = 0 }, m)
             }
             val secondaryRate: @Composable (Modifier) -> Unit = { m ->
                 OobeLinkButton(
@@ -207,8 +174,8 @@ fun FeedbackPrompt(
                 )
             }
             val secondary: (@Composable (Modifier) -> Unit)? = when {
-                step == 1 || step == 2 -> secondaryBack
-                step == 3 && rating >= 4 -> secondaryRate
+                step == 1 -> secondaryBack
+                step == 2 && rating >= 4 -> secondaryRate
                 else -> null
             }
 
@@ -251,7 +218,7 @@ fun FeedbackPrompt(
                         )
                     }
                 }
-                if (step in 0..2) OobeStepDots(step, 3)
+                if (step in 0..1) OobeStepDots(step, 2)
 
                 when (step) {
                     0 -> {
@@ -262,7 +229,7 @@ fun FeedbackPrompt(
                             lineHeight = if (compact) 28.sp else 32.sp
                         )
                         Text(
-                            ui("Two quick questions. It takes under a minute and goes straight to the developer."),
+                            ui("Two quick questions. It takes under a minute. Your answer opens as an email to the developer, and nothing is sent until you press Send."),
                             color = w.textSecondary,
                             fontSize = 14.sp,
                             lineHeight = 20.sp
@@ -335,34 +302,6 @@ fun FeedbackPrompt(
                         )
                     }
 
-                    2 -> {
-                        Text(
-                            ui("Want a reply?"),
-                            color = w.text,
-                            fontSize = if (compact) 22.sp else 26.sp,
-                            lineHeight = if (compact) 28.sp else 32.sp
-                        )
-                        Text(
-                            ui("Leave your email and the developer can write back. It's optional, and it's only used to answer you."),
-                            color = w.textSecondary,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp
-                        )
-                        OobeTextField(
-                            value = email,
-                            onValueChange = { email = it },
-                            placeholder = ui("name@example.com"),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Email,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(onDone = { if (emailValid) send() })
-                        )
-                        if (!emailValid) {
-                            Text(ui("That doesn't look like an email address."), color = w.danger, fontSize = 12.sp)
-                        }
-                    }
-
                     else -> {
                         Text(
                             ui("Thank you!"),
@@ -371,20 +310,15 @@ fun FeedbackPrompt(
                             lineHeight = if (compact) 28.sp else 32.sp
                         )
                         Text(
-                            if (delivered) ui("Your feedback is on its way to the developer.")
-                            else ui("Saved on this device. It will be sent automatically when you're online."),
+                            when {
+                                preview -> ui("This was a preview, so no email app was opened.")
+                                mailOpened -> ui("Your email app is open. Press Send there to deliver your feedback to the developer.")
+                                else -> ui("No email app was found. You can write to") + " " + DeveloperContact.EMAIL + "."
+                            },
                             color = w.textSecondary,
                             fontSize = 14.sp,
                             lineHeight = 20.sp
                         )
-                        if (emailTrim.isNotEmpty()) {
-                            Text(
-                                "${ui("If a reply is needed it will go to")} $emailTrim.",
-                                color = w.textSecondary,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp
-                            )
-                        }
                     }
                 }
             }

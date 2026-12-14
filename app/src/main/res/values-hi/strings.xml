@@ -573,8 +573,6 @@
     <string name="check_for_updates">अपडेट जाँचें</string>
     <string name="failed_retry">विफल — फिर कोशिश करें</string>
     <string name="sent">भेजा गया</string>
-    <string name="send_anonymous_crash_reports_and_usage">गुमनाम क्रैश रिपोर्ट और उपयोग डेटा भेजें</string>
-    <string name="usage_diagnostics">उपयोग और डायग्नोस्टिक्स</string>
     <string name="data_diagnostics">डेटा और डायग्नोस्टिक्स</string>
     <string name="pick_a_photo_from_your_gallery">अपनी गैलरी से कोई चित्र चुनें</string>
     <string name="change_profile_picture">प्रोफ़ाइल फ़ोटो बदलें</string>
@@ -795,11 +793,7 @@
     <string name="show_a_tip_desc">अभी एक उपयोगी सुझाव देखें</string>
     <!-- pending translation (English fallback) -->
     <string name="app_info">App info</string>
-    <!-- Aubree, time-of-day greetings, review tip and keep-running setting -->
-    <string name="aubree_meet_title">Aubree से मिलिए 🥹</string>
-    <string name="aubree_meet_body">Aubree Bluebird की नई साथी है। वह आपके साथ इंतज़ार करती है, सब ठीक होने पर खुश होती है, और स्क्रीन खाली होने पर आपका साथ देती है।</string>
-    <string name="aubree_say_hi">नमस्ते कहें</string>
-    <string name="aubree_welcome_back">वापसी पर स्वागत है</string>
+    <!-- Time-of-day greetings, review tip and keep-running setting -->
     <string name="tip_review_uptodown">Bluebird पसंद आ रहा है? Uptodown पर रेटिंग देने से दूसरे लोगों को इसे ढूँढने में मदद मिलती है।</string>
     <string name="tip_action_rate">Uptodown पर रेट करें</string>
     <string name="keep_running_title">Bluebird को चालू रखें</string>
@@ -889,5 +883,4 @@
     <string name="support_on_kofi">Ko-fi पर सहयोग करें</string>
     <string name="notification_sound_title">सूचना की ध्वनि</string>
     <string name="notification_sound_desc">सूचना आने पर एक छोटी ध्वनि बजाएँ</string>
-    <string name="aubree_nice_to_meet_you">आपसे मिलकर खुशी हुई!</string>
 </resources>

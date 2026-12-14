@@ -166,22 +166,39 @@ private fun PickTile(
 
 // ── Themes ───────────────────────────────────────────────────────────────────
 
-private data class ThemeDef(val name: String, val wallpaper: Int, val dark: Boolean)
+/** [dark] null = keep the user's current light/dark mode and only change the colour style. */
+private data class ThemeDef(
+    val name: String, val wallpaper: Int, val dark: Boolean?,
+    val style: io.github.norbertweb.bluebird.ui.theme.ThemeStyle = io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Bluebird
+)
 
 private val bluebirdThemes = listOf(
     ThemeDef("Bluebird (light)", 0, false),
     ThemeDef("Bluebird (dark)", 0, true),
     ThemeDef("Horizon (light)", 1, false),
-    ThemeDef("Horizon (dark)", 1, true)
+    ThemeDef("Horizon (dark)", 1, true),
+    // Windows 11 palette (WinUI surface and accent values). No Microsoft wallpapers are bundled.
+    ThemeDef("Windows 11 (light)", 0, false, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Windows11),
+    ThemeDef("Windows 11 (dark)", 0, true, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Windows11),
+    // Bluebird's own colour styles; they keep the current light/dark mode.
+    ThemeDef("Ocean", 1, null, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Ocean),
+    ThemeDef("Forest", 0, null, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Forest),
+    ThemeDef("Sunset", 1, null, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Sunset),
+    ThemeDef("Violet", 0, null, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Violet)
 )
+
+private fun ThemeDef.isSelected(appTheme: AppTheme?, dark: Boolean, wallpaper: Int): Boolean =
+    io.github.norbertweb.bluebird.ui.theme.ThemeSettings.style.id == style.id &&
+        wallpaper.coerceIn(0, 1) == this.wallpaper &&
+        (this.dark == null || (appTheme != AppTheme.SYSTEM && dark == this.dark))
 
 private fun currentThemeName(a: ScreenArgs, wallpaper: Int): String {
     val theme = a.uiState?.appTheme
-    if (theme == AppTheme.SYSTEM) return "System"
     val dark = a.uiState?.isDarkTheme ?: a.isDark
     val wp = wallpaper.coerceIn(0, 1)
-    return bluebirdThemes.firstOrNull { it.wallpaper == wp && it.dark == dark }?.name
-        ?: if (dark) "Bluebird (dark)" else "Bluebird (light)"
+    bluebirdThemes.firstOrNull { it.isSelected(theme, dark, wp) }?.let { return it.name }
+    if (theme == AppTheme.SYSTEM) return "System"
+    return if (dark) "Bluebird (dark)" else "Bluebird (light)"
 }
 
 /** The row of theme thumbnails (Windows 11's "Select a theme to apply"). */
@@ -197,15 +214,17 @@ private fun ThemeStrip(a: ScreenArgs, onApplied: () -> Unit = {}) {
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         bluebirdThemes.forEach { t ->
-            val sel = appTheme != AppTheme.SYSTEM && wallpaper.coerceIn(0, 1) == t.wallpaper && dark == t.dark
-            ThemeTile(a, t.name, previewDark = t.dark, wallpaperIndex = t.wallpaper, split = false, selected = sel) {
+            val sel = t.isSelected(appTheme, dark, wallpaper)
+            ThemeTile(a, t.name, previewDark = t.dark ?: dark, wallpaperIndex = t.wallpaper, split = false, selected = sel, accent = t.style.accent) {
                 val idx = t.wallpaper.coerceIn(0, DEFAULT_WALLPAPERS.lastIndex)
                 prefs.wallpaperMode = DesktopWallpaperMode.DEFAULT
                 prefs.wallpaperModeEverSet = true
                 prefs.defaultWallpaperSelection = setOf(idx)
                 prefs.wallpaperImageIndex = idx
                 wallpaper = idx
-                a.vm?.setAppTheme(if (t.dark) AppTheme.DARK else AppTheme.LIGHT)
+                io.github.norbertweb.bluebird.ui.theme.ThemeSettings.apply(a.ctx, t.style)
+                // A style that names a mode (Windows 11 light/dark) switches to it; the others keep the current mode.
+                t.dark?.let { a.vm?.setAppTheme(if (it) AppTheme.DARK else AppTheme.LIGHT) }
                 onApplied()
             }
         }
@@ -225,6 +244,7 @@ private fun ThemeTile(
     wallpaperIndex: Int?,
     split: Boolean,
     selected: Boolean,
+    accent: Color = a.accent,
     onClick: () -> Unit
 ) {
     val outer = RoundedCornerShape(8.dp)
@@ -237,7 +257,7 @@ private fun ThemeTile(
                 .border(if (selected) 2.dp else 1.dp, if (selected) a.w.accent else a.w.cardStroke, outer)
                 .padding(3.dp)
         ) {
-            DesktopThumbnail(previewDark, a.accent, Modifier.fillMaxWidth(), corner = 5.dp, split = split, wallpaperIndex = wallpaperIndex)
+            DesktopThumbnail(previewDark, accent, Modifier.fillMaxWidth(), corner = 5.dp, split = split, wallpaperIndex = wallpaperIndex)
         }
         SwText(
             ui(name), a, Modifier.padding(horizontal = 3.dp), type = SwType.Caption,

@@ -91,13 +91,15 @@ object bluebirdColors {
     val GlassLight = Color(0xFF0F6CBD)
 
 
-    val AccentBlue = Color(0xFF0F6CBD)
-    val AccentBlueLight = Color(0xFF479EF5)
-    val AccentBlueDark = Color(0xFF115EA3)
-    val Surface = Color(0xFF1C1C1C)
-    val SurfaceLight = Color(0xFFF7F7F7)
-    val SurfaceContainer = Color(0xFF242424)
-    val SurfaceContainerLight = Color(0xFFFFFFFF)
+    // These follow the chosen theme style (ThemeStyles.kt). They are getters over Compose state,
+    // so anything that reads them while composing updates when the style changes.
+    val AccentBlue: Color get() = ThemeSettings.style.brand
+    val AccentBlueLight: Color get() = ThemeSettings.style.brandLight
+    val AccentBlueDark: Color get() = ThemeSettings.style.brandDark
+    val Surface: Color get() = ThemeSettings.style.baseDark
+    val SurfaceLight: Color get() = ThemeSettings.style.baseLight
+    val SurfaceContainer: Color get() = ThemeSettings.style.containerDark
+    val SurfaceContainerLight: Color get() = ThemeSettings.style.containerLight
     val TextPrimary = Color(0xFFF3F3F3)
     val TextPrimaryLight = Color(0xFF1A1A1A)
     val TextSecondary = Color(0xFFB3B3B3)
@@ -145,7 +147,7 @@ object bluebirdColors {
 
 }
 
-private val DarkColorScheme = darkColorScheme(
+private fun darkScheme() = darkColorScheme(
     primary = bluebirdColors.AccentBlue,
     secondary = bluebirdColors.AccentBlueLight,
     background = bluebirdColors.Surface,
@@ -155,7 +157,7 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = bluebirdColors.TextPrimary,
 )
 
-private val LightColorScheme = lightColorScheme(
+private fun lightScheme() = lightColorScheme(
     primary = bluebirdColors.AccentBlue,
     secondary = bluebirdColors.AccentBlueDark,
     background = bluebirdColors.SurfaceLight,
@@ -216,14 +218,16 @@ private fun scaledTypography(scale: Float, family: FontFamily): Typography {
 
 @Composable
 fun bluebirdTheme(
-    darkTheme: Boolean = true, // kept for source compatibility with existing call sites; ignored — see below
+    // Already resolved by the caller: Settings → Personalization → Colors → "Choose your mode"
+    // (System by default, or Light / Dark). When omitted it follows the system.
+    darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    // Bluebird follows the device's system theme everywhere now, not a
-    // custom in-app toggle. This is the only place that reads
-    // isSystemInDarkTheme() — everything downstream reads LocalIsDarkTheme.
-    val isDark = isSystemInDarkTheme()
-    val colorScheme = if (isDark) DarkColorScheme else LightColorScheme
+    // This is the only place that decides light/dark — everything downstream reads LocalIsDarkTheme.
+    val isDark = darkTheme
+    // Style = colour family (Bluebird, Windows 11, …). Reading it here recomposes the app when it changes.
+    val style = ThemeSettings.style
+    val colorScheme = remember(style, isDark) { if (isDark) darkScheme() else lightScheme() }
     // LocalTextScale is provided by MainActivity's CompositionLocalProvider.
     // bluebirdTheme reads it here so the scaled Typography flows into every
     // Composable in the tree via MaterialTheme.typography.

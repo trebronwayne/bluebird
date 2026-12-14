@@ -71,15 +71,16 @@ internal object MenuHost {
 }
 
 /**
- * Breadcrumbs for the Crashlytics report. Menus that "stop working" and then crash are hard to chase
- * without knowing what the menu system looked like at the time; these short lines are attached to the
- * next crash report. They are written only when a menu opens/closes or a layer mounts, never per frame.
+ * Breadcrumbs for the local crash report. Menus that "stop working" and then crash are hard to chase
+ * without knowing what the menu system looked like at the time; these short lines are kept in memory and
+ * added to the next crash report (which the person can email, see CrashReporter). They are written only
+ * when a menu opens/closes or a layer mounts, never per frame. Nothing is uploaded.
  */
 internal object MenuDiagnostics {
     fun note(message: String) {
         try {
-            com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance()
-                .log("menu: $message | entries=${MenuHost.entries.size} layers=${MenuHost.layerRegs.size}")
+            io.github.norbertweb.bluebird.crash.CrashReporter
+                .breadcrumb("menu: $message | entries=${MenuHost.entries.size} layers=${MenuHost.layerRegs.size}")
         } catch (_: Throwable) {
             // Diagnostics must never be able to crash the app.
         }
