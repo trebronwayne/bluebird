@@ -8,7 +8,7 @@
 [![Language](https://img.shields.io/badge/Language-Kotlin-7F52FF?style=flat-square&logo=kotlin)](https://kotlinlang.org)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue?style=flat-square)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/trebronwayne/bluebird?style=flat-square)](https://github.com/trebronwayne/bluebird/releases/latest)
-[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftrebronwayne%2Fbluebird%2Fbadges%2Fdownloads.json&style=flat-square&logo=github)](https://github.com/trebronwayne/bluebird/releases)
+[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftrebronwayne%2Fbluebird%2Fbadges%2Fdownloads.json&style=flat-square&logo=github&v=2)](https://github.com/trebronwayne/bluebird/releases)(https://github.com/trebronwayne/bluebird/releases)
 [![Build Signed Release APK](https://github.com/trebronwayne/bluebird/actions/workflows/build-release.yml/badge.svg?branch=master)](https://github.com/trebronwayne/bluebird/actions/workflows/build-release.yml)
 
 <br/>
