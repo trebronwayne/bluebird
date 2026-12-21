@@ -74,10 +74,21 @@ object ExplorerPaths {
 
 object ExplorerVolumes {
 
-    fun discover(appDataRoot: File): List<ExplorerVolume> {
+    /**
+     * App Data gets its own drive glyph. Drop the picture into res/drawable as `ic_explorer_appdata`
+     * (png / webp / xml). It is looked up by NAME at run time, so the project builds with or without it and
+     * falls back to the Internal Storage glyph until the file exists.
+     */
+    private fun appDataIcon(context: android.content.Context?): Int {
+        if (context == null) return R.drawable.ic_explorer_storage
+        val id = context.resources.getIdentifier("ic_explorer_appdata", "drawable", context.packageName)
+        return if (id != 0) id else R.drawable.ic_explorer_storage
+    }
+
+    fun discover(appDataRoot: File, context: android.content.Context? = null): List<ExplorerVolume> {
         val list = mutableListOf<ExplorerVolume>()
         list += ExplorerVolume('C', "Internal Storage", Environment.getExternalStorageDirectory(), VolumeKind.INTERNAL, R.drawable.ic_explorer_storage)
-        list += ExplorerVolume('D', "App Data", appDataRoot, VolumeKind.APP_DATA, R.drawable.ic_explorer_storage)
+        list += ExplorerVolume('D', "App Data", appDataRoot, VolumeKind.APP_DATA, appDataIcon(context))
         val internalCanonical = ExplorerPaths.canonical(Environment.getExternalStorageDirectory())
         val removable = runCatching {
             File("/storage").listFiles()

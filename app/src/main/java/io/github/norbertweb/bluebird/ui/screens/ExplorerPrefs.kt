@@ -68,8 +68,9 @@ enum class PrefKey(val def: Any) {
     SEARCH_COMPRESSED(false),
     SEARCH_ALWAYS_CONTENTS(false),
 
-    // Not shown in the dialog as a checkbox – written by "Apply to Folders" / "Reset Folders"
-    GRID_VIEW(false)
+    // Not shown in the dialog as a checkbox – written by "Apply to Folders" / "Reset Folders".
+    // Key of the ExplorerViewMode every folder without its own choice opens in.
+    VIEW_MODE("details")
 }
 
 /** Observable, persisted Folder Options. One shared instance per process. */
@@ -125,6 +126,7 @@ class ExplorerPrefs private constructor(private val sp: SharedPreferences) {
     val useCheckBoxes: Boolean get() = bool(PrefKey.CHECK_BOXES)
     val alwaysIcons: Boolean get() = bool(PrefKey.ALWAYS_ICONS)
     val fullPathInTitle: Boolean get() = bool(PrefKey.FULL_PATH_TITLE)
+    val defaultViewMode: ExplorerViewMode get() = ExplorerViewMode.fromKey(str(PrefKey.VIEW_MODE))
 
     companion object {
         @Volatile private var instance: ExplorerPrefs? = null
