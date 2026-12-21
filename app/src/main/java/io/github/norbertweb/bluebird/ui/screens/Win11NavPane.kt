@@ -98,25 +98,19 @@ internal fun Win11NavigationPane(
             NavPin("Videos", Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), R.drawable.ic_explorer_videos)
         ).filter { it.dir.exists() }
     }
+    // Windows 11: the tree only opens when YOU click a chevron. Navigating (to Downloads, a drive, …) never
+    // expands anything ("Expand to open folder" is off by default), and This PC starts collapsed.
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
     val children = remember { mutableStateMapOf<String, List<File>>() }
-    var thisPcOpen by remember { mutableStateOf(true) }
+    // Does this folder have sub-folders at all? A row without any shows no chevron (like Explorer).
+    val hasSub = remember { mutableStateMapOf<String, Boolean>() }
+    var thisPcOpen by remember { mutableStateOf(false) }
+    // Bumped whenever the shown folder changes so open branches re-read their contents (new / deleted folders).
+    var refreshTick by remember { mutableStateOf(0) }
+    LaunchedEffect(currentDir.absolutePath) { refreshTick++ }
     val showLetters = prefs.showDriveLetters
     val inTree = !isHomeDashboard && !isDeviceDashboard && !isGallery
     fun isHere(dir: File) = inTree && ExplorerPaths.same(currentDir, dir)
-
-    // Auto-expand the ancestors of the current folder so the tree always shows "where you are".
-    LaunchedEffect(currentDir.absolutePath, inTree) {
-        if (inTree) {
-            var f: File? = currentDir.parentFile
-            while (f != null) {
-                if (volumes.any { ExplorerPaths.same(it.root, f!!) } ) { expanded[ExplorerPaths.canonical(f)] = true; break }
-                if (volumes.none { ExplorerPaths.isInside(it.root, f!!) }) break
-                expanded[ExplorerPaths.canonical(f)] = true
-                f = f.parentFile
-            }
-        }
-    }
 
     Box(
         modifier = Modifier
@@ -139,12 +133,13 @@ internal fun Win11NavigationPane(
 
             pins.forEach { pin ->
                 val key = ExplorerPaths.canonical(pin.dir)
+                NavSubProbe(key, pin.dir, hasSub, refreshTick)
                 NavRow(
-                    p, pin.label, null, pin.icon, 0, isHere(pin.dir), expandable = true, expanded = expanded[key] == true,
+                    p, pin.label, null, pin.icon, 0, isHere(pin.dir), expandable = hasSub[key] != false, expanded = expanded[key] == true,
                     expandProgress, labelAlpha, pinned = true, pinIcon = true,
                     onToggle = { onInteract(); toggleNode(expanded, key) }
                 ) { onInteract(); onNavigate(pin.dir) }
-                if (expanded[key] == true) NavChildren(p, pin.dir, 1, expanded, children, ::isHere, expandProgress, labelAlpha, onInteract, onNavigate, volumes)
+                if (expanded[key] == true) NavChildren(p, pin.dir, 1, expanded, children, hasSub, refreshTick, ::isHere, expandProgress, labelAlpha, onInteract, onNavigate, volumes)
             }
 
             NavDivider(p, expandProgress)
@@ -158,16 +153,27 @@ internal fun Win11NavigationPane(
             if (thisPcOpen) {
                 volumes.forEach { v ->
                     val key = ExplorerPaths.canonical(v.root)
+                    NavSubProbe(key, v.root, hasSub, refreshTick)
                     NavRow(
-                        p, v.label(showLetters), v.label(showLetters), v.iconRes, 1, isHere(v.root), expandable = true,
+                        p, v.label(showLetters), v.label(showLetters), v.iconRes, 1, isHere(v.root), expandable = hasSub[key] != false,
                         expanded = expanded[key] == true, expandProgress, labelAlpha, pinned = false, pinIcon = false,
                         onToggle = { onInteract(); toggleNode(expanded, key) }
                     ) { onInteract(); onNavigate(v.root) }
-                    if (expanded[key] == true) NavChildren(p, v.root, 2, expanded, children, ::isHere, expandProgress, labelAlpha, onInteract, onNavigate, volumes)
+                    if (expanded[key] == true) NavChildren(p, v.root, 2, expanded, children, hasSub, refreshTick, ::isHere, expandProgress, labelAlpha, onInteract, onNavigate, volumes)
                 }
             }
         }
         Win11Scrollbar(scrollState, p, Modifier.align(Alignment.CenterEnd))
+    }
+}
+
+/** Finds out (off the main thread) whether [dir] has any sub-folder; until known the chevron is shown. */
+@Composable
+private fun NavSubProbe(key: String, dir: File, hasSub: MutableMap<String, Boolean>, refreshTick: Int) {
+    LaunchedEffect(key, refreshTick) {
+        hasSub[key] = withContext(Dispatchers.IO) {
+            runCatching { dir.listFiles { f -> f.isDirectory }?.isNotEmpty() ?: false }.getOrDefault(false)
+        }
     }
 }
 
@@ -180,6 +186,8 @@ private fun NavChildren(
     depth: Int,
     expanded: MutableMap<String, Boolean>,
     cache: MutableMap<String, List<File>>,
+    hasSub: MutableMap<String, Boolean>,
+    refreshTick: Int,
     isHere: (File) -> Boolean,
     expandProgress: Float,
     labelAlpha: Float,
@@ -189,26 +197,26 @@ private fun NavChildren(
 ) {
     val key = ExplorerPaths.canonical(dir)
     val showHidden = volumes.firstOrNull { ExplorerPaths.isInside(it.root, dir) }?.alwaysShowHidden == true
-    LaunchedEffect(key) {
-        if (cache[key] == null) {
-            // Lazy, one level at a time – never walks the whole disk.
-            cache[key] = withContext(Dispatchers.IO) {
-                runCatching {
-                    dir.listFiles { f -> f.isDirectory && (showHidden || !f.name.startsWith(".")) }
-                        ?.sortedBy { it.name.lowercase() }?.take(300)
-                }.getOrNull() ?: emptyList()
-            }
+    LaunchedEffect(key, refreshTick) {
+        // Lazy, one level at a time – never walks the whole disk. Re-read on every navigation so the open
+        // branches pick up folders that were created or deleted.
+        cache[key] = withContext(Dispatchers.IO) {
+            runCatching {
+                dir.listFiles { f -> f.isDirectory && (showHidden || !f.name.startsWith(".")) }
+                    ?.sortedBy { it.name.lowercase() }?.take(300)
+            }.getOrNull() ?: emptyList()
         }
     }
     cache[key].orEmpty().forEach { child ->
         val ck = ExplorerPaths.canonical(child)
+        NavSubProbe(ck, child, hasSub, refreshTick)
         NavRow(
-            p, child.name, null, null, depth, isHere(child), expandable = true, expanded = expanded[ck] == true,
+            p, child.name, null, null, depth, isHere(child), expandable = hasSub[ck] != false, expanded = expanded[ck] == true,
             expandProgress, labelAlpha, pinned = false, pinIcon = false,
             onToggle = { onInteract(); toggleNode(expanded, ck) }
         ) { onInteract(); onNavigate(child) }
         if (expanded[ck] == true && depth < 8) {
-            NavChildren(p, child, depth + 1, expanded, cache, isHere, expandProgress, labelAlpha, onInteract, onNavigate, volumes)
+            NavChildren(p, child, depth + 1, expanded, cache, hasSub, refreshTick, isHere, expandProgress, labelAlpha, onInteract, onNavigate, volumes)
         }
     }
 }

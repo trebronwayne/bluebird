@@ -1,0 +1,69 @@
+name: Update downloads badge
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+  release:
+    types: [published]
+  push:
+    branches: [master]
+    paths:
+      - ".github/uptodown-downloads.txt"
+
+permissions:
+  contents: write
+
+jobs:
+  badge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Count downloads
+        id: count
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Current repo plus the old, deprecated releases repo (both counted live)
+          REPOS: "trebronwayne/bluebird trebronwayne/trebronwayne.github.io"
+        run: |
+          set -euo pipefail
+          total=0
+
+          # GitHub APK downloads, live
+          for repo in $REPOS; do
+            count=$(gh api --paginate "repos/$repo/releases" \
+              --jq '[.[].assets[] | select(.name | endswith(".apk")) | .download_count] | add // 0' \
+              | awk '{s+=$1} END {print s+0}')
+            echo "$repo: $count"
+            total=$((total + count))
+          done
+
+          # Uptodown downloads, manual (edit .github/uptodown-downloads.txt)
+          uptodown=0
+          if [ -f .github/uptodown-downloads.txt ]; then
+            uptodown=$(tr -dc '0-9' < .github/uptodown-downloads.txt)
+            uptodown=${uptodown:-0}
+          fi
+          echo "Uptodown: $uptodown"
+          total=$((total + uptodown))
+
+          echo "Total: $total"
+          echo "total=$total" >> "$GITHUB_OUTPUT"
+
+      - name: Publish badge JSON to badges branch
+        run: |
+          echo '{"schemaVersion":1,"label":"Downloads","message":"${{ steps.count.outputs.total }}","color":"brightgreen","cacheSeconds":3600}' > /tmp/downloads.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin badges || true
+          if git show-ref --verify --quiet refs/remotes/origin/badges; then
+            git checkout -B badges origin/badges
+          else
+            git checkout --orphan badges
+            git rm -rf . > /dev/null 2>&1 || true
+          fi
+          cp /tmp/downloads.json downloads.json
+          git add downloads.json
+          git diff --cached --quiet || (git commit -m "Update downloads badge" && git push origin badges)
