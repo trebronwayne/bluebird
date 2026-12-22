@@ -5,7 +5,6 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,10 +13,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,7 +42,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,7 +57,6 @@ import fluent.ui.system.icons.regular.Bluetooth
 import fluent.ui.system.icons.regular.Cast
 import fluent.ui.system.icons.regular.CellularData4
 import fluent.ui.system.icons.regular.Checkmark
-import fluent.ui.system.icons.regular.Color as ColorIcon
 import fluent.ui.system.icons.regular.DataUsage
 import fluent.ui.system.icons.regular.Desktop
 import fluent.ui.system.icons.regular.Dismiss
@@ -77,6 +72,7 @@ import fluent.ui.system.icons.regular.TextFont
 import fluent.ui.system.icons.regular.Video
 import fluent.ui.system.icons.regular.Wallpaper
 import fluent.ui.system.icons.regular.WiFi1
+import fluent.ui.system.icons.regular.Window
 import io.github.norbertweb.bluebird.AppTheme
 import io.github.norbertweb.bluebird.BackgroundEffectsState
 import io.github.norbertweb.bluebird.BgAnimationType
@@ -87,21 +83,21 @@ import io.github.norbertweb.bluebird.ui.components.DEFAULT_WALLPAPERS
 import io.github.norbertweb.bluebird.ui.components.DesktopPreferences
 import io.github.norbertweb.bluebird.ui.components.DesktopWallpaperMode
 import io.github.norbertweb.bluebird.ui.components.LiveWallpaperRenderer
-import io.github.norbertweb.bluebird.ui.components.ShellSizePrefs
-import io.github.norbertweb.bluebird.ui.components.TaskbarSizePrefs
 import io.github.norbertweb.bluebird.ui.components.NavBarColorMode
 import io.github.norbertweb.bluebird.ui.components.NavigationStyle
+import io.github.norbertweb.bluebird.ui.components.ShellSizePrefs
 import io.github.norbertweb.bluebird.ui.components.SystemBarsPrefs
-import io.github.norbertweb.bluebird.ui.components.rememberNavigationStyle
+import io.github.norbertweb.bluebird.ui.components.TaskbarSizePrefs
 import io.github.norbertweb.bluebird.ui.components.TaskbarSizeSetting
 import io.github.norbertweb.bluebird.ui.components.TaskbarSizes
-import io.github.norbertweb.bluebird.ui.components.bgAnimationEmoji
 import io.github.norbertweb.bluebird.ui.components.bgAnimationLabel
+import io.github.norbertweb.bluebird.ui.components.rememberNavigationStyle
 import io.github.norbertweb.bluebird.ui.components.wallpaperGradients
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import fluent.ui.system.icons.regular.Color as ColorIcon
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Personalization, Accessibility, and the "Android owns this" pages
