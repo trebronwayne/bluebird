@@ -163,6 +163,7 @@ private fun defaultSizeFor(screen: LauncherScreen): Pair<Float, Float> = when (s
     LauncherScreen.COPY_PROGRESS   -> TransferWindowUi.WIDTH_DP to TransferWindowUi.windowHeightDp(1, false)
     LauncherScreen.PROPERTIES      -> 372f to 500f
     LauncherScreen.DISCLAIMER      -> io.github.norbertweb.bluebird.ui.screens.DISCLAIMER_WINDOW_W to io.github.norbertweb.bluebird.ui.screens.DISCLAIMER_WINDOW_H
+    LauncherScreen.ADD_APPS_WIZARD -> io.github.norbertweb.bluebird.ui.screens.WIZARD_WINDOW_W to io.github.norbertweb.bluebird.ui.screens.WIZARD_WINDOW_H
     else                           -> 750f to 520f
 }
 
@@ -275,7 +276,8 @@ fun WindowManager(
                                         !window.extras["bpkPath"].isNullOrBlank()
                                     if (!fixedInstaller &&
                                         window.screen != LauncherScreen.COPY_PROGRESS &&
-                                        window.screen != LauncherScreen.DISCLAIMER
+                                        window.screen != LauncherScreen.DISCLAIMER &&
+                                        window.screen != LauncherScreen.ADD_APPS_WIZARD
                                     ) viewModel.maximizeWindow(window.id)
                                 },
                                 onFocus     = { viewModel.setActiveWindow(window.id) }
@@ -309,10 +311,11 @@ fun FloatingWindow(
     val density = LocalDensity.current
 
     // ── Restore last geometry if available, else use defaults ─────────────────
-    // The disclaimer is a fixed-size dialog too: no resize handles, no maximise, no snapping. It reuses the
+    // The disclaimer and the Add apps wizard are fixed-size dialogs too: no resize handles, no maximise, no snapping. It reuses the
     // installer's "fixed" handling below (the name is historical), but takes its size from defaultSizeFor.
-    val isDisclaimer = windowState.screen == LauncherScreen.DISCLAIMER
-    val isFixedBpkInstaller = isDisclaimer || (windowState.screen == LauncherScreen.PROGRAM_MANAGER &&
+    val isFixedDialog = windowState.screen == LauncherScreen.DISCLAIMER ||
+        windowState.screen == LauncherScreen.ADD_APPS_WIZARD
+    val isFixedBpkInstaller = isFixedDialog || (windowState.screen == LauncherScreen.PROGRAM_MANAGER &&
         !windowState.extras["bpkPath"].isNullOrBlank())
     // The file-transfer window (Windows 11 style): fixed width, height follows its blocks, never resized,
     // maximized or snapped, and exempt from the minimum window size.
@@ -341,7 +344,7 @@ fun FloatingWindow(
     // packages without it, plus the title bar. This used to be a hard-coded 520 x 620 for every package,
     // which left a lot of empty space behind installers designed for ~500 x 340.
     val installerClientSize = remember(windowState.extras["bpkPath"], isFixedBpkInstaller) {
-        if (isFixedBpkInstaller && !isDisclaimer) bpkInstallerWindowSize(File(windowState.extras["bpkPath"].orEmpty())) else null
+        if (isFixedBpkInstaller && !isFixedDialog) bpkInstallerWindowSize(File(windowState.extras["bpkPath"].orEmpty())) else null
     }
     val (defaultW, defaultH) = remember(windowState.screen, installerClientSize) {
         if (installerClientSize != null)
@@ -1228,9 +1231,25 @@ fun WindowContent(
                     WebAppViewerScreen(isDark = isDark, app = app)
                 }
                 LauncherScreen.COPY_PROGRESS -> Win11TransferWindowContent(isDark = isDark, viewModel = viewModel)
-                LauncherScreen.DISCLAIMER -> io.github.norbertweb.bluebird.ui.screens.DisclaimerScreen(
+                LauncherScreen.DISCLAIMER -> {
+                    val wizardCtx = androidx.compose.ui.platform.LocalContext.current
+                    io.github.norbertweb.bluebird.ui.screens.DisclaimerScreen(
+                        isDark = isDark,
+                        onAccept = {
+                            viewModel.closeWindow(windowState.id)
+                            // First launch: after the disclaimer, offer the Add apps wizard once.
+                            val prefs = DesktopPreferences(wizardCtx)
+                            if (!prefs.addAppsWizardOffered) {
+                                prefs.addAppsWizardOffered = true
+                                viewModel.openWindow(LauncherScreen.ADD_APPS_WIZARD)
+                            }
+                        }
+                    )
+                }
+                LauncherScreen.ADD_APPS_WIZARD -> io.github.norbertweb.bluebird.ui.screens.AddAppsWizardScreen(
                     isDark = isDark,
-                    onAccept = { viewModel.closeWindow(windowState.id) }
+                    viewModel = viewModel,
+                    onClose = { viewModel.closeWindow(windowState.id) }
                 )
                 LauncherScreen.PROPERTIES -> {
                     val target = extras["path"]?.let { java.io.File(it) }

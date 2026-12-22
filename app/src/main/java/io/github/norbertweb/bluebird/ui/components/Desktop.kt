@@ -3037,6 +3037,7 @@ fun Desktop(
                     },
                     onNewShortcut       = { showShortcutDialog  = true; showDesktopCtx = false },
                     onAddAppShortcut    = { showAppPickerDialog = true; showDesktopCtx = false },
+                    onAddAppsWizard     = { viewModel.openWindow(LauncherScreen.ADD_APPS_WIZARD); showDesktopCtx = false },
                     // Personalize now opens the real Settings window at the Appearance
                     // category (which hosts the Personalization section — background,
                     // effects, live wallpaper) instead of showing its own separate
@@ -3893,6 +3894,7 @@ fun bluebirdDesktopContextMenu(
     onNewTextFile: () -> Unit,
     onNewShortcut: () -> Unit,
     onAddAppShortcut: () -> Unit,
+    onAddAppsWizard: () -> Unit = {},
     onPersonalize: () -> Unit,
     onDisplaySettings: () -> Unit,
     onDismiss: () -> Unit
@@ -4008,6 +4010,7 @@ fun bluebirdDesktopContextMenu(
                             W11SubRowIcon(FluentIcon.Folder,      stringResource(R.string.folder),                     Color(0xFFFFC107), tc) { onNewFolder();       onDismiss() }
                             W11SubRowIcon(FluentIcon.Link,        stringResource(R.string.shortcut),              DS.accentStart, tc) { onNewShortcut();      onDismiss() }
                             W11SubRowIcon(FluentIcon.Apps,        stringResource(R.string.add_installed_app_shortcut), Color(0xFF107C10), tc) { onAddAppShortcut();   onDismiss() }
+                            W11SubRowIcon(FluentIcon.Apps,        io.github.norbertweb.bluebird.i18n.ui("Add apps wizard…"), Color(0xFF0F6CBD), tc) { onAddAppsWizard(); onDismiss() }
                             W11CtxDivider(divColor)
                             W11SubRowIcon(FluentIcon.DocumentText, stringResource(R.string.text_document),              DS.accentStart, tc) { onNewTextFile();      onDismiss() }
                         }

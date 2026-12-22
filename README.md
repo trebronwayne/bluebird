@@ -12,7 +12,7 @@
 
 <br/>
 
-<img src="docs/bluebird-demo.webp" alt="Bluebird running on a smartphone: Start menu, File Explorer, Program Manager, built-in apps, rotation between landscape and portrait" width="620">
+<img src="docs/bluebird-showcase.webp" alt="Bluebird on a laptop and on a phone: a Windows 11 style desktop with a Calculator window, Settings, a taskbar, and the Quick Settings panel on the phone" width="900">
 
 <br/>
 <br/>
@@ -47,6 +47,14 @@ Desktop-style launchers are usually designed for tablets and landscape orientati
 &nbsp;
 <img src="docs/screenshot-startmenu.webp" alt="Start menu" height="300">
 </div>
+
+<details>
+<summary><b>Animated demo</b></summary>
+<br/>
+<div align="center">
+<img src="docs/bluebird-demo.webp" alt="Bluebird running on a smartphone: Start menu, File Explorer, Program Manager, built-in apps, rotation between landscape and portrait" width="420" loading="lazy">
+</div>
+</details>
 
 ## Key features
 

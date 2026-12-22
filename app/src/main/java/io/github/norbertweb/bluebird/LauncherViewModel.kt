@@ -102,7 +102,9 @@ enum class LauncherScreen {
     WORD_IMPRESS, BLUEBIRD_STORE, RECYCLE_BIN, PremiumTextEditorScreen,
     TERMINAL, PROGRAM_MANAGER, WEB_APP_VIEWER, COPY_PROGRESS, PROPERTIES,
     /** First-run legal notice (not affiliated with Microsoft, trademarks, warranty). Fixed size. */
-    DISCLAIMER
+    DISCLAIMER,
+    /** "Add apps to desktop" wizard: pick apps and put a shortcut to each one on the desktop. Fixed size. */
+    ADD_APPS_WIZARD
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -210,6 +212,7 @@ object WindowIconKey {
     const val COPY_PROGRESS    = "copy"
     const val PROPERTIES       = "properties"
     const val DISCLAIMER       = "disclaimer"
+    const val ADD_APPS_WIZARD  = "add_apps_wizard"
 }
 
 data class UserProfile(
@@ -1767,6 +1770,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             LauncherScreen.WEB_APP_VIEWER -> "Web Apps Viewer"
             LauncherScreen.PROPERTIES -> extras["path"]?.let { "${File(it).name.ifBlank { "Item" }} Properties" } ?: "Properties"
             LauncherScreen.DISCLAIMER -> "Disclaimer"
+            LauncherScreen.ADD_APPS_WIZARD -> "Add apps to desktop"
 
             else                         -> "Window"
         }
@@ -1832,6 +1836,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             LauncherScreen.TERMINAL        -> WindowIconKey.TERMINAL
             LauncherScreen.PROPERTIES      -> WindowIconKey.PROPERTIES
             LauncherScreen.DISCLAIMER      -> WindowIconKey.DISCLAIMER
+            LauncherScreen.ADD_APPS_WIZARD -> WindowIconKey.ADD_APPS_WIZARD
 
 
 

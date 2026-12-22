@@ -14,7 +14,7 @@ import io.github.norbertweb.bluebird.ui.components.DesktopPreferences
 //   • Style (this file)              → which palette light and dark are drawn in.
 //
 // "Windows 11" uses the Windows 11 / WinUI surface and accent values. The other styles are
-// Bluebird's own palettes. No Microsoft wallpapers or artwork are bundled with any style.
+// Bluebird's own palettes. The styles change colours only; they add no wallpapers or artwork.
 // ─────────────────────────────────────────────────────────────────────────────
 class ThemeStyle(
     val id: String,

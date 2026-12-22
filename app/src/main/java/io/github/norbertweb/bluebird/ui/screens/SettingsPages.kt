@@ -173,7 +173,7 @@ private val bluebirdThemes = listOf(
     ThemeDef("Bluebird (dark)", 0, true),
     ThemeDef("Horizon (light)", 1, false),
     ThemeDef("Horizon (dark)", 1, true),
-    // Windows 11 palette (WinUI surface and accent values). No Microsoft wallpapers are bundled.
+    // Windows 11 palette (WinUI surface and accent values). Colours only; this adds no Microsoft wallpapers or artwork.
     ThemeDef("Windows 11 (light)", 0, false, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Windows11),
     ThemeDef("Windows 11 (dark)", 0, true, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Windows11),
     // Bluebird's own colour styles; they keep the current light/dark mode.

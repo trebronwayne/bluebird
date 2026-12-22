@@ -26,6 +26,7 @@ Full feature list, grouped by the part of the shell each one lives in. Where use
 | **Adaptive canvas scaling** | Icon grid, windows, and text scale to the device's actual size/density, so the desktop looks correctly proportioned in both portrait and landscape |
 | **Light / Dark mode and theme styles** | Mode is System by default, or Light / Dark. Styles: Bluebird, Windows 11 (light and dark, with Windows 11 surface and accent values), Ocean, Forest, Sunset and Violet. Live and persistent |
 | **Display size** | Compact (default), Comfortable, Large or System size, so users can trade screen space for larger text and touch targets. Never below 60% of the phone's own size |
+| **Add apps to desktop wizard** | Tick apps and get a desktop shortcut for each. Same as Add to desktop: adding an app twice makes a second shortcut. Opens after the first-run disclaimer, from the desktop New menu, and from Start |
 | **First-run disclaimer** | A fixed-size window explains that Bluebird is independent and not affiliated with Microsoft; reopen it from Settings → About and feedback |
 
 ## Taskbar

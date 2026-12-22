@@ -353,7 +353,7 @@ fun ChangeIconDialog(isDark: Boolean, onDismiss: () -> Unit, onPicked: (Bitmap) 
     val builtIn = remember {
         (listOf(R.drawable.ic_folder) +
             listOf("txt", "pdf", "docx", "xlsx", "pptx", "html", "json", "zip", "png", "jpg", "mp3", "mp4", "exe").map { fileIconResForExtension(it) } +
-            LauncherScreen.entries.filter { it != LauncherScreen.DISCLAIMER }.mapNotNull { appIconRes(it) }).distinct()
+            LauncherScreen.entries.filter { it != LauncherScreen.DISCLAIMER && it != LauncherScreen.ADD_APPS_WIZARD }.mapNotNull { appIconRes(it) }).distinct()
     }
     var selectedRes by remember { mutableStateOf<Int?>(null) }
     var browsed by remember { mutableStateOf<Bitmap?>(null) }

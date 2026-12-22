@@ -148,6 +148,7 @@ Bluebird/
 │               │   ├── SettingsScreen.kt, SettingsPages.kt, SettingsSystemPages.kt  # incl. Privacy, About and feedback, Themes
 │               │   ├── FileExplorerScreen.kt, ImageViewerScreen.kt, MediaPlayerScreen.kt, RecycleBinScreen.kt
 │               │   ├── DisclaimerScreen.kt          # First-run legal notice (fixed-size window)
+│               │   ├── AddAppsWizardScreen.kt       # "Add apps to desktop" wizard (fixed-size window)
 │               │   └── Win11*.kt, WinComponents.kt, WinTheme.kt   # Windows 11 style building blocks
 │               └── theme/                    # Theme.kt (light/dark mode, Material3 schemes), ThemeStyles.kt (Bluebird, Windows 11, Ocean, ...)
 │

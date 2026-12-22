@@ -273,6 +273,7 @@ internal val builtInApps = listOf(
     Triple("Recycle Bin",  FluentIcon.Delete,        LauncherScreen.RECYCLE_BIN),
     Triple("Image Viewer", FluentIcon.Image,         LauncherScreen.IMAGE_VIEWER),
     Triple("Text Editor",  FluentIcon.TextFont,      LauncherScreen.PremiumTextEditorScreen),
+    Triple("Add Apps Wizard", FluentIcon.Apps,       LauncherScreen.ADD_APPS_WIZARD),
 
 
 

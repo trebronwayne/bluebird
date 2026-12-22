@@ -74,6 +74,11 @@ class DesktopPreferences(context: Context) {
         get() = prefs.getBoolean("disclaimer_seen", false)
         set(v) = prefs.edit().putBoolean("disclaimer_seen", v).apply()
 
+    /** The "Add apps to desktop" wizard has been offered once (right after the first-run disclaimer). */
+    var addAppsWizardOffered: Boolean
+        get() = prefs.getBoolean("add_apps_wizard_offered", false)
+        set(v) = prefs.edit().putBoolean("add_apps_wizard_offered", v).apply()
+
     /** A short sound when a notification toast appears. On by default; turned off in Settings → System → Notifications. */
     var notificationSound: Boolean
         get() = prefs.getBoolean("notification_sound", true)
