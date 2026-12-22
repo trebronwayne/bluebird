@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
         CrashReporter.install(this)
         // Saved colour style (Bluebird, Windows 11, …) must be in place before the first frame.
         io.github.norbertweb.bluebird.ui.theme.ThemeSettings.load(this)
+        DisplaySettings.load(this)
         installSplashScreen()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) CrashReporter.showPendingReport(this)

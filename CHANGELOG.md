@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The file-transfer (copy, move, delete) window is always light**, like the Windows copy dialog, in dark mode and in every theme
 - **Light / dark mode is now a real setting.** Settings → Personalization → Colors → *Choose your mode* offers System (the default), Light and Dark, and the whole launcher follows it. Before, Bluebird only followed the device
 - **Theme styles.** Settings → Personalization → Themes adds **Windows 11 (light)** and **Windows 11 (dark)**, which use the Windows 11 surface and accent values, plus Bluebird's own **Ocean, Forest, Sunset and Violet** styles. The Ocean, Forest, Sunset and Violet styles keep your current light or dark mode. The style is saved and applies at once. No Microsoft wallpapers or artwork are bundled
+- **Display size setting.** Settings → Accessibility → *Display size* lets you choose how large Bluebird draws everything: Compact (the default, unchanged), Comfortable, Large, or System size (the phone's own size, no scaling). It applies immediately. Bluebird also never draws smaller than 60% of the phone's own size, which only affects very small or low-resolution screens
 - **GitHub community standards.** Added `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), `ACCESSIBILITY.md`, issue forms for bugs, feature requests and accessibility barriers, a pull request template, and a rewritten `SECURITY.md` (the old one still described SMS, contacts and camera permissions that Bluebird no longer has)
 
 ### Privacy, F-Droid and IzzyOnDroid

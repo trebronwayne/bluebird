@@ -25,6 +25,7 @@ Bluebird is a solo-maintained open-source project. No formal audit against WCAG,
 ## What helps today
 
 - **Light and dark mode.** Settings → Personalization → Colors → *Choose your mode*. It follows the system by default, or you can force Light or Dark.
+- **Display size.** Settings → Accessibility → *Display size* sets how large everything is drawn: Compact (the default), Comfortable, Large, or System size, which uses your phone's own size with no scaling. Larger options make text and buttons bigger and easier to tap, at the cost of fitting less on screen. Nothing is ever drawn smaller than 60% of the phone's own size.
 - **Text size.** Settings → Accessibility → *Text size*.
 - **Transparency effects.** Settings → Accessibility lets you turn off the blur and transparency effects, which gives plainer, higher-contrast surfaces.
 - **System settings.** Bluebird is built with Jetpack Compose, which passes semantic information to Android's accessibility services. Many icon buttons carry a text label, but not all of them yet.
@@ -37,7 +38,7 @@ We would rather list these than hide them.
 
 - **Screen reader.** Some icons and custom-drawn controls, such as parts of the window title bar, desktop icons and the resize and snap handles, have no label or have a label that is not helpful. Some actions, such as moving and resizing windows and dragging icons, need touch gestures, and there is not yet an equivalent that a screen reader user can trigger with a single tap.
 - **Focus order and keyboard.** Keyboard and D-pad focus order has not been designed or tested for the desktop, taskbar and windows. Keyboard shortcuts are limited.
-- **Touch targets.** Some window controls, taskbar items and Settings rows are smaller than Android's recommended 48 dp, because they copy the compact size of the Windows 11 desktop.
+- **Touch targets.** Some window controls, taskbar items and Settings rows are smaller than Android's recommended 48 dp, because they copy the compact size of the Windows 11 desktop. The default Compact display size makes this worse by drawing everything about 30% smaller than the phone's own size on a typical phone. Choose **Large** or **System size** in Display size for bigger targets.
 - **Text size.** The text size setting does not reach every built-in app, and large sizes can make some windows scroll or clip.
 - **Contrast.** Translucent surfaces over a busy wallpaper can lower text contrast. Turning transparency effects off improves this. Some secondary text and disabled controls may fall below the WCAG 2.2 AA ratio of 4.5:1.
 - **Motion.** Windows animate when they open, close, minimise and snap. Bluebird does not yet have its own reduced-motion switch that is guaranteed to stop every animation.

@@ -198,6 +198,7 @@ private val searchIndex = listOf(
     SearchEntry("Freeform windows", "Window size and behavior", SettingsCategory.BPK_APPS, "freeform"),
     SearchEntry("Build apps for Bluebird", "BPK developer guide", SettingsCategory.BPK_APPS, "develop"),
     SearchEntry("Send feedback", "Report a bug or share an idea", SettingsCategory.FEEDBACK_UPDATES, "feedback"),
+    SearchEntry("Display size", "Make everything larger or smaller", SettingsCategory.ACCESSIBILITY),
     SearchEntry("Text size", "Make text bigger or smaller", SettingsCategory.ACCESSIBILITY),
     SearchEntry("Transparency effects", "Blur and translucent surfaces", SettingsCategory.ACCESSIBILITY),
     SearchEntry("Language", "Display language", SettingsCategory.LANGUAGE),

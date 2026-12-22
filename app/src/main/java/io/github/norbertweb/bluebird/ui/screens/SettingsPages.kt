@@ -738,6 +738,20 @@ internal fun AccessibilityPage(a: ScreenArgs) {
     var size by remember { mutableStateOf(a.uiState?.textScale ?: 1f) }
     val transparencyOn = a.uiState?.transparencyEffects ?: true
     SwSection(a, ui("Vision")) {
+        SwDropdownCard(
+            a, ui("Display size"),
+            options = io.github.norbertweb.bluebird.DisplaySize.entries.map { it.label },
+            selected = io.github.norbertweb.bluebird.DisplaySettings.size.label,
+            onSelect = { choice ->
+                io.github.norbertweb.bluebird.DisplaySettings.apply(
+                    a.ctx, io.github.norbertweb.bluebird.DisplaySize.byLabel(choice)
+                )
+            },
+            description = ui("How large everything is drawn. Larger is easier to read and tap, but fits less on screen"),
+            icon = FluentIcons.Regular.Window,
+            label = { ui(it) }
+        )
+        SwInfoBar(a, ui("Compact is the default. System size uses your phone's own size, so text and buttons are largest. Nothing is ever drawn smaller than 60% of your phone's own size."))
         SwCard(
             a, ui("Text size"), description = ui("Make the text in Settings bigger or smaller"),
             icon = FluentIcons.Regular.TextFont, stack = true

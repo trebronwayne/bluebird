@@ -59,6 +59,11 @@ class DesktopPreferences(context: Context) {
         get() = prefs.getBoolean("notification_toasts", false)
         set(v) = prefs.edit().putBoolean("notification_toasts", v).apply()
 
+    /** Display size (how large everything is drawn): compact (default), comfortable, large or system. */
+    var displaySize: String
+        get() = prefs.getString("display_size", "compact") ?: "compact"
+        set(v) = prefs.edit().putString("display_size", v).apply()
+
     /** Id of the chosen theme style (colour family): bluebird, windows11, ocean, forest, sunset or violet. */
     var themeStyle: String
         get() = prefs.getString("theme_style", "bluebird") ?: "bluebird"

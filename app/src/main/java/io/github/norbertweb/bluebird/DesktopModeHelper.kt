@@ -2,75 +2,109 @@ package io.github.norbertweb.bluebird
 
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.util.DisplayMetrics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import io.github.norbertweb.bluebird.ui.components.DesktopPreferences
 
 /**
- * Forces a io.github.norbertweb.io.github.norbertweb.bluebird/tablet density that actually works with Jetpack Compose.
+ * How large Bluebird draws everything. A phone is much narrower than the screen Windows 11 was designed
+ * for, so Bluebird lays itself out as if the screen's SHORTER side were [targetDp] dp wide. A smaller
+ * target packs more onto the screen and makes text and buttons physically smaller. A larger target is
+ * easier to read and tap but fits less. Text and icons are always re-drawn at the final size, so none of
+ * these options blur anything.
  *
- * ROOT CAUSE OF ALL PREVIOUS FAILURES:
- * Compose does NOT read density from resources.displayMetrics.
- * It reads from the window's Display object via LocalDensity.
- * Mutating DisplayMetrics or wrapping Context changes nothing Compose sees.
- *
- * THE REAL FIX:
- * Override LocalDensity via CompositionLocalProvider at the top of the
- * composition tree. This is the ONLY way to change how Compose measures dp.
- *
- * We still also wrap the Context (for Views, XML layouts, dp→px conversions
- * outside Compose), but the Compose override is what actually makes the
- * UI look like a tablet.
+ * COMPACT is the original behaviour and stays the default.
  */
+enum class DisplaySize(val id: String, val label: String, val targetDp: Float) {
+    COMPACT("compact", "Compact", 600f),
+    COMFORTABLE("comfortable", "Comfortable", 500f),
+    LARGE("large", "Large", 420f),
+    /** Use the phone's own density: no scaling at all. */
+    SYSTEM("system", "System size", 0f);
+
+    companion object {
+        fun byId(id: String?): DisplaySize = entries.firstOrNull { it.id == id } ?: COMPACT
+        fun byLabel(label: String?): DisplaySize = entries.firstOrNull { it.label == label } ?: COMPACT
+    }
+}
+
+/**
+ * The chosen size as Compose state, so changing it in Settings re-lays out the whole app at once.
+ * Saved in [DesktopPreferences.displaySize]. [load] runs before the first frame.
+ */
+object DisplaySettings {
+    var size: DisplaySize by mutableStateOf(DisplaySize.COMPACT)
+        private set
+
+    fun load(context: Context) {
+        size = DisplaySize.byId(DesktopPreferences(context).displaySize)
+    }
+
+    fun apply(context: Context, newSize: DisplaySize) {
+        size = newSize
+        DesktopPreferences(context).displaySize = newSize.id
+    }
+}
+
 object DesktopModeHelper {
 
     /**
-     * Target: smallest screen axis must be at least this many dp.
-     * 600dp = Android's official "tablet" threshold (sw600dp).
-     * We target 700dp to give a comfortable io.github.norbertweb.io.github.norbertweb.bluebird layout.
-     * Increase if you want everything even more spread out.
+     * Bluebird never draws smaller than this share of the phone's own density, however small the screen.
+     * At 0.6 the default (Compact) is unchanged on ordinary phones, and only very small or low-resolution
+     * screens (for example 480 x 854) are stopped from shrinking further. For larger controls, pick
+     * Comfortable, Large or System size in Settings → Accessibility → Display size.
      */
-    private const val TARGET_SMALLEST_WIDTH_DP = 600f
+    const val MIN_DENSITY_FRACTION = 0.6f
+
+    /** The phone's real density. [Resources.getSystem] ignores the wrapped context, which is already scaled. */
+    private fun nativeDensity(): Float = Resources.getSystem().displayMetrics.density
 
     /**
-     * Computes the density multiplier that makes the smallest screen axis
-     * equal to TARGET_SMALLEST_WIDTH_DP logical dp.
+     * density = shorter side in pixels / target dp, but never denser than the phone's own density
+     * (that would shrink the interface to be smaller than it needs to be) and never below
+     * [MIN_DENSITY_FRACTION] of it.
      *
-     * density = smallestAxisPixels / TARGET_SMALLEST_WIDTH_DP
-     *
-     * Example — 1080×1920 phone at density 2.625 (420dpi):
-     *   smallestAxis = 1080px
-     *   targetDensity = 1080 / 700 = 1.543
-     *   logical smallest width = 1080 / 1.543 = 700dp ✓
-     *   logical largest width  = 1920 / 1.543 = 1244dp ✓  (huge io.github.norbertweb.io.github.norbertweb.bluebird space)
-     *
-     * A real 10" tablet at density 2.0 (320dpi), 1600×2560:
-     *   smallestAxis = 1600px
-     *   targetDensity = 1600 / 700 = 2.286 — but native is 2.0
-     *   → returns native 2.0 (we never increase density)
+     * Example: a 1080 x 2400 phone at density 2.625 (411 dp wide):
+     *   Compact     1080 / 600 = 1.80  (everything 31% smaller than the phone's own size)
+     *   Comfortable 1080 / 500 = 2.16  (18% smaller)
+     *   Large       1080 / 420 = 2.57  (2% smaller)
+     *   System size 2.625              (no scaling)
      */
-    fun computeTargetDensity(context: Context): Float {
-        val dm = context.resources.displayMetrics
-        val nativeDensity = dm.density
-        val smallestAxisPx = minOf(dm.widthPixels, dm.heightPixels).toFloat()
-        val targetDensity = smallestAxisPx / TARGET_SMALLEST_WIDTH_DP
-        // Never go denser than native (would make things smaller, not larger)
-        return targetDensity.coerceAtMost(nativeDensity)
+    fun densityFor(size: DisplaySize, smallestAxisPx: Float, nativeDensity: Float): Float {
+        if (size.targetDp <= 0f) return nativeDensity
+        return (smallestAxisPx / size.targetDp)
+            .coerceAtMost(nativeDensity)
+            .coerceAtLeast(nativeDensity * MIN_DENSITY_FRACTION)
     }
 
+    fun computeTargetDensity(context: Context, size: DisplaySize): Float {
+        val dm = context.resources.displayMetrics
+        val smallestAxisPx = minOf(dm.widthPixels, dm.heightPixels).toFloat()
+        return densityFor(size, smallestAxisPx, nativeDensity())
+    }
+
+    /** For code that runs before Compose (attachBaseContext): reads the saved choice directly. */
+    fun computeTargetDensity(context: Context): Float =
+        computeTargetDensity(context, DisplaySize.byId(DesktopPreferences(context).displaySize))
+
     /**
-     * Wraps a Context with the io.github.norbertweb.io.github.norbertweb.bluebird density baked into Configuration.
+     * Wraps a Context with the chosen density baked into its Configuration.
      * Use in Application.attachBaseContext and Activity.attachBaseContext.
-     * This affects Views, XML inflation, and dp→px conversions outside Compose.
+     * This affects Views, XML inflation, and dp→px conversions outside Compose. It is read when the
+     * activity starts, so a few View-based screens pick up a new Display size on the next start.
      */
     fun buildDesktopContext(base: Context): Context {
-        val dm = base.resources.displayMetrics
-        val nativeDensity = dm.density
+        val native = nativeDensity()
         val targetDensity = computeTargetDensity(base)
 
-        if (targetDensity >= nativeDensity) return base // already large enough
+        if (targetDensity >= native) return base // already as large as it can be
 
         val targetDpi = (targetDensity * DisplayMetrics.DENSITY_DEFAULT).toInt()
         val config = Configuration(base.resources.configuration)
@@ -80,22 +114,13 @@ object DesktopModeHelper {
 }
 
 /**
- * THE KEY COMPOSABLE — wrap entire app content in this.
- *
- * Overrides LocalDensity so every dp measurement in Compose uses the
- * io.github.norbertweb.io.github.norbertweb.bluebird density instead of the window's native density.
- *
- * Usage in MainActivity.setContent:
- *
- *   setContent {
- *       DesktopDensityOverride {
- *           bluebirdTheme { ... }
- *       }
- *   }
+ * Wrap the entire app content in this. Compose reads density from LocalDensity, not from the
+ * resources, so this is what actually changes how every dp, sp and icon is measured.
  */
 @Composable
 fun DesktopDensityOverride(context: Context, content: @Composable () -> Unit) {
-    val targetDensity = DesktopModeHelper.computeTargetDensity(context)
+    // Reading DisplaySettings.size here makes the whole tree re-measure when the user changes it.
+    val targetDensity = DesktopModeHelper.computeTargetDensity(context, DisplaySettings.size)
     val fontScale = context.resources.configuration.fontScale
 
     CompositionLocalProvider(
