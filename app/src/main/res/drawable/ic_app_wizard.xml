@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icon of the "Add apps to desktop" wizard: a magic wand on a blue tile. Original artwork. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#0F6CBD"
+        android:pathData="M10,4 H38 A6,6 0 0 1 44,10 V38 A6,6 0 0 1 38,44 H10 A6,6 0 0 1 4,38 V10 A6,6 0 0 1 10,4 Z" />
+    <path
+        android:fillColor="#479EF5"
+        android:pathData="M10,4 H38 A6,6 0 0 1 44,10 V24 L4,24 V10 A6,6 0 0 1 10,4 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M13,35 L28,20 L31,23 L16,38 Z" />
+    <path
+        android:fillColor="#1B4F8A"
+        android:pathData="M13,35 L19,29 L22,32 L16,38 Z" />
+    <path
+        android:fillColor="#FFD54F"
+        android:pathData="M34,8 L35.6,12.4 L40,14 L35.6,15.6 L34,20 L32.4,15.6 L28,14 L32.4,12.4 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M14,11 L14.9,13.1 L17,14 L14.9,14.9 L14,17 L13.1,14.9 L11,14 L13.1,13.1 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,28 L36.8,30.2 L39,31 L36.8,31.8 L36,34 L35.2,31.8 L33,31 L35.2,30.2 Z" />
+</vector>
