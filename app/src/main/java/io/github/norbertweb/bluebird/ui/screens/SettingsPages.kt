@@ -1,10 +1,13 @@
 package io.github.norbertweb.bluebird.ui.screens
 
+import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,8 +16,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +48,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +64,7 @@ import fluent.ui.system.icons.regular.Bluetooth
 import fluent.ui.system.icons.regular.Cast
 import fluent.ui.system.icons.regular.CellularData4
 import fluent.ui.system.icons.regular.Checkmark
+import fluent.ui.system.icons.regular.Color as ColorIcon
 import fluent.ui.system.icons.regular.DataUsage
 import fluent.ui.system.icons.regular.Desktop
 import fluent.ui.system.icons.regular.Dismiss
@@ -72,7 +80,6 @@ import fluent.ui.system.icons.regular.TextFont
 import fluent.ui.system.icons.regular.Video
 import fluent.ui.system.icons.regular.Wallpaper
 import fluent.ui.system.icons.regular.WiFi1
-import fluent.ui.system.icons.regular.Window
 import io.github.norbertweb.bluebird.AppTheme
 import io.github.norbertweb.bluebird.BackgroundEffectsState
 import io.github.norbertweb.bluebird.BgAnimationType
@@ -83,21 +90,24 @@ import io.github.norbertweb.bluebird.ui.components.DEFAULT_WALLPAPERS
 import io.github.norbertweb.bluebird.ui.components.DesktopPreferences
 import io.github.norbertweb.bluebird.ui.components.DesktopWallpaperMode
 import io.github.norbertweb.bluebird.ui.components.LiveWallpaperRenderer
+import io.github.norbertweb.bluebird.ui.components.ShellSizePrefs
+import io.github.norbertweb.bluebird.ui.components.TaskbarSizePrefs
 import io.github.norbertweb.bluebird.ui.components.NavBarColorMode
 import io.github.norbertweb.bluebird.ui.components.NavigationStyle
-import io.github.norbertweb.bluebird.ui.components.ShellSizePrefs
 import io.github.norbertweb.bluebird.ui.components.SystemBarsPrefs
-import io.github.norbertweb.bluebird.ui.components.TaskbarSizePrefs
+import io.github.norbertweb.bluebird.ui.components.rememberNavigationStyle
 import io.github.norbertweb.bluebird.ui.components.TaskbarSizeSetting
 import io.github.norbertweb.bluebird.ui.components.TaskbarSizes
+import io.github.norbertweb.bluebird.ui.components.WALLPAPER_SLIDESHOW_MINUTES
+import io.github.norbertweb.bluebird.ui.components.slideshowIntervalFromLabel
+import io.github.norbertweb.bluebird.ui.components.slideshowIntervalLabel
+import io.github.norbertweb.bluebird.ui.components.bgAnimationEmoji
 import io.github.norbertweb.bluebird.ui.components.bgAnimationLabel
-import io.github.norbertweb.bluebird.ui.components.rememberNavigationStyle
 import io.github.norbertweb.bluebird.ui.components.wallpaperGradients
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import fluent.ui.system.icons.regular.Color as ColorIcon
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Personalization, Accessibility, and the "Android owns this" pages
@@ -202,6 +212,13 @@ private fun currentThemeName(a: ScreenArgs, wallpaper: Int): String {
 private fun ThemeStrip(a: ScreenArgs, onApplied: () -> Unit = {}) {
     val prefs = remember { DesktopPreferences(a.ctx) }
     var wallpaper by remember { mutableStateOf(prefs.wallpaperImageIndex) }
+    // A running slideshow changes the wallpaper; keep the highlighted theme in step with it.
+    DisposableEffect(prefs) {
+        val shared = a.ctx.getSharedPreferences("desktop_prefs", Context.MODE_PRIVATE)
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> wallpaper = prefs.wallpaperImageIndex }
+        shared.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { shared.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val appTheme = a.uiState?.appTheme
     val dark = a.uiState?.isDarkTheme ?: a.isDark
     val systemDark = isSystemInDarkTheme()
@@ -217,6 +234,8 @@ private fun ThemeStrip(a: ScreenArgs, onApplied: () -> Unit = {}) {
                 prefs.wallpaperModeEverSet = true
                 prefs.defaultWallpaperSelection = setOf(idx)
                 prefs.wallpaperImageIndex = idx
+                // A theme brings its own wallpaper, so a running slideshow would swap it away again.
+                prefs.wallpaperSlideshow = false
                 wallpaper = idx
                 io.github.norbertweb.bluebird.ui.theme.ThemeSettings.apply(a.ctx, t.style)
                 // A style that names a mode (Windows 11 light/dark) switches to it; the others keep the current mode.
@@ -398,15 +417,39 @@ private fun ColorsPage(a: ScreenArgs) {
 @Composable
 private fun BackgroundPage(a: ScreenArgs) {
     val prefs = remember { DesktopPreferences(a.ctx) }
-    var wallpaperMode by remember { mutableStateOf(prefs.wallpaperMode) }
+    // Same first-install remap the desktop uses: an untouched install shows Default, not Apparent.
+    var wallpaperMode by remember {
+        mutableStateOf(
+            if (prefs.wallpaperMode == DesktopWallpaperMode.APPARENT && !prefs.wallpaperModeEverSet) DesktopWallpaperMode.DEFAULT
+            else prefs.wallpaperMode
+        )
+    }
     var gradientIdx by remember { mutableStateOf(prefs.wallpaperGradientIndex) }
     var imageIdx by remember { mutableStateOf(prefs.wallpaperImageIndex) }
-    // More than one selected = Desktop rotates through them automatically every hour (fixed interval).
+    // Slideshow OFF: just imageIdx is used and this holds only that index. Slideshow ON: the ticked pictures
+    // (at least two) that the desktop rotates through.
     var imageSelection by remember { mutableStateOf(prefs.defaultWallpaperSelection) }
+    var slideshow by remember { mutableStateOf(prefs.wallpaperSlideshow) }
+    var slideshowMin by remember { mutableStateOf(prefs.wallpaperSlideshowMinutes) }
     var customHistory by remember { mutableStateOf(prefs.customWallpaperHistory) }
     var activeCustomUri by remember { mutableStateOf(prefs.customWallpaperUri) }
     val gradientNames = remember { listOf("Ocean Depth", "Midnight Blue", "Carbon", "Sunset Tricolor", "Forest Lime") }
     val scope = rememberCoroutineScope()
+    // Choosing a picture yourself restarts the slideshow clock, so it is not swapped a moment later.
+    val restartClock: () -> Unit = { prefs.wallpaperLastChangeMs = System.currentTimeMillis() }
+
+    // The slideshow changes the wallpaper in the background; keep the tiles in step with it.
+    DisposableEffect(prefs) {
+        val shared = a.ctx.getSharedPreferences("desktop_prefs", Context.MODE_PRIVATE)
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            gradientIdx = prefs.wallpaperGradientIndex
+            imageIdx = prefs.wallpaperImageIndex
+            activeCustomUri = prefs.customWallpaperUri
+            imageSelection = prefs.defaultWallpaperSelection
+        }
+        shared.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { shared.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 
     // GetContent() opens the gallery directly. The picked image is copied into app-private storage with its own
     // timestamped name and APPENDED to the history, so the choice survives restarts and past picks stay selectable.
@@ -423,6 +466,7 @@ private fun BackgroundPage(a: ScreenArgs) {
                         prefs.customWallpaperUri = persisted
                         prefs.wallpaperMode = DesktopWallpaperMode.CUSTOM
                         prefs.wallpaperModeEverSet = true
+                        restartClock()
                         customHistory = updated
                         activeCustomUri = persisted
                         wallpaperMode = DesktopWallpaperMode.CUSTOM
@@ -462,10 +506,53 @@ private fun BackgroundPage(a: ScreenArgs) {
                 prefs.wallpaperModeEverSet = true
                 // Switching away from Custom clears the stored custom image so a stale URI doesn't linger.
                 if (mode != DesktopWallpaperMode.CUSTOM) prefs.customWallpaperUri = ""
+                // Switching to Custom shows the newest of the user's pictures instead of an empty background.
+                else if (prefs.customWallpaperUri.isEmpty()) {
+                    prefs.customWallpaperHistory.lastOrNull()?.let { prefs.customWallpaperUri = it }
+                }
+                restartClock()
             },
             description = ui("Personalize your background"),
             icon = FluentIcons.Regular.Wallpaper
         )
+
+        val slideshowHint = when {
+            !slideshow -> ui("Off. The wallpaper you pick stays until you change it.")
+            wallpaperMode == DesktopWallpaperMode.APPARENT -> ui("Rotates through the colour presets.")
+            wallpaperMode == DesktopWallpaperMode.CUSTOM && customHistory.size < 2 -> ui("Add at least two pictures of your own to rotate them.")
+            wallpaperMode == DesktopWallpaperMode.CUSTOM -> ui("Rotates through all your own pictures.")
+            else -> ui("Rotates through the pictures you tick below.")
+        }
+        SwToggleCard(
+            a, ui("Slideshow"), checked = slideshow,
+            onToggle = {
+                val on = !slideshow
+                slideshow = on
+                prefs.wallpaperSlideshow = on
+                // Turning it on with one picture ticked would never change anything: start with all of them
+                // ticked, the user can untick. Turning it off keeps just the picture now showing.
+                val set = if (on) { if (imageSelection.size < 2) DEFAULT_WALLPAPERS.indices.toSet() else imageSelection } else setOf(imageIdx)
+                imageSelection = set
+                prefs.defaultWallpaperSelection = set
+                restartClock()
+            },
+            description = slideshowHint,
+            icon = FluentIcons.Regular.Wallpaper
+        )
+        if (slideshow) {
+            SwDropdownCard(
+                a, ui("Change picture every"),
+                options = WALLPAPER_SLIDESHOW_MINUTES.map { slideshowIntervalLabel(it) },
+                selected = slideshowIntervalLabel(slideshowMin),
+                onSelect = { label ->
+                    val m = slideshowIntervalFromLabel(label)
+                    slideshowMin = m
+                    prefs.wallpaperSlideshowMinutes = m
+                    restartClock()
+                },
+                description = ui("The countdown restarts whenever you change a setting here.")
+            )
+        }
 
         when (wallpaperMode) {
             DesktopWallpaperMode.APPARENT -> {
@@ -478,7 +565,7 @@ private fun BackgroundPage(a: ScreenArgs) {
                                     .background(Brush.linearGradient(gradient, start = Offset(0f, 0f), end = Offset(200f, 100f)))
                             )
                         },
-                        onClick = { gradientIdx = idx; prefs.wallpaperGradientIndex = idx }
+                        onClick = { gradientIdx = idx; prefs.wallpaperGradientIndex = idx; restartClock() }
                     ) { SwRadio(a, idx == gradientIdx) }
                 }
             }
@@ -486,7 +573,11 @@ private fun BackgroundPage(a: ScreenArgs) {
                 SwPanel(a) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SwText(stringResource(R.string.wallpaper_image), a, weight = FontWeight.SemiBold)
-                        SwText(stringResource(R.string.select_one_or_more_with_more_than_one), a, type = SwType.Caption, color = a.w.text2)
+                        SwText(
+                            if (slideshow) ui("Tick the pictures to rotate through. Keep at least two ticked.")
+                            else ui("Tap a picture to use it as your wallpaper."),
+                            a, type = SwType.Caption, color = a.w.text2
+                        )
                         if (DEFAULT_WALLPAPERS.all { it == 0 }) {
                             Box(Modifier.fillMaxWidth().height(80.dp).clip(SwShapes.Control).background(a.w.subtleHover), contentAlignment = Alignment.Center) {
                                 SwText(stringResource(R.string.add_wallpapers_to_res_drawable_nas), a, type = SwType.Caption, color = a.w.text2, textAlign = TextAlign.Center)
@@ -494,18 +585,27 @@ private fun BackgroundPage(a: ScreenArgs) {
                         } else {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 DEFAULT_WALLPAPERS.forEachIndexed { idx, resId ->
-                                    val isSelected = idx in imageSelection
+                                    // Slideshow off: one picture, the one in use. Slideshow on: every ticked picture.
+                                    val isSelected = if (slideshow) idx in imageSelection else idx == imageIdx
                                     PickTile(a, isSelected, {
-                                        // Never allow the last selection to be removed: DEFAULT mode always needs one.
-                                        val updated = if (isSelected) {
-                                            if (imageSelection.size > 1) imageSelection - idx else imageSelection
-                                        } else imageSelection + idx
-                                        imageSelection = updated
-                                        prefs.defaultWallpaperSelection = updated
-                                        if (imageIdx !in updated) {
-                                            val first = updated.minOrNull() ?: 0
-                                            imageIdx = first
-                                            prefs.wallpaperImageIndex = first
+                                        if (slideshow) {
+                                            // A slideshow needs at least two pictures; turn the slideshow off to use just one.
+                                            val updated = if (idx in imageSelection) {
+                                                if (imageSelection.size > 2) imageSelection - idx else imageSelection
+                                            } else imageSelection + idx
+                                            imageSelection = updated
+                                            prefs.defaultWallpaperSelection = updated
+                                            if (imageIdx !in updated) {
+                                                val first = updated.minOrNull() ?: 0
+                                                imageIdx = first
+                                                prefs.wallpaperImageIndex = first
+                                            }
+                                        } else {
+                                            imageIdx = idx
+                                            prefs.wallpaperImageIndex = idx
+                                            imageSelection = setOf(idx)
+                                            prefs.defaultWallpaperSelection = setOf(idx)
+                                            restartClock()
                                         }
                                     }) {
                                         if (resId != 0) {
@@ -528,7 +628,7 @@ private fun BackgroundPage(a: ScreenArgs) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             customHistory.forEach { u ->
                                 val isActive = u == activeCustomUri
-                                PickTile(a, isActive, { prefs.customWallpaperUri = u; activeCustomUri = u }) {
+                                PickTile(a, isActive, { prefs.customWallpaperUri = u; activeCustomUri = u; restartClock() }) {
                                     AsyncImage(Uri.parse(u), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                     // Delete only when more than one exists so Custom always has something to show.
                                     if (customHistory.size > 1) {

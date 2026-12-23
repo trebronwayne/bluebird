@@ -4,12 +4,11 @@ import io.github.norbertweb.bluebird.R
 
 // ─────────────────────────────────────────────────────────────────
 // Wallpaper mode
-// APPARENT  – animated gradient colours (5 presets, cycles automatically)
-// DEFAULT   – bundled bitmap wallpaper(s) from res/drawable. With a single
-//             wallpaper selected it's static; if the user selects more than
-//             one from Settings, they rotate automatically every hour (fixed
-//             interval, not user-configurable — see WALLPAPER_CYCLE_MS in
-//             Desktop.kt and DesktopPreferences.defaultWallpaperSelection).
+// APPARENT  – gradient colours (5 presets)
+// DEFAULT   – bundled bitmap wallpaper(s) from res/drawable. One picture is used until the
+//             user turns on the Slideshow in Settings, which rotates through the ticked ones.
+// Slideshow (all modes) – on/off and interval are set in Settings → Personalization → Background;
+//             see WallpaperSlideshow.kt and DesktopPreferences.wallpaperSlideshow.
 // CUSTOM    – user-chosen image from gallery / file picker (URI stored in prefs)
 // ─────────────────────────────────────────────────────────────────
 enum class DesktopWallpaperMode { APPARENT, DEFAULT, CUSTOM }

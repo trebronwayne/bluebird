@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Wallpaper picker and slideshow fixes
+- **Tapping a wallpaper now uses it.** Before, every tap ticked another picture, so choosing one wallpaper was awkward. With the slideshow off, tapping a picture selects just that one
+- **Slideshow is a separate switch** under Settings → Personalization → Background, with a **Change picture every** choice (1 minute, 5, 15, 30 minutes, 1, 3, 6 hours or 1 day). With it on, default wallpapers show tick marks and at least two must stay ticked. It also works for your own pictures and for the colour presets
+- **The slideshow now actually changes the wallpaper.** The old one waited a fixed hour inside a timer that restarted every time the desktop was opened, so on a phone used in short bursts it never fired. The last change time is now saved and checked every 15 seconds and when the desktop starts, so it survives the app being closed or the phone restarting. Choosing a wallpaper yourself restarts the countdown
+- **Changing Display size refreshes the wallpaper straight away**, without restarting the app
+- **Applying a theme turns the slideshow off**, because a theme brings its own wallpaper
+- Switching to **Custom** now shows your newest picture instead of an empty background
+
 ### Disclaimer, themes and community files
 - **First-run disclaimer window.** On first launch Bluebird opens a fixed-size "Disclaimer" window with its own shield icon on the taskbar. It says Bluebird is not affiliated with, endorsed by or sponsored by Microsoft, that Windows and related names are Microsoft trademarks used only to describe the design inspiration, that Bluebird is an Android launcher and not Windows, that file operations act on real files, that it collects no data, and that it comes with no warranty (Apache-2.0). It cannot be resized, maximised or snapped. It shows once, and you can open it again from Settings → About and feedback → Legal disclaimer
 - **The file-transfer (copy, move, delete) window is always light**, like the Windows copy dialog, in dark mode and in every theme

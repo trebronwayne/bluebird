@@ -119,12 +119,11 @@ class DesktopPreferences(context: Context) {
         get() = prefs.getInt("wallpaper_image_index", 0)
         set(v) = prefs.edit().putInt("wallpaper_image_index", v).apply()
 
-    // ── Default wallpaper selection (multi-select) ──────────────────
-    // Which of DEFAULT_WALLPAPERS the user has chosen to use. Stored as a set of
-    // indices into that list. When more than one is selected, Desktop.kt rotates
-    // through only these indices every hour — a fixed interval that isn't
-    // user-configurable, replacing the old manual "wallpaper slideshow" toggle
-    // (which only persisted a flag and never actually rotated anything).
+    // ── Default wallpaper selection ──────────────────────────────────
+    // Which of DEFAULT_WALLPAPERS take part in the slideshow. Stored as a set of
+    // indices into that list. With the slideshow OFF only [wallpaperImageIndex] is used and this
+    // set holds just that index; with the slideshow ON, Settings keeps at least two here and
+    // advanceWallpaperIfDue (WallpaperSlideshow.kt) rotates through them.
     var defaultWallpaperSelection: Set<Int>
         get() {
             val raw = prefs.getStringSet("wallpaper_default_selection", null)
@@ -136,6 +135,29 @@ class DesktopPreferences(context: Context) {
                 .putStringSet("wallpaper_default_selection", v.map { it.toString() }.toSet())
                 .apply()
         }
+
+    // ── Wallpaper slideshow ──────────────────────────────────────────
+    // One switch for all three wallpaper types: Default rotates through the selected pictures,
+    // Custom through the user's own pictures, Apparent through the colour presets.
+    // Before this switch existed, two or more selected default wallpapers meant "rotate", so an
+    // install that never saved the switch keeps that behaviour.
+    var wallpaperSlideshow: Boolean
+        get() = if (prefs.contains("wallpaper_slideshow")) prefs.getBoolean("wallpaper_slideshow", false)
+                else defaultWallpaperSelection.size > 1
+        set(v) = prefs.edit().putBoolean("wallpaper_slideshow", v).apply()
+
+    /** Minutes between changes. See WALLPAPER_SLIDESHOW_MINUTES for the choices offered in Settings. */
+    var wallpaperSlideshowMinutes: Int
+        get() = prefs.getInt("wallpaper_slideshow_minutes", 30).coerceAtLeast(1)
+        set(v) = prefs.edit().putInt("wallpaper_slideshow_minutes", v).apply()
+
+    /**
+     * Wall-clock time (ms) of the last wallpaper change, saved so the timer survives the app being
+     * closed, killed or the phone restarting. 0 = the clock has not been started yet.
+     */
+    var wallpaperLastChangeMs: Long
+        get() = prefs.getLong("wallpaper_last_change_ms", 0L)
+        set(v) = prefs.edit().putLong("wallpaper_last_change_ms", v).apply()
 
     // custom wallpaper URI (empty = none) — the currently ACTIVE custom image.
     // Desktop.kt renders this one when wallpaperMode == CUSTOM.

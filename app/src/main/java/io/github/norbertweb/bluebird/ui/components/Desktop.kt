@@ -1379,10 +1379,9 @@ private fun createDefaultShortcuts(desktopDir: File, pm: PackageManager, prefs: 
 // ─────────────────────────────────────────────────────────────────
 // Wallpaper crossfade helper
 // ─────────────────────────────────────────────────────────────────
-// Fixed rotation interval for multi-selected default wallpapers — not user
-// configurable (the old "change every" dropdown let people pick this; that UI
-// and its backing pref were removed since it never actually drove any timer).
-private const val WALLPAPER_CYCLE_MS = 60 * 60 * 1000L   // 1 hour
+// How often the desktop checks whether the wallpaper slideshow is due (see WallpaperSlideshow.kt).
+// The interval itself is chosen in Settings → Personalization → Background.
+private const val WALLPAPER_TICK_MS = 15_000L
 
 // ─────────────────────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1631,34 +1630,29 @@ fun Desktop(
             onWallpaperAccent(accent)
         }
 
-        // Auto-cycle wallpaper when no custom wallpaper is set.
-        // DEFAULT only rotates when the user has selected more than one bundled
-        // wallpaper in Settings (Appearance > Wallpaper image, multi-select) — a
-        // single selection just stays put. The interval is fixed at
-        // WALLPAPER_CYCLE_MS (1 hour) and is not user-configurable.
-        LaunchedEffect(wallpaperMode, defaultWallpaperSelection) {
+        // Wallpaper slideshow. Settings → Personalization → Background has the on/off switch and the
+        // interval. The change is decided by a saved timestamp (WallpaperSlideshow.kt), so it still
+        // happens when the app was closed in between; the first pass runs as soon as the desktop starts.
+        // The new picture arrives through the preference listener above.
+        LaunchedEffect(wallpaperMode) {
             while (true) {
-                delay(WALLPAPER_CYCLE_MS)
-                when (wallpaperMode) {
-                    DesktopWallpaperMode.APPARENT -> {
-                        gradientIndex = (gradientIndex + 1) % wallpaperGradients.size
-                        prefs.wallpaperGradientIndex = gradientIndex
-                    }
-                    DesktopWallpaperMode.DEFAULT -> {
-                        val selected = defaultWallpaperSelection
-                            .filter { it in DEFAULT_WALLPAPERS.indices }
-                            .sorted()
-                        if (selected.size > 1) {
-                            val currentPos = selected.indexOf(defaultImageIndex)
-                            val nextPos = if (currentPos == -1) 0 else (currentPos + 1) % selected.size
-                            defaultImageIndex = selected[nextPos]
-                            prefs.wallpaperImageIndex = defaultImageIndex
-                        }
-                        // A single (or no) selection: nothing to rotate to, leave as-is.
-                    }
-                    DesktopWallpaperMode.CUSTOM -> return@LaunchedEffect  // BUG 9 FIX: break exits `when`, not `while`; use return instead
-                }
+                advanceWallpaperIfDue(prefs, wallpaperMode)
+                delay(WALLPAPER_TICK_MS)
             }
+        }
+
+        // A Display size change alters the density, not the screen's pixel size, so nothing here would
+        // otherwise be redone. Read the saved wallpaper choice again so the layer shows what is saved.
+        LaunchedEffect(density.density) {
+            // Same first-install remap as where wallpaperMode is declared above.
+            wallpaperMode =
+                if (prefs.wallpaperMode == DesktopWallpaperMode.APPARENT && !prefs.wallpaperModeEverSet)
+                    DesktopWallpaperMode.DEFAULT
+                else prefs.wallpaperMode
+            gradientIndex = prefs.wallpaperGradientIndex
+            defaultImageIndex = prefs.wallpaperImageIndex
+            customWallpaperUri = prefs.customWallpaperUri
+            defaultWallpaperSelection = prefs.defaultWallpaperSelection
         }
 
         // ── Clipboard ──
@@ -2193,6 +2187,9 @@ fun Desktop(
             // ── Wallpaper (FIX: mode-aware with crossfade transition) ──
             // Live wallpaper (when active) fully replaces the static wallpaper layer —
             // it's mutually exclusive with both the static picker and particle animations.
+            // key(density): the wallpaper layer is rebuilt when Display size changes, so the picture is
+            // measured and drawn again at once instead of after the next app start.
+            key(density.density) {
             if (vmUiState.backgroundEffects.liveWallpaper != LiveWallpaperType.NONE) {
                 LiveWallpaperRenderer(
                     type     = vmUiState.backgroundEffects.liveWallpaper,
@@ -2248,6 +2245,7 @@ fun Desktop(
                         )
                     }
                 }
+            }
             }
             }
 

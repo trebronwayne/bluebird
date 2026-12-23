@@ -25,7 +25,7 @@ Full feature list, grouped by the part of the shell each one lives in. Where use
 | **Built-in gradient wallpapers** | Blue Bloom, Sunset Purple, Forest Green, Deep Space, Aurora, and more |
 | **Custom wallpaper** | Pick any image from Gallery for home screen and lock screen separately — stays inside Bluebird, doesn't touch the Android system wallpaper |
 | **Wallpaper persistence** | Custom images copied to internal storage — survive app restarts |
-| **Wallpaper slideshow mode** | Automatically rotate through a selected set of wallpapers |
+| **Wallpaper slideshow** | An on/off switch and a time between 1 minute and 1 day, in Settings → Personalization → Background. Rotates through the ticked default wallpapers, your own pictures, or the colour presets. The countdown is saved, so a change that fell due while the app was closed happens when it is next opened. With the slideshow off, tapping a wallpaper simply uses it |
 | **Double-tap taskbar toggle** | Double-tap empty desktop space to hide/show the taskbar (full immersive mode) |
 | **Adaptive canvas scaling** | Icon grid, windows, and text scale to the device's actual size/density, so the desktop looks correctly proportioned in both portrait and landscape |
 | **Light / Dark mode and theme styles** | Mode is System by default, or Light / Dark. Styles: Bluebird, Windows 11 (light and dark, with Windows 11 surface and accent values), Ocean, Forest, Sunset and Violet. Live and persistent |
