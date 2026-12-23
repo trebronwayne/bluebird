@@ -72,13 +72,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 // ═════════════════════════════════════════════════════════════════════════════
-//  Windows 11 OOBE style setup — 7 steps
-//  0 Language · 1 Welcome · 2 Permissions · 3 Name · 4 Photo
-//  5 Home screen (default launcher) · 6 You're all set
-//  (LauncherViewModel.SETUP_LAST_STEP must be 6. Bluebird makes no network requests during setup.)
+//  Windows 11 OOBE style setup — 8 steps
+//  0 Language · 1 Display size · 2 Welcome · 3 Permissions · 4 Name · 5 Photo
+//  6 Home screen (default launcher) · 7 You're all set
+//  Display size comes straight after Language on purpose: if Bluebird looks too small or too large on
+//  the phone, the user can fix it before reading anything else.
+//  (LauncherViewModel.SETUP_LAST_STEP must be 7. Bluebird makes no network requests during setup.)
 // ═════════════════════════════════════════════════════════════════════════════
 
-private const val PERMISSIONS_STEP = 2
+private const val PERMISSIONS_STEP = 3
 
 private data class PermissionItem(
     val title: String,
@@ -374,8 +376,9 @@ private fun StepContent(
     val context = LocalContext.current
     when (step) {
         0 -> LanguageSelectionStep(onNext = { viewModel.advanceSetupStep() })
-        1 -> WelcomeStep(onNext = { viewModel.advanceSetupStep() }, onBack = onBack)
-        2 -> PermissionsStep(
+        1 -> DisplaySizeStep(onNext = { viewModel.advanceSetupStep() }, onBack = onBack)
+        2 -> WelcomeStep(onNext = { viewModel.advanceSetupStep() }, onBack = onBack)
+        3 -> PermissionsStep(
             permissionItems = permissionItems,
             grantedStates = grantedStates,
             autoRequestingItem = autoRequestingItem,
@@ -383,19 +386,19 @@ private fun StepContent(
             onNext = { viewModel.advanceSetupStep() },
             onBack = onBack
         )
-        3 -> UsernameStep(
+        4 -> UsernameStep(
             currentName = userName,
             onNameChange = { viewModel.setUserName(it) },
             onNext = { viewModel.advanceSetupStep() },
             onBack = onBack
         )
-        4 -> AvatarStep(
+        5 -> AvatarStep(
             onAvatarPicked = { viewModel.setProfilePicture(context, it) },
             onNext = { viewModel.advanceSetupStep() },
             onBack = onBack
         )
-        5 -> HomeScreenStep(onNext = { viewModel.advanceSetupStep() }, onBack = onBack)
-        6 -> AllSetStep(
+        6 -> HomeScreenStep(onNext = { viewModel.advanceSetupStep() }, onBack = onBack)
+        7 -> AllSetStep(
             userName = userName,
             onFinish = onSetupCompleted,
             onBack = onBack
@@ -701,7 +704,51 @@ private tailrec fun android.content.Context.findSetupActivity(): android.app.Act
 }
 
 // ─────────────────────────────────────────────────────────
-// Step 1 — Welcome
+// Step 1 — Display size
+//
+// Bluebird lays itself out as if the screen's shorter side were a fixed number of dp wide (see
+// DesktopModeHelper). That suits some phones and not others, so the user picks the size here. The
+// choice is applied at once, which means this page itself grows or shrinks as they tap, and it is the
+// same setting as Settings → Accessibility → Display size.
+// ─────────────────────────────────────────────────────────
+
+@Composable
+private fun DisplaySizeStep(onNext: () -> Unit, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val w = LocalOobe.current
+    val current = io.github.norbertweb.bluebird.DisplaySettings.size
+
+    SetupPage(
+        title = ui("Choose a display size"),
+        subtitle = ui("Pick the size that is easiest to read and tap on your phone. This page changes as you choose, so you can see the result straight away."),
+        illustration = { OobeHeroArt(it, OobeIcons.Dashboard, listOf(OobeIcons.Image, OobeIcons.Home, OobeIcons.Edit)) },
+        onBack = onBack,
+        actions = { OobePrimaryButton(stringResource(R.string.setup_language_continue), onNext) }
+    ) {
+        io.github.norbertweb.bluebird.DisplaySize.entries.forEach { size ->
+            OobeListItem(
+                title = ui(size.label),
+                subtitle = when (size) {
+                    io.github.norbertweb.bluebird.DisplaySize.COMPACT -> ui("The default. Fits the most on the screen.")
+                    io.github.norbertweb.bluebird.DisplaySize.COMFORTABLE -> ui("Slightly larger text and buttons.")
+                    io.github.norbertweb.bluebird.DisplaySize.LARGE -> ui("Larger text and buttons. Easiest to tap.")
+                    io.github.norbertweb.bluebird.DisplaySize.SYSTEM -> ui("Your phone's own size, with no scaling.")
+                },
+                selected = current == size,
+                onClick = { io.github.norbertweb.bluebird.DisplaySettings.apply(context, size) }
+            )
+        }
+        Text(
+            ui("If things look too small or too cramped on your phone, choose a larger size. You can change this at any time in Settings, under Accessibility, then Display size."),
+            color = w.textSecondary,
+            fontSize = 13.sp,
+            lineHeight = 19.sp
+        )
+    }
+}
+
+// ─────────────────────────────────────────────────────────
+// Step 2 — Welcome
 // ─────────────────────────────────────────────────────────
 
 @Composable
@@ -733,7 +780,7 @@ private fun WelcomeStep(onNext: () -> Unit, onBack: () -> Unit) {
 }
 
 // ─────────────────────────────────────────────────────────
-// Step 2 — Permissions
+// Step 3 — Permissions
 // ─────────────────────────────────────────────────────────
 
 @Composable
@@ -844,7 +891,7 @@ private fun PermissionsStep(
 }
 
 // ─────────────────────────────────────────────────────────
-// Step 3 — Name
+// Step 4 — Name
 // ─────────────────────────────────────────────────────────
 
 @Composable
@@ -903,7 +950,7 @@ private fun UsernameStep(
 }
 
 // ─────────────────────────────────────────────────────────
-// Step 4 — Photo (Skip + Next, like the Windows "link your phone" page)
+// Step 5 — Photo (Skip + Next, like the Windows "link your phone" page)
 // ─────────────────────────────────────────────────────────
 
 @Composable
@@ -975,7 +1022,7 @@ private fun AvatarStep(
 }
 
 // ─────────────────────────────────────────────────────────
-// Step 5 — Make Bluebird your home screen
+// Step 6 — Make Bluebird your home screen
 // ─────────────────────────────────────────────────────────
 
 @Composable
@@ -1058,7 +1105,7 @@ private fun HomeScreenStep(onNext: () -> Unit, onBack: () -> Unit) {
 }
 
 // ─────────────────────────────────────────────────────────
-// Step 6 — You're all set
+// Step 7 — You're all set
 // ─────────────────────────────────────────────────────────
 
 @Composable

@@ -173,25 +173,25 @@ private val bluebirdThemes = listOf(
     ThemeDef("Bluebird (dark)", 0, true),
     ThemeDef("Horizon (light)", 1, false),
     ThemeDef("Horizon (dark)", 1, true),
-    // Windows 11 palette (WinUI surface and accent values). Colours only; this adds no Microsoft wallpapers or artwork.
-    ThemeDef("Windows 11 (light)", 0, false, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Windows11),
-    ThemeDef("Windows 11 (dark)", 0, true, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Windows11),
+    // Windows 11 palette (WinUI surface and accent values) with Bluebird's own original wallpapers; no Microsoft artwork.
+    ThemeDef("Windows 11 (light)", 2, false, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Windows11),
+    ThemeDef("Windows 11 (dark)", 3, true, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Windows11),
     // Bluebird's own colour styles; they keep the current light/dark mode.
-    ThemeDef("Ocean", 1, null, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Ocean),
-    ThemeDef("Forest", 0, null, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Forest),
-    ThemeDef("Sunset", 1, null, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Sunset),
-    ThemeDef("Violet", 0, null, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Violet)
+    ThemeDef("Ocean", 4, null, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Ocean),
+    ThemeDef("Forest", 5, null, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Forest),
+    ThemeDef("Sunset", 6, null, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Sunset),
+    ThemeDef("Violet", 7, null, io.github.norbertweb.bluebird.ui.theme.ThemeStyles.Violet)
 )
 
 private fun ThemeDef.isSelected(appTheme: AppTheme?, dark: Boolean, wallpaper: Int): Boolean =
     io.github.norbertweb.bluebird.ui.theme.ThemeSettings.style.id == style.id &&
-        wallpaper.coerceIn(0, 1) == this.wallpaper &&
+        wallpaper.coerceIn(0, DEFAULT_WALLPAPERS.lastIndex) == this.wallpaper &&
         (this.dark == null || (appTheme != AppTheme.SYSTEM && dark == this.dark))
 
 private fun currentThemeName(a: ScreenArgs, wallpaper: Int): String {
     val theme = a.uiState?.appTheme
     val dark = a.uiState?.isDarkTheme ?: a.isDark
-    val wp = wallpaper.coerceIn(0, 1)
+    val wp = wallpaper.coerceIn(0, DEFAULT_WALLPAPERS.lastIndex)
     bluebirdThemes.firstOrNull { it.isSelected(theme, dark, wp) }?.let { return it.name }
     if (theme == AppTheme.SYSTEM) return "System"
     return if (dark) "Bluebird (dark)" else "Bluebird (light)"

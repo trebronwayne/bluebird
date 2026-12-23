@@ -15,11 +15,10 @@ import io.github.norbertweb.bluebird.R
 enum class DesktopWallpaperMode { APPARENT, DEFAULT, CUSTOM }
 
 // ─────────────────────────────────────────────────────────────────
-// Default wallpaper drawable resource IDs.
-// Only one bundled wallpaper ships by default; more can be added back to this
-// list later the same way (each one just needs a matching drawable resource).
+// Default wallpaper drawable resource IDs, built from WALLPAPER_CATALOG (WallpaperCatalog.kt), which
+// also holds each picture's title, author, source and licence and how it is fitted to the screen.
+// The order matters: a saved index and the theme presets in SettingsPages.kt refer to positions
+// in that list, so only ever append to it.
 // ─────────────────────────────────────────────────────────────────
-val DEFAULT_WALLPAPERS: List<Int> = listOf(
-    R.drawable.desktop_wp_2, R.drawable.desktop_wp_1, R.drawable.desktop_wp_3
-)
+val DEFAULT_WALLPAPERS: List<Int> = WALLPAPER_CATALOG.map { it.res }
 

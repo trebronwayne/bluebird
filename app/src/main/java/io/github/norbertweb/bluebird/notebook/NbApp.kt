@@ -60,7 +60,7 @@ private data class NbNav(
 )
 
 /**
- * Entry point of the Notebook (the redesigned Word Impress).
+ * Entry point of the Notebook (formerly called Word Impress).
  * [initialPath] is a file the launcher asked us to open (from File Explorer, a desktop icon, …).
  */
 @Composable

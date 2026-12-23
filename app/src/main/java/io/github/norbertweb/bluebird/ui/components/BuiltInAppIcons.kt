@@ -15,7 +15,7 @@ import androidx.compose.ui.res.painterResource
 //
 // Drop Windows-11-style vector drawables into res/drawable named
 // "ic_builtin_<slug>" (slug = app name, lowercased, spaces→underscores —
-// see slugFor() below, e.g. "Word Impress" -> ic_builtin_word_impress).
+// see slugFor() below, e.g. "Notebook" -> ic_builtin_notebook).
 //
 // If that resource doesn't exist in the app's res/drawable directory,
 // this silently falls back to the existing FluentIcon vector passed in
@@ -38,7 +38,7 @@ fun builtInAppDisplayName(screen: io.github.norbertweb.bluebird.LauncherScreen):
         io.github.norbertweb.bluebird.LauncherScreen.CALCULATOR -> "Calculator"
         io.github.norbertweb.bluebird.LauncherScreen.CALENDAR -> "Calendar"
         io.github.norbertweb.bluebird.LauncherScreen.BLUEBIRD_STORE -> "Bluebird Store"
-        io.github.norbertweb.bluebird.LauncherScreen.WORD_IMPRESS -> "Word Impress"
+        io.github.norbertweb.bluebird.LauncherScreen.WORD_IMPRESS -> "Notebook"
         io.github.norbertweb.bluebird.LauncherScreen.FILE_EXPLORER -> "Files"
         io.github.norbertweb.bluebird.LauncherScreen.BROWSER -> "Browser"
 
@@ -63,7 +63,7 @@ fun builtInAppDisplayNameForWindowKey(key: String): String? =
         io.github.norbertweb.bluebird.WindowIconKey.CALCULATOR -> "Calculator"
         io.github.norbertweb.bluebird.WindowIconKey.CALENDAR -> "Calendar"
         io.github.norbertweb.bluebird.WindowIconKey.BLUEBIRD_STORE -> "Bluebird Store"
-        io.github.norbertweb.bluebird.WindowIconKey.WORD_IMPRESS -> "Word Impress"
+        io.github.norbertweb.bluebird.WindowIconKey.WORD_IMPRESS -> "Notebook"
         io.github.norbertweb.bluebird.WindowIconKey.FILE_EXPLORER -> "Files"
         io.github.norbertweb.bluebird.WindowIconKey.BROWSER -> "Browser"
 

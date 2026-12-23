@@ -17,7 +17,8 @@ fun builtInAppNameRes(name: String): Int? = when (name) {
     "Calculator" -> R.string.appname_calculator
     "Calendar" -> R.string.appname_calendar
     "Bluebird Store" -> R.string.appname_store
-    "Word Impress" -> R.string.appname_word_impress
+    // "Word Impress" is the old name; shortcuts saved under it still show as Notebook.
+    "Notebook", "Word Impress" -> R.string.appname_word_impress
     "Files" -> R.string.appname_files
     "Browser" -> R.string.appname_browser
     "Media Player" -> R.string.appname_media_player

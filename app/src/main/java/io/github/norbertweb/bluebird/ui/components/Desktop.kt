@@ -1334,7 +1334,7 @@ private val BLUEBIRD_DEFAULT_APPS = listOf(
 
     DefaultShortcut("Media Player", builtInScreen = LauncherScreen.MEDIA_PLAYER),
     DefaultShortcut("Image Viewer", builtInScreen = LauncherScreen.IMAGE_VIEWER),
-    DefaultShortcut("Word Impress", builtInScreen = LauncherScreen.WORD_IMPRESS),
+    DefaultShortcut("Notebook", builtInScreen = LauncherScreen.WORD_IMPRESS),
     DefaultShortcut("Text Editor", builtInScreen = LauncherScreen.PremiumTextEditorScreen),
 
 
@@ -1571,6 +1571,10 @@ fun Desktop(
         // Which DEFAULT_WALLPAPERS indices the user selected in Settings. Falls
         // back to just defaultImageIndex if nothing was ever explicitly selected.
         var defaultWallpaperSelection by remember { mutableStateOf(prefs.defaultWallpaperSelection) }
+
+        // When the desktop was last touched (uptime, ms). The "About this wallpaper" button fades out
+        // after WALLPAPER_INFO_IDLE_MS without a touch.
+        var lastDesktopTouchMs by remember { mutableStateOf(0L) }
 
         // Settings edits the same DesktopPreferences file while this desktop stays mounted.
         // Observe the shared store so wallpaper selectors update immediately.
@@ -2173,6 +2177,17 @@ fun Desktop(
                     shiftMouseSelection = event.nativeKeyEvent.isShiftPressed
                     false
                 }
+                // Only watches (Initial pass, nothing is consumed) so the wallpaper button knows when
+                // the desktop was last touched.
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                            val now = android.os.SystemClock.uptimeMillis()
+                            if (now - lastDesktopTouchMs > 300L) lastDesktopTouchMs = now
+                        }
+                    }
+                }
         ) {
 
             // ── Wallpaper (FIX: mode-aware with crossfade transition) ──
@@ -2217,22 +2232,12 @@ fun Desktop(
                         }
                     }
                     DesktopWallpaperMode.DEFAULT -> {
-                        val resId = DEFAULT_WALLPAPERS.getOrNull(dIdx % DEFAULT_WALLPAPERS.size) ?: 0
-                        if (resId != 0) {
-                            // AsyncImage (not painterResource): it decodes the picture at the size it is
-                            // drawn. painterResource decoded the 3840x2400 wallpaper at full size, scaled
-                            // up again by screen density (~119 MB), which Android 8.1 refuses to draw
-                            // ("Canvas: trying to draw too large bitmap") and the app crashed on launch.
-                            AsyncImage(
-                                model = resId,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            // Placeholder until real drawables are added
-                            Box(Modifier.fillMaxSize().background(Color(0xFF1A1A2E)))
-                        }
+                        // WallpaperImage (WallpaperCatalog.kt) fits each picture to the screen: either
+                        // cropped, or stretched to fill and turned a quarter turn when that distorts it
+                        // less. It draws with AsyncImage, which decodes at the size it is drawn;
+                        // painterResource decoded a 3840x2400 wallpaper at full size, which Android 8.1
+                        // refuses to draw ("Canvas: trying to draw too large bitmap").
+                        WallpaperImage(wallpaperInfo(dIdx), Modifier.fillMaxSize())
                     }
                     DesktopWallpaperMode.APPARENT -> {
                         val gradient = wallpaperGradients[gIdx % wallpaperGradients.size]
@@ -3408,6 +3413,18 @@ fun Desktop(
                 }
             }
 
+            // "About this wallpaper" button: only while the desktop icons are hidden.
+            WallpaperInfoOverlay(
+                active = !showIconsOnDesktop,
+                lastTouchMs = { lastDesktopTouchMs },
+                details = wallpaperDetails(
+                    mode = wallpaperMode,
+                    imageIndex = defaultImageIndex,
+                    customUri = customWallpaperUri,
+                    live = vmUiState.backgroundEffects.liveWallpaper
+                )
+            )
+
             // WallpaperPersonalisePanel removed from here — Personalize (see
             // onPersonalize above) now opens the Settings window's Appearance
             // category instead, which hosts the same Background/Effects controls
@@ -4492,7 +4509,7 @@ fun AppPickerDialog(
 
                             "Media Player" to LauncherScreen.MEDIA_PLAYER,
                             "Image Viewer" to LauncherScreen.IMAGE_VIEWER,
-                            "Word Impress" to LauncherScreen.WORD_IMPRESS,
+                            "Notebook" to LauncherScreen.WORD_IMPRESS,
                             "Text Editor" to LauncherScreen.PremiumTextEditorScreen,
 
 

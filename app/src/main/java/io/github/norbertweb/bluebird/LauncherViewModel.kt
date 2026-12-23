@@ -896,9 +896,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     /**
      * Index of the final setup step:
-     * 0 Language · 1 Welcome · 2 Permissions · 3 Name · 4 Photo · 5 Home screen · 6 All set.
+     * 0 Language · 1 Display size · 2 Welcome · 3 Permissions · 4 Name · 5 Photo · 6 Home screen · 7 All set.
      */
-    companion object { const val SETUP_LAST_STEP = 6 }
+    companion object { const val SETUP_LAST_STEP = 7 }
 
 
     fun decrementSetupStep() {
@@ -1762,7 +1762,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             LauncherScreen.CALENDAR      -> "Calendar"
             LauncherScreen.MEDIA_PLAYER  -> extras["fileName"] ?: extras["filePath"]?.let { File(it).name } ?: "Media Player"
             LauncherScreen.IMAGE_VIEWER  -> extras["fileName"] ?: extras["filePath"]?.let { File(it).name } ?: "Image Viewer"
-            LauncherScreen.WORD_IMPRESS         -> "Word Impress"
+            LauncherScreen.WORD_IMPRESS         -> "Notebook"
             LauncherScreen.BLUEBIRD_STORE      -> "Bluebird Store"
             LauncherScreen.RECYCLE_BIN   -> "Recycle Bin"
             LauncherScreen.TERMINAL        -> "Terminal"

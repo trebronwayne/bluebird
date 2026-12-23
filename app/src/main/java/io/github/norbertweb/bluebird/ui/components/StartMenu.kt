@@ -177,8 +177,12 @@ private const val PINNED_BUILTIN_KEY = "pinned_builtin_apps"
 
 internal fun getPinnedBuiltInAppNames(context: Context): Set<String> {
     val prefs = context.getSharedPreferences(START_MENU_PREFS, Context.MODE_PRIVATE)
-    return prefs.getStringSet(PINNED_BUILTIN_KEY, emptySet()) ?: emptySet()
+    val stored = prefs.getStringSet(PINNED_BUILTIN_KEY, emptySet()) ?: emptySet()
+    // "Word Impress" was renamed "Notebook". Pins are saved by name, so keep the old ones working.
+    return stored.map { if (it == LEGACY_WORD_IMPRESS) "Notebook" else it }.toSet()
 }
+
+private const val LEGACY_WORD_IMPRESS = "Word Impress"
 
 internal fun pinBuiltInApp(context: Context, name: String) {
     val prefs = context.getSharedPreferences(START_MENU_PREFS, Context.MODE_PRIVATE)
@@ -191,6 +195,7 @@ internal fun unpinBuiltInApp(context: Context, name: String) {
     val prefs = context.getSharedPreferences(START_MENU_PREFS, Context.MODE_PRIVATE)
     val updated = (prefs.getStringSet(PINNED_BUILTIN_KEY, emptySet()) ?: emptySet()).toMutableSet()
     updated.remove(name)
+    if (name == "Notebook") updated.remove(LEGACY_WORD_IMPRESS)   // an old pin saved under the old name
     prefs.edit().putStringSet(PINNED_BUILTIN_KEY, updated).apply()
 }
 
@@ -261,7 +266,7 @@ internal val builtInApps = listOf(
     Triple("Calculator", FluentIcon.Calculator, LauncherScreen.CALCULATOR),
     Triple("Calendar", FluentIcon.Calendar, LauncherScreen.CALENDAR),
 
-    Triple("Word Impress", FluentIcon.DocumentText, LauncherScreen.WORD_IMPRESS),
+    Triple("Notebook", FluentIcon.DocumentText, LauncherScreen.WORD_IMPRESS),
 
     Triple("Files",        FluentIcon.Folder,       LauncherScreen.FILE_EXPLORER),
     Triple("Browser",      FluentIcon.Globe,        LauncherScreen.BROWSER),

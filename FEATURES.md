@@ -18,6 +18,10 @@ Full feature list, grouped by the part of the shell each one lives in. Where use
 | **Scrollable desktop** | Desktop scrolls when icons exceed the screen area |
 | **Live wallpapers** | Aurora, Nebula, Waves, and Bokeh animated wallpapers |
 | **Desktop particle animations** | Snow, Bubbles, Stars, Rain, Hearts, Confetti, Fireflies, Leaves, Matrix, and Sakura |
+| **Original wallpapers** | Bluebird Bloom, Bloom Night, Ocean, Forest, Sunset and Violet, drawn for Bluebird as square, centred artwork that stays well composed on portrait phones, landscape tablets and desktop displays. Each style in Settings → Personalization → Themes comes with a matching wallpaper |
+| **Wallpapers from other creators** | Vestrahorn Twilight, Boulder Lake, Ivory Ribs, Crimson Ribbon, Pastel Tides, Dusk Folds, Rose Folds, Jade Folds and Midnight Bloom, credited in the app and in THIRD_PARTY_ASSETS.md |
+| **Smart stretch to fill** | Those wallpapers fill the whole desktop, and are turned a quarter turn when that distorts them less (scenery photographs are never turned) |
+| **About this wallpaper** | With desktop icons hidden, a small picture button shows the title, author, source and licence of the current wallpaper, and fades away after 5 seconds of no touch |
 | **Built-in gradient wallpapers** | Blue Bloom, Sunset Purple, Forest Green, Deep Space, Aurora, and more |
 | **Custom wallpaper** | Pick any image from Gallery for home screen and lock screen separately — stays inside Bluebird, doesn't touch the Android system wallpaper |
 | **Wallpaper persistence** | Custom images copied to internal storage — survive app restarts |
@@ -82,7 +86,7 @@ Bluebird's installer mimics a real Windows-style software install instead of jus
 | **Web App Manager / Viewer** | Manage installed web apps; dedicated runtime window separate from the main browser |
 | **Custom icon / favicon support** | Installed web apps show their own icon on the desktop and Start Menu |
 
-## Word Impress — Word Processor
+## Notebook — Word Processor (formerly Word Impress)
 
 | Feature | Description |
 |---------|-------------|
@@ -181,7 +185,7 @@ Every app below runs as its own floating window inside Bluebird's window manager
 | **Calculator / Calendar** | Standard utility apps |
 | **Task Manager** | Running processes viewer |
 | **Text Editor** | Syntax-highlighted in-launcher editor |
-| **Word Impress** | Rich-text word processor with pagination and PDF export |
+| **Notebook** | Rich-text word processor with pagination and PDF export (formerly Word Impress) |
 | **Bluebird Store** | Built-in app store for custom web apps |
 | **Terminal** | On-device shell access |
 | **Web App Manager / Viewer** | Manage and run installed web apps |
