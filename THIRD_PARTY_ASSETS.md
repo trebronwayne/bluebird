@@ -22,10 +22,10 @@ The `ic_app_word_impress.png` file name is kept for compatibility; the app is no
 
 ## Photographs
 
-| Asset | File | Source and licence |
-|---|---|---|
+| Asset | File | Source and licence                                                                                                     |
+|---|---|------------------------------------------------------------------------------------------------------------------------|
 | Wallpaper, Milky Way over a river | `desktop_wp_2.webp` | Free stock photo from Pixabay, used under the [Pixabay Content Licence](https://pixabay.com/service/license-summary/). |
-| Wallpaper, red soil | `desktop_wp_1.webp` | The developer's own image. |
+| Wallpaper, red soil | `desktop_wp_1.webp` | Image created by the bluebird team.                                                                                    |
 
 ### Wallpapers by other creators
 
@@ -46,11 +46,6 @@ each author is credited in the app too (the small picture button on a desktop wi
 
 The files are in `app/src/main/res/drawable-nodpi/`. Their titles, authors and links are also listed in
 `ui/components/WallpaperCatalog.kt`, which is what the app shows.
-
-## Other icons
-
-The remaining app, folder and file-type icons in `app/src/main/res/drawable-nodpi/` were obtained from
-[Icons8](https://icons8.com) under the developer's Icons8 licence.
 
 The line icons drawn in code come from the
 [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (MIT licence) through the
