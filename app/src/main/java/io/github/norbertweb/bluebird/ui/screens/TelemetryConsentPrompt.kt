@@ -66,7 +66,7 @@ fun TelemetryConsentPrompt(onFinished: () -> Unit) {
                     lineHeight = if (compact) 28.sp else 32.sp
                 )
                 Text(
-                    ui("This edition can share a little information with the developer through Google's Firebase service. Crash reports are on by default so problems can be fixed. Usage statistics and update checks are off unless you turn them on. You can change all three here or any time in Settings."),
+                    ui("This edition can share a little information with the developer through Google's Firebase service. Crash reports are on by default so problems can be fixed. Usage statistics is also on by default and update checks is off unless you turn it on. You can change all three here or any time in Settings."),
                     color = w.textSecondary,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
