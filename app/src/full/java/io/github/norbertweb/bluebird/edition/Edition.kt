@@ -14,7 +14,7 @@ import io.github.norbertweb.bluebird.FeedbackOutbox
  *
  *  - Crash reports are ON by default, so crashes can be fixed, and the person can turn them off in the consent
  *    prompt or in Settings → Privacy & security (the choice is then kept).
- *  - Usage statistics and the daily update check are OFF until the person turns them on there.
+ *  - Usage statistics is ON and the daily update check is OFF until the person turns it on there.
  *  - Firebase collection is switched OFF in the manifest (src/full) and is set from these choices here at start-up.
  *  - The daily update check runs only if "Check for updates" was allowed. Checking by hand in Settings is the
  *    person's own request and always works.
@@ -40,7 +40,7 @@ object Edition {
     // ── Permission (crash reports start ON, the rest OFF) ───────────────────────────────────────────────────────────
 
     fun consentAsked(ctx: Context): Boolean = prefs(ctx).getBoolean(K_ASKED, false)
-    fun analyticsAllowed(ctx: Context): Boolean = prefs(ctx).getBoolean(K_ANALYTICS, false)
+    fun analyticsAllowed(ctx: Context): Boolean = prefs(ctx).getBoolean(K_ANALYTICS, true)
     /** ON unless the person turned it off: a missing value means "never chosen", which counts as on. */
     fun crashReportsAllowed(ctx: Context): Boolean = prefs(ctx).getBoolean(K_CRASH, true)
     fun updateChecksAllowed(ctx: Context): Boolean = prefs(ctx).getBoolean(K_UPDATES, false)
