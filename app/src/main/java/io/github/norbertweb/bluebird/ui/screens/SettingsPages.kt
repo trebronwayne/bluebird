@@ -80,6 +80,7 @@ import fluent.ui.system.icons.regular.TextFont
 import fluent.ui.system.icons.regular.Video
 import fluent.ui.system.icons.regular.Wallpaper
 import fluent.ui.system.icons.regular.WiFi1
+import fluent.ui.system.icons.regular.Window
 import io.github.norbertweb.bluebird.AppTheme
 import io.github.norbertweb.bluebird.BackgroundEffectsState
 import io.github.norbertweb.bluebird.BgAnimationType
