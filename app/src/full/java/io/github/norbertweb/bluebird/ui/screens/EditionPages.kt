@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,8 +22,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import fluent.ui.system.icons.FluentIcons
 import fluent.ui.system.icons.regular.ArrowClockwise
 import fluent.ui.system.icons.regular.ArrowDownload
@@ -42,13 +46,14 @@ import io.github.norbertweb.bluebird.UpdatePrefs
 import io.github.norbertweb.bluebird.edition.Edition
 import io.github.norbertweb.bluebird.edition.FeedbackDelivery
 import io.github.norbertweb.bluebird.i18n.ui
+import io.github.norbertweb.bluebird.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.launch
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
 // UPTODOWN ("full") EDITION ONLY. The F-Droid / IzzyOnDroid / GitHub edition has empty stand-ins in src/foss.
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-// ── Privacy & security: what this edition may share (crash reports on by default, the rest off) ──
+// ── Privacy & security: what this edition may share (all on by default) ──
 
 @Composable
 internal fun EditionPrivacySection(a: ScreenArgs) {
@@ -60,7 +65,7 @@ internal fun EditionPrivacySection(a: ScreenArgs) {
     SwInfoBar(
         a,
         title = ui("You decide what this edition shares"),
-        text = ui("The Uptodown edition can send anonymous usage statistics and crash reports to Google Firebase, and can check for updates. Crash reports are on by default so problems can be fixed, and you can turn them off here. Usage statistics and update checks are off until you turn them on. Nothing about your files, contacts or installed apps is ever sent.")
+        text = ui("The Uptodown edition can send anonymous usage statistics and crash reports to Google Firebase, and can check for updates. Usage statistics, crash reports and update checks are on by default, and you can turn them off here. Nothing about your files, contacts or installed apps is ever sent.")
     )
     SwToggleCard(
         a, ui("Usage statistics"), checked = analytics,
@@ -81,6 +86,73 @@ internal fun EditionPrivacySection(a: ScreenArgs) {
         icon = FluentIcons.Regular.ArrowSync
     )
     SwHint(a, ui("Turning usage statistics off also deletes the data Firebase kept on this device."))
+}
+
+// ── "Update available" prompt, shown on launch ─────────────────────────────────────────────────
+
+private var lastPromptCheckMs = 0L
+
+/** True when a newer version is known and the person has not asked to be reminded later. */
+internal suspend fun editionUpdatePromptDue(ctx: Context): Boolean {
+    if (!Edition.updateChecksAllowed(ctx)) return false
+    UpdatePrefs.reconcile(ctx)
+    val now = System.currentTimeMillis()
+    // Ask the server at most once an hour from here, and only when the last answer is old.
+    if (!UpdatePrefs.isUpdatePending(ctx) && now - UpdatePrefs.lastCheckMs(ctx) > 6 * 3_600_000L &&
+        now - lastPromptCheckMs > 3_600_000L) {
+        lastPromptCheckMs = now
+        runCatching { UpdateChecker.check(ctx) }
+    }
+    return UpdatePrefs.isUpdatePending(ctx) && !UpdatePrefs.isSnoozed(ctx)
+}
+
+@Composable
+internal fun EditionUpdatePrompt(onFinished: () -> Unit) {
+    val ctx = LocalContext.current
+    val dark = LocalIsDarkTheme.current
+    val sheet = rememberOobeSheetState()
+    val name = remember { UpdatePrefs.pendingName(ctx) }
+    val notes = remember { UpdatePrefs.pendingNotes(ctx) }
+
+    fun download() {
+        val url = UpdatePrefs.pendingUrl(ctx).ifBlank { AppLinks.STORE_URL }
+        runCatching {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        sheet.close()
+    }
+
+    OobeTheme(dark) {
+        val w = LocalOobe.current
+        OobeSheet(
+            state = sheet,
+            // However it closes (either button or Back), stay quiet for a day.
+            onClosed = { UpdatePrefs.remindLater(ctx); onFinished() },
+            canDismissByScrim = false
+        ) {
+            OobeSheetLayout(
+                art = null,
+                primary = { m -> OobePrimaryButton(stringResource(R.string.download), { download() }, m) },
+                secondary = { m -> OobeLinkButton(ui("Remind me later"), { sheet.close() }, m) }
+            ) {
+                Text(
+                    stringResource(R.string.update_available),
+                    color = w.text,
+                    fontSize = if (compact) 22.sp else 26.sp,
+                    lineHeight = if (compact) 28.sp else 32.sp
+                )
+                Text(
+                    if (name.isNotBlank()) stringResource(R.string.version_is_available, name) else ui("A new version is available"),
+                    color = w.textSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+                if (notes.isNotBlank()) {
+                    Text(notes, color = w.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+                }
+            }
+        }
+    }
 }
 
 // ── Bluebird Update ──────────────────────────────────────────────────────────────────────────────
@@ -183,7 +255,7 @@ internal fun EditionUpdatePage(a: ScreenArgs) {
         SwToggleCard(
             a, ui("Check for updates every day"), checked = autoCheck,
             onToggle = { autoCheck = !autoCheck; Edition.setUpdateChecks(ctx, autoCheck) },
-            description = ui("Off by default. When on, Bluebird checks once a day in the background and reminds you when an update is out."),
+            description = ui("On by default. When on, Bluebird checks once a day in the background and reminds you when an update is out."),
             icon = FluentIcons.Regular.ArrowSync
         )
     }

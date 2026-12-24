@@ -110,7 +110,7 @@ Or: **Android Settings → Apps → Bluebird → Storage → Clear Data**
 | `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Background media playback |
 | `WRITE_SETTINGS` | Adjust screen brightness (manual grant) |
 
-Bluebird has no location, camera, microphone or contacts permission of its own. The foss edition has no analytics or tracking; the Uptodown edition's opt-in analytics use only the `INTERNET` permission above.
+Bluebird has no location, camera, microphone or contacts permission of its own. The foss edition has no analytics or tracking; the Uptodown edition's analytics (on by default) use only the `INTERNET` permission above.
 
 > `MANAGE_EXTERNAL_STORAGE` and `WRITE_SETTINGS` must be granted manually in Android Settings.
 

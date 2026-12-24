@@ -99,7 +99,7 @@ Glass surfaces (Taskbar, Start Menu, Search, Action Center, Widgets, Power Menu)
 | **Target SDK** | Android 15 | API 35 |
 | **Compile SDK** | 36 | — |
 | **Java Version** | 17 | — |
-| **Telemetry** | foss edition: none. Uptodown edition: Firebase analytics, crash reports, update check and feedback, all opt-in (see [EDITIONS.md](EDITIONS.md)) | — |
+| **Telemetry** | foss edition: none. Uptodown edition: Firebase analytics, crash reports, update check and feedback, analytics, crash reports and update check on by default (see [EDITIONS.md](EDITIONS.md)) | — |
 
 ---
 

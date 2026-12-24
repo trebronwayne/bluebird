@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.ui.screens
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 
 // The F-Droid / IzzyOnDroid / GitHub edition has no analytics, update-check or feedback-service screens.
@@ -14,3 +15,8 @@ internal fun EditionUpdatePage(a: ScreenArgs) = Unit
 
 @Composable
 internal fun EditionFeedbackPage(a: ScreenArgs) = Unit
+
+internal suspend fun editionUpdatePromptDue(ctx: Context): Boolean = false
+
+@Composable
+internal fun EditionUpdatePrompt(onFinished: () -> Unit) = Unit

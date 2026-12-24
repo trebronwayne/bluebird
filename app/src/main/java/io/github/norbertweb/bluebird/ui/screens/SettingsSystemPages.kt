@@ -318,7 +318,7 @@ internal fun PrivacyPage(a: ScreenArgs) {
     val hasCrashReport = remember { CrashReporter.hasReport(ctx) }
     SwSection(a, stringResource(R.string.data_diagnostics)) {
         if (Edition.IS_FULL) {
-            // Uptodown edition: analytics, crash upload and update checks, each off until the person agrees.
+            // Uptodown edition: analytics, crash upload and update checks, each on until the person turns it off.
             EditionPrivacySection(a)
         } else {
             SwInfoBar(

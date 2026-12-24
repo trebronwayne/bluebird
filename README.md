@@ -72,7 +72,7 @@ The complete list is in [FEATURES.md](FEATURES.md).
 ## Privacy and security
 
 - The F-Droid, IzzyOnDroid and GitHub edition has no advertising, analytics, telemetry or trackers, and no Google services.
-- The Uptodown edition sends anonymous crash reports through Google Firebase by default (you can turn that off), and sends usage statistics and checks for updates **only if you turn those on**. See [EDITIONS.md](EDITIONS.md).
+- The Uptodown edition sends anonymous usage statistics and crash reports through Google Firebase and checks for updates by default (you can turn each off in Settings). See [EDITIONS.md](EDITIONS.md).
 - The foss edition does not check for updates and makes no network request on its own.
 - If the application crashes, the next launch shows a report window. Nothing is sent automatically; you decide whether to email the report to the developer.
 - Source code under the Apache License 2.0, buildable without proprietary dependencies, accounts or signing keys.

@@ -40,8 +40,8 @@ import kotlinx.coroutines.withContext
 // BACKGROUND JOBS — update checks, update reminders, feedback delivery
 //
 // UPTODOWN ("full") EDITION ONLY. This file does not exist in the F-Droid / IzzyOnDroid / GitHub edition.
-// The daily update check and reminder run only after the person has allowed "Check for updates" in the consent
-// prompt or in Settings (Edition.updateChecksAllowed). Feedback is delivered only for messages the person
+// The daily update check and reminder are on by default and stop when the person turns "Check for updates"
+// off in Settings (Edition.updateChecksAllowed). Feedback is delivered only for messages the person
 // sent themselves.
 //
 // Everything runs through WorkManager, so Android batches it with other apps' work, runs it only
@@ -87,8 +87,17 @@ object UpdatePrefs {
             .putString("pending_url", url).putString("pending_notes", notes).apply()
     }
 
+    private const val REMIND_AFTER_MS = 24L * 60 * 60 * 1000
+
+    /** "Remind me later": the launch prompt and the notification stay quiet for a day. */
+    fun remindLater(ctx: Context) {
+        p(ctx).edit().putLong("remind_after", System.currentTimeMillis() + REMIND_AFTER_MS).apply()
+    }
+
+    fun isSnoozed(ctx: Context): Boolean = System.currentTimeMillis() < p(ctx).getLong("remind_after", 0L)
+
     fun clearPending(ctx: Context) {
-        p(ctx).edit().remove("pending_code").remove("pending_name").remove("pending_url").remove("pending_notes").apply()
+        p(ctx).edit().remove("pending_code").remove("pending_name").remove("pending_url").remove("pending_notes").remove("remind_after").apply()
     }
 
     /** True when a newer release is known and the installed version is still older. */
@@ -206,7 +215,8 @@ class UpdateReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWo
         val app = applicationContext
         if (!Edition.updateChecksAllowed(app)) { UpdateNotifier.cancel(app); return Result.success() }
         UpdatePrefs.reconcile(app)
-        if (UpdatePrefs.isUpdatePending(app)) UpdateNotifier.post(app) else UpdateNotifier.cancel(app)
+        if (!UpdatePrefs.isUpdatePending(app)) UpdateNotifier.cancel(app)
+        else if (!UpdatePrefs.isSnoozed(app)) UpdateNotifier.post(app)
         return Result.success()
     }
 }

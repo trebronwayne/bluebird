@@ -39,6 +39,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import io.github.norbertweb.bluebird.LauncherScreen
 import io.github.norbertweb.bluebird.LauncherViewModel
@@ -529,6 +531,21 @@ private fun ScheduledPopups(busy: Boolean) {
     var scheduled by rememberSaveable { mutableStateOf(0) }
     val busyNow by rememberUpdatedState(busy)
 
+    // Update prompt (Uptodown edition only). Checked on every return to the desktop, because a launcher can
+    // stay alive for days; "Remind me later" keeps it quiet for a day.
+    var showUpdate by rememberSaveable { mutableStateOf(false) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        if (!Edition.IS_FULL) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            kotlinx.coroutines.delay(4_000)
+            if (showUpdate || !editionUpdatePromptDue(ctx)) return@repeatOnLifecycle
+            while (busyNow || scheduled != 0) kotlinx.coroutines.delay(3_000)
+            PopupSession.promptShown = true
+            showUpdate = true
+        }
+    }
+
     LaunchedEffect(Unit) {
         if (PopupSession.promptShown || scheduled != 0) return@LaunchedEffect
         // Tips appear at ~2.5 s and the BPK reminder at ~8.5 s: wait until those are out of the way.
@@ -537,8 +554,8 @@ private fun ScheduledPopups(busy: Boolean) {
         if (PopupSession.promptShown) return@LaunchedEffect
         val now = System.currentTimeMillis()
         when {
-            // The privacy choices come first, and only in the Uptodown edition until they have been answered.
-            Edition.IS_FULL && !Edition.consentAsked(ctx) -> {
+            // Privacy choices (Uptodown edition only): currently switched off, see PopupSchedule.PRIVACY_PROMPT_ENABLED.
+            Edition.IS_FULL && PopupSchedule.PRIVACY_PROMPT_ENABLED && !Edition.consentAsked(ctx) && PopupSchedule.shouldShowPrivacy(ctx, now) -> {
                 PopupSession.promptShown = true
                 scheduled = 3
             }
@@ -570,6 +587,8 @@ private fun ScheduledPopups(busy: Boolean) {
         )
         3 -> TelemetryConsentPrompt(onFinished = { scheduled = 0 })
     }
+
+    if (showUpdate) EditionUpdatePrompt(onFinished = { showUpdate = false })
 }
 
 @Composable

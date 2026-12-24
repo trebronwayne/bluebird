@@ -3,8 +3,8 @@
   Uptodown ("full") edition only. Merged into the main manifest for the full variants.
 
   Firebase starts with every kind of collection switched OFF here. At start-up Edition.kt sets Analytics and
-  Crashlytics from the person's choices: crash reports are on unless the person turned them off, usage statistics
-  are off unless the person turned them on (consent prompt or Settings → Privacy & security).
+  Crashlytics from the person's choices: crash reports and usage statistics
+  are on unless the person turned them off (Settings → Privacy & security).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>

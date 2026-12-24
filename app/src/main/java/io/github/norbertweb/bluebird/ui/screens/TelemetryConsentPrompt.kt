@@ -25,8 +25,9 @@ import io.github.norbertweb.bluebird.i18n.ui
 import io.github.norbertweb.bluebird.ui.theme.LocalIsDarkTheme
 
 /**
- * Asks, once, what the Uptodown edition may share. Crash reports start ON (the person can switch them off); usage
- * statistics and update checks start OFF and are not collected or checked unless the person turns them on. It is only ever shown when [Edition.IS_FULL] and [Edition.consentAsked] is false, so the
+ * Asks, once, what the Uptodown edition may share. Usage statistics and crash reports start ON (the person can switch
+ * them off), as do update checks. Currently not shown: see PopupSchedule.PRIVACY_PROMPT_ENABLED.
+ * It is only ever shown when [Edition.IS_FULL] and [Edition.consentAsked] is false, so the
  * F-Droid / IzzyOnDroid / GitHub edition never sees it. The same three switches live in Settings → Privacy &
  * security, so the choice can be changed at any time.
  *
@@ -37,9 +38,9 @@ fun TelemetryConsentPrompt(onFinished: () -> Unit) {
     val ctx = LocalContext.current
     val dark = LocalIsDarkTheme.current
     val sheet = rememberOobeSheetState()
-    var usage by remember { mutableStateOf(false) }
+    var usage by remember { mutableStateOf(Edition.analyticsAllowed(ctx)) }   // on by default; the person can switch it off
     var crashes by remember { mutableStateOf(Edition.crashReportsAllowed(ctx)) }   // on by default; the person can switch it off
-    var updates by remember { mutableStateOf(false) }
+    var updates by remember { mutableStateOf(Edition.updateChecksAllowed(ctx)) }
 
     fun save(u: Boolean, c: Boolean, up: Boolean) {
         Edition.saveConsent(ctx, analytics = u, crashReports = c, updateChecks = up)
@@ -66,7 +67,7 @@ fun TelemetryConsentPrompt(onFinished: () -> Unit) {
                     lineHeight = if (compact) 28.sp else 32.sp
                 )
                 Text(
-                    ui("This edition can share a little information with the developer through Google's Firebase service. Crash reports are on by default so problems can be fixed. Usage statistics and update checks are off unless you turn them on. You can change all three here or any time in Settings."),
+                    ui("This edition can share a little information with the developer through Google's Firebase service. Usage statistics (analytics), crash reports and update checks are on by default. You can change all three here or any time in Settings."),
                     color = w.textSecondary,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
@@ -74,7 +75,7 @@ fun TelemetryConsentPrompt(onFinished: () -> Unit) {
                 Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     ConsentRow(
                         ui("Usage statistics"),
-                        ui("Which Bluebird features are used, your Display size and theme, and your device model and Android version."),
+                        ui("On by default. Which Bluebird features are used, your Display size and theme, and your device model and Android version. You can switch this off."),
                         usage
                     ) { usage = it }
                     ConsentRow(

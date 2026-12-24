@@ -23,6 +23,9 @@ object PopupSession {
  * Decides WHEN the two scheduled pop-ups may appear. Everything is local (SharedPreferences) and
  * every number you might want to tune is a constant below.
  *
+ * Privacy choices pop-up (Uptodown edition only)
+ *  - switched off (PRIVACY_PROMPT_ENABLED). If switched on: never on first launch, 1 day after the app was first seen AND from the 2nd session
+ *
  * Default-launcher pop-up
  *  - never when Bluebird already is the default launcher
  *  - first reminder 1 day after the app was first seen (or 1 day after "Maybe later" in setup)
@@ -43,9 +46,15 @@ object PopupSchedule {
     private const val HOUR = 60L * 60L * 1000L
     private const val DAY = 24L * HOUR
 
+    /** The privacy choices prompt is kept in the code but not shown. The switches are in Settings. */
+    const val PRIVACY_PROMPT_ENABLED = false
+
     // ── tunables ──────────────────────────────────────────────────────────────
     private val DEFAULT_BACKOFF_DAYS = longArrayOf(1, 3, 7, 14, 30)
     private const val DEFAULT_FIRST_DELAY_DAYS = 1L
+
+    private const val PRIVACY_FIRST_DELAY_DAYS = 1L
+    private const val PRIVACY_MIN_SESSIONS = 2
 
     private const val FEEDBACK_FIRST_DELAY_DAYS = 3L
     private const val FEEDBACK_MIN_SESSIONS = 4
@@ -74,6 +83,14 @@ object PopupSchedule {
     private fun gapTooSmall(ctx: Context, now: Long): Boolean {
         val last = sp(ctx).getLong("last_any_shown", 0L)
         return last != 0L && now - last < MIN_GAP_BETWEEN_PROMPTS_HOURS * HOUR
+    }
+
+    // ── privacy choices ───────────────────────────────────────────────────────
+
+    fun shouldShowPrivacy(ctx: Context, now: Long): Boolean {
+        val s = sp(ctx)
+        val first = s.getLong("first_seen", now)
+        return now >= first + PRIVACY_FIRST_DELAY_DAYS * DAY && s.getInt("sessions", 0) >= PRIVACY_MIN_SESSIONS
     }
 
     // ── default launcher ──────────────────────────────────────────────────────

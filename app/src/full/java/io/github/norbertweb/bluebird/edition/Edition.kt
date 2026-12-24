@@ -14,7 +14,8 @@ import io.github.norbertweb.bluebird.FeedbackOutbox
  *
  *  - Crash reports are ON by default, so crashes can be fixed, and the person can turn them off in the consent
  *    prompt or in Settings → Privacy & security (the choice is then kept).
- *  - Usage statistics is ON and the daily update check is OFF until the person turns it on there.
+ *  - Usage statistics is ON by default and can be turned off the same way.
+ *  - The daily update check is ON by default and can be turned off in Settings.
  *  - Firebase collection is switched OFF in the manifest (src/full) and is set from these choices here at start-up.
  *  - The daily update check runs only if "Check for updates" was allowed. Checking by hand in Settings is the
  *    person's own request and always works.
@@ -37,13 +38,13 @@ object Edition {
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    // ── Permission (crash reports start ON, the rest OFF) ───────────────────────────────────────────────────────────
+    // ── Permission (statistics and crash reports start ON, update checks all start ON) ───────────────────────────────────────────────────────────
 
     fun consentAsked(ctx: Context): Boolean = prefs(ctx).getBoolean(K_ASKED, false)
     fun analyticsAllowed(ctx: Context): Boolean = prefs(ctx).getBoolean(K_ANALYTICS, true)
     /** ON unless the person turned it off: a missing value means "never chosen", which counts as on. */
     fun crashReportsAllowed(ctx: Context): Boolean = prefs(ctx).getBoolean(K_CRASH, true)
-    fun updateChecksAllowed(ctx: Context): Boolean = prefs(ctx).getBoolean(K_UPDATES, false)
+    fun updateChecksAllowed(ctx: Context): Boolean = prefs(ctx).getBoolean(K_UPDATES, true)
 
     /** Saves all three choices at once (the consent prompt) and puts them into effect. */
     fun saveConsent(ctx: Context, analytics: Boolean, crashReports: Boolean, updateChecks: Boolean) {

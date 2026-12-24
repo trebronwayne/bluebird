@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
         io.github.norbertweb.bluebird.ui.theme.ThemeSettings.load(this)
         DisplaySettings.load(this)
         // Uptodown edition only (does nothing in the F-Droid / IzzyOnDroid / GitHub edition): puts the person's saved
-        // privacy choices into effect. Analytics and crash upload stay off until they agree.
+        // privacy choices into effect. Analytics and crash upload are on unless turned off.
         Edition.onAppCreate(application)
         Edition.property("display_size", DisplaySettings.size.id)
         if (savedInstanceState == null) Edition.event("app_open")
