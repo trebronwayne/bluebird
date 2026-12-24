@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Uptodown ("full") edition only. Merged into the main manifest for the full variants.
+
+  Firebase starts with every kind of collection switched OFF here. At start-up Edition.kt sets Analytics and
+  Crashlytics from the person's choices: crash reports are on unless the person turned them off, usage statistics
+  are off unless the person turned them on (consent prompt or Settings → Privacy & security).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false" />
+        <!-- Crashlytics brings the Firebase Sessions library; keep it off. Crash reports themselves still work. -->
+        <meta-data android:name="firebase_sessions_enabled" android:value="false" />
+        <!-- Never read or use the advertising id, and never use data for ad personalisation. -->
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_ssaid_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_storage" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_user_data" android:value="false" />
+    </application>
+</manifest>

@@ -3,6 +3,7 @@ package io.github.norbertweb.bluebird
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
+import io.github.norbertweb.bluebird.edition.Edition
 import android.util.DisplayMetrics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -50,6 +51,8 @@ object DisplaySettings {
     fun apply(context: Context, newSize: DisplaySize) {
         size = newSize
         DesktopPreferences(context).displaySize = newSize.id
+        Edition.event("display_size_changed", "size" to newSize.id)
+        Edition.property("display_size", newSize.id)
     }
 }
 

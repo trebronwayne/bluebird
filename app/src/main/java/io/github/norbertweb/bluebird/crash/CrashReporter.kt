@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Process
 import io.github.norbertweb.bluebird.FeedbackMailer
+import io.github.norbertweb.bluebird.edition.Edition
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -44,6 +45,8 @@ object CrashReporter {
                 if (breadcrumbs.size >= MAX_BREADCRUMBS) breadcrumbs.pollFirst()
                 breadcrumbs.addLast(message.take(200))
             }
+            // Uptodown edition: also attached to the uploaded crash report, if the person allowed crash reports.
+            Edition.breadcrumb(message)
         } catch (_: Throwable) {
             // A diagnostic note must never be able to crash the app.
         }

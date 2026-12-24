@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird
 
+import io.github.norbertweb.bluebird.edition.Edition
 import io.github.norbertweb.bluebird.ui.components.ViewFocusGuard
 import io.github.norbertweb.bluebird.webapps.WebAppLauncher
 import io.github.norbertweb.bluebird.webapps.WebAppsRegistry
@@ -953,6 +954,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun completeSetup() {
+        Edition.event("setup_completed")
         _uiState.value = _uiState.value.copy(
             hasCompletedSetup = true,
             setupStep = SETUP_LAST_STEP
@@ -1734,6 +1736,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     ) {
         dismissAllOverlays()
         RecentAppsStore.recordScreen(getApplication<Application>(), screen)
+        // Usage statistics (Uptodown edition, only if allowed): which built-in app opened. Never a third-party app.
+        Edition.event("window_open", "screen" to screen.name)
         var effectiveExtras = extras
         var effectiveCustomIconPath = customIconPath
         var effectiveTitle: String? = null

@@ -15,8 +15,9 @@ class LauncherApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Bluebird makes no background network requests: no update checks, no analytics, no crash upload.
-        // Crashes are only written to a local file, so the next start can offer to email them (CrashReporter).
+        // The foss edition makes no background network requests: no update checks, no analytics, no crash upload.
+        // Crashes are written to a local file, so the next start can offer to email them (CrashReporter).
+        // The Uptodown edition adds opt-in Firebase reporting through Edition (see EDITIONS.md).
         io.github.norbertweb.bluebird.crash.CrashReporter.install(this)
     }
 

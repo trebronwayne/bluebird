@@ -11,7 +11,10 @@ SourceCode: https://github.com/trebronwayne/bluebird
 IssueTracker: https://github.com/trebronwayne/bluebird/issues
 Changelog: https://github.com/trebronwayne/bluebird/blob/HEAD/CHANGELOG.md
 
-# No anti-features are declared: Bluebird makes no network request on its own. If the F-Droid reviewers
+# F-Droid builds the "foss" edition only. The Uptodown edition (Firebase) lives in app/src/full and in lines tagged
+# FULL-FLAVOR-ONLY; the build entry below deletes all of it before building (see FDROID.md and EDITIONS.md).
+#
+# No anti-features are declared: the foss edition makes no network request on its own. If the F-Droid reviewers
 # decide the Store catalog (fetched from GitHub when you open the Store) counts, add:
 #   AntiFeatures:
 #     NonFreeNet:
@@ -27,8 +30,14 @@ Builds:
     versionCode: 22
     commit: v2.4.9
     subdir: app
+    # Paths in rm are relative to the repository root; prebuild runs inside app/.
+    rm:
+      - app/src/full
+      - app/proguard-full.pro
+    prebuild:
+      - sed -i -e '/FULL-FLAVOR-ONLY-BEGIN/,/FULL-FLAVOR-ONLY-END/d' -e '/FULL-FLAVOR-ONLY/d' ../build.gradle.kts build.gradle.kts
     gradle:
-      - yes
+      - foss
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags

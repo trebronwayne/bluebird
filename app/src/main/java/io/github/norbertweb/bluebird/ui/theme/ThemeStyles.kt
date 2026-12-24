@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.ui.theme
 
+import io.github.norbertweb.bluebird.edition.Edition
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -116,5 +117,6 @@ object ThemeSettings {
     fun apply(context: Context, newStyle: ThemeStyle) {
         style = newStyle
         DesktopPreferences(context).themeStyle = newStyle.id
+        Edition.event("theme_changed", "style" to newStyle.id)
     }
 }

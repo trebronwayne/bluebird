@@ -174,7 +174,11 @@ internal fun staticSubTitle(cat: SettingsCategory, key: String): String? = when 
         "develop" -> "Build apps for Bluebird"
         else -> null
     }
-    SettingsCategory.FEEDBACK_UPDATES -> if (key == "feedback") "Send feedback" else null
+    SettingsCategory.FEEDBACK_UPDATES -> when (key) {
+        "feedback" -> "Send feedback"
+        "update" -> "Bluebird Update"
+        else -> null
+    }
     else -> null
 }
 

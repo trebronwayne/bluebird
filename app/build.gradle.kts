@@ -17,6 +17,23 @@ val hasLocalKeystoreProperties = keystorePropertiesFile.exists()
 if (hasLocalKeystoreProperties) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
+// ── Two editions from one codebase ───────────────────────────────────────────────────────────────
+//   foss  F-Droid, IzzyOnDroid and GitHub: no Firebase, no analytics, no crash upload, no update check.
+//   full  Uptodown: adds Firebase Analytics, Crashlytics, Remote Config (update prompt) and Firestore
+//         (feedback), all OFF until the person agrees (see EDITIONS.md).
+// Everything Firebase lives in src/full and in the lines tagged FULL-FLAVOR-ONLY below, so the F-Droid recipe can
+// delete exactly those (FDROID.md). Build: ./gradlew assembleFossRelease  or  ./gradlew assembleFullRelease
+// (the full build needs app/src/full/google-services.json, which stays out of git). Always name the edition:
+// a plain assembleRelease builds the full edition too, but without the Firebase plugin, so it has no Firebase config.
+// FULL-FLAVOR-ONLY-BEGIN
+val buildingFull = project.hasProperty("withFirebase") ||
+    gradle.startParameter.taskNames.any { it.contains("full", ignoreCase = true) }
+if (buildingFull) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
+}
+// FULL-FLAVOR-ONLY-END
+
 // F-Droid (and anyone building from source) has no keystore: release then builds UNSIGNED instead of failing.
 val hasReleaseKeystore = hasLocalKeystoreProperties || !System.getenv("KEYSTORE_PATH").isNullOrBlank()
 
@@ -43,6 +60,18 @@ android {
         versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    flavorDimensions += "edition"
+    productFlavors {
+        create("foss") {
+            dimension = "edition"
+        }
+        create("full") {
+            dimension = "edition"
+            // Keeps the Gson-serialised feedback outbox intact under R8.
+            proguardFile("proguard-full.pro") // FULL-FLAVOR-ONLY
+        }
     }
 
     signingConfigs {
@@ -157,6 +186,15 @@ implementation("io.github.niyajali:fluentui-system-icons:1.0.1")
     implementation("dev.chrisbanes.haze:haze:1.6.10")
     implementation("dev.chrisbanes.haze:haze-materials:1.6.10")
 
-    // No Firebase, no Google Play services, no analytics, no crash-reporting SDK and no JitPack
-    // dependency: every dependency above comes from Google Maven or Maven Central (F-Droid / IzzyOnDroid).
+    // The foss edition has no Firebase, no Google Play services, no analytics, no crash-reporting SDK and no
+    // JitPack dependency: everything above comes from Google Maven or Maven Central (F-Droid / IzzyOnDroid).
+    // The lines below belong to the Uptodown ("full") edition only and are removed by the F-Droid recipe.
+    // FULL-FLAVOR-ONLY-BEGIN
+    "fullImplementation"(platform("com.google.firebase:firebase-bom:33.5.1"))
+    "fullImplementation"("com.google.firebase:firebase-analytics")
+    "fullImplementation"("com.google.firebase:firebase-crashlytics")
+    "fullImplementation"("com.google.firebase:firebase-firestore-ktx")
+    "fullImplementation"("com.google.firebase:firebase-config-ktx")
+    "fullImplementation"("androidx.work:work-runtime-ktx:2.9.1")
+    // FULL-FLAVOR-ONLY-END
 }

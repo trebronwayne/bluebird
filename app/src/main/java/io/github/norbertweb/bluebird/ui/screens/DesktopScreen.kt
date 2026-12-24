@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.ui.screens
 
+import io.github.norbertweb.bluebird.edition.Edition
 import androidx.compose.ui.res.stringResource
 import io.github.norbertweb.bluebird.R
 import android.content.Intent
@@ -523,7 +524,8 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
 @Composable
 private fun ScheduledPopups(busy: Boolean) {
     val ctx = LocalContext.current
-    // 0 = nothing, 1 = default launcher, 2 = feedback. Saveable so a rotation does not lose an open sheet.
+    // 0 = nothing, 1 = default launcher, 2 = feedback, 3 = privacy choices (Uptodown edition only).
+    // Saveable so a rotation does not lose an open sheet.
     var scheduled by rememberSaveable { mutableStateOf(0) }
     val busyNow by rememberUpdatedState(busy)
 
@@ -535,6 +537,11 @@ private fun ScheduledPopups(busy: Boolean) {
         if (PopupSession.promptShown) return@LaunchedEffect
         val now = System.currentTimeMillis()
         when {
+            // The privacy choices come first, and only in the Uptodown edition until they have been answered.
+            Edition.IS_FULL && !Edition.consentAsked(ctx) -> {
+                PopupSession.promptShown = true
+                scheduled = 3
+            }
             PopupSchedule.shouldShowDefaultLauncher(ctx, AppLinks.isDefaultLauncher(ctx), now) -> {
                 PopupSession.promptShown = true
                 PopupSchedule.markDefaultShown(ctx, now)
@@ -561,6 +568,7 @@ private fun ScheduledPopups(busy: Boolean) {
                 scheduled = 0
             }
         )
+        3 -> TelemetryConsentPrompt(onFinished = { scheduled = 0 })
     }
 }
 

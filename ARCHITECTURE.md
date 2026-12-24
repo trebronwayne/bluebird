@@ -99,7 +99,7 @@ Glass surfaces (Taskbar, Start Menu, Search, Action Center, Widgets, Power Menu)
 | **Target SDK** | Android 15 | API 35 |
 | **Compile SDK** | 36 | — |
 | **Java Version** | 17 | — |
-| **Telemetry** | None: no Firebase, analytics, ads or Google services | — |
+| **Telemetry** | foss edition: none. Uptodown edition: Firebase analytics, crash reports, update check and feedback, all opt-in (see [EDITIONS.md](EDITIONS.md)) | — |
 
 ---
 
@@ -110,6 +110,10 @@ Bluebird/
 ├── app/
 │   ├── build.gradle.kts
 │   ├── proguard-rules.pro
+│   ├── proguard-full.pro                 # Uptodown edition only (keeps the feedback outbox readable under R8)
+│   ├── src/foss/                         # foss edition: an Edition that does nothing, empty stand-in screens
+│   ├── src/full/                         # Uptodown edition: Firebase Edition, BackgroundJobs (update check, feedback
+│   │                                     #   delivery), Privacy / Update / Feedback pages, manifest with collection off
 │   └── src/main/
 │       ├── AndroidManifest.xml
 │       ├── res/                              # Strings (26 languages), fonts, drawables, icons
@@ -119,6 +123,7 @@ Bluebird/
 │           ├── LauncherApplication.kt        # Installs the local crash handler
 │           ├── AppActions.kt, AppLinks.kt, DesktopModeHelper.kt, PopupSchedule.kt
 │           ├── FeedbackMailer.kt             # Feedback and crash reports: opens the user's email app
+│           ├── edition/FeedbackDelivery.kt   # Result of sending feedback; the Edition object itself is per edition
 │           │
 │           ├── crash/
 │           │   ├── CrashReporter.kt          # Saves a crash report on the device, never uploads it

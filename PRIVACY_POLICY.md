@@ -7,6 +7,8 @@ This Privacy Policy explains what information the Bluebird launcher application 
 
 Bluebird is open source. The statements in this policy describe the behaviour of the published source code, which you are free to inspect at <https://github.com/trebronwayne/bluebird>.
 
+**Two editions.** Bluebird is built in two editions from the same source code (see [EDITIONS.md](EDITIONS.md)). The **foss edition** (F-Droid, IzzyOnDroid, GitHub) contains no analytics, tracking or crash-upload code at all. The **Uptodown edition** can send anonymous crash reports to Google Firebase (**on by default, and you can turn them off**), and, **only if you allow it**, anonymous usage statistics and update checks, and it delivers your feedback when you send it. Everything in this policy applies to both editions, except where Section 3.7 says it applies to the Uptodown edition only. The summary below is for the foss edition.
+
 ---
 
 ## 1. Summary
@@ -75,6 +77,17 @@ The Bluebird Store lets you browse and download BPK apps. To do so it downloads 
 **Recommendations are computed on your device.** The Store orders its shelves using your Store profile (Section 2) together with which Bluebird apps you have installed and how often you open them. This information is **not sent** to us, to GitHub or to anyone else, and the catalog request is identical for every user. Turning off *Recommendations for you* shows everyone the same neutral list and stops the Store from learning.
 
 **Integrity checks.** A downloaded package is accepted only if its SHA-256 hash and the app identifier inside it match the catalog. This confirms the file is the one the catalog describes; it is not a guarantee that the app is safe (see the Terms and Conditions).
+
+### 3.7 Uptodown edition only: analytics, crash reports, update check and feedback
+
+The Uptodown edition includes Google Firebase (Analytics, Crashlytics, Remote Config and Firestore), operated by Google. **Crash reports are on by default and you can turn them off. Usage statistics and the daily update check are off until you turn them on.** On the first start the app shows these choices, and you can change each switch at any time in Settings → Privacy & security. A crash that happens before you have seen the choices is reported unless you have turned crash reports off. The foss edition has none of this.
+
+- **Usage statistics (Firebase Analytics), only if allowed.** Which built-in Bluebird features are opened, when setup is completed, your Display size and theme choices, and standard fields Firebase adds (device model, Android version, country, language and an anonymous app-instance identifier). We do not send your files, contacts, photos, messages, the names of apps you have installed, or advertising identifiers, and ad personalisation is disabled. Turning the switch off stops collection and deletes the data Firebase kept on your device. The complete list of events is in [EDITIONS.md](EDITIONS.md).
+- **Crash reports (Firebase Crashlytics), on by default.** The technical error, app version, device model and Android version, and a few recent internal activity notes.
+- **Update check (Firebase Remote Config).** Asks for the newest version number, release notes and download link. A check you start yourself in Settings is your own request. The daily background check runs only if you allowed it.
+- **Feedback (Firebase Firestore).** When you press Send, your message, the category, your email address if you typed one, the app version and your device model and Android version are stored in the developer's Firebase project, and used only to read and answer feedback.
+
+Google processes this data under its own terms and privacy policy. To withdraw consent, turn the switches off in Settings; to ask about data already stored, contact us (Section 14).
 
 ---
 

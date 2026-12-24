@@ -27,19 +27,32 @@ After installing, Android will prompt you to select a default launcher — choos
 ### Debug
 
 ```bash
-./gradlew assembleDebug
+./gradlew assembleFossDebug
 ```
 
-Output: `app/build/outputs/apk/debug/app-debug.apk`
+Use `assembleFossDebug` for the foss edition (output under `app/build/outputs/apk/foss/debug/`) or `assembleFullDebug`
+for the Uptodown edition. In Android Studio pick the build variant `fossDebug` or `fullDebug`.
 
 ### Release
 
-Bluebird builds from source with **no keystore, no `google-services.json` and no accounts**. Without a keystore the
-release APK is simply left unsigned, which is what F-Droid expects:
+Bluebird has two editions (see [EDITIONS.md](EDITIONS.md)). The **foss** edition builds from source with **no keystore,
+no `google-services.json` and no accounts**. Without a keystore the release APK is simply left unsigned, which is what
+F-Droid expects:
 
 ```bash
-./gradlew assembleRelease
+./gradlew assembleFossRelease
 ```
+
+The **Uptodown** edition adds Firebase and needs your own `app/src/full/google-services.json` (it is kept out of git).
+Build it in a separate command, because the Firebase build plugin is applied only when a task with `full` in its name is
+requested:
+
+```bash
+./gradlew assembleFullRelease
+```
+
+Always name the edition. A plain `assembleRelease` or `assembleDebug` also builds the Uptodown edition, but without the
+Firebase plugin, so that APK would have no Firebase config.
 
 To sign it yourself, either create a `keystore.properties` file in the project root:
 
@@ -51,9 +64,10 @@ keyPassword=...
 ```
 
 or set the environment variables `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` (this is what the
-GitHub workflow does), then run `./gradlew assembleRelease` again.
+GitHub workflow does), then run the same command again.
 
-Output: `app/build/outputs/apk/release/app-release.apk` (or `app-release-unsigned.apk` without a keystore).
+Output: `app/build/outputs/apk/foss/release/` or `app/build/outputs/apk/full/release/` (an `-unsigned` file name means no
+keystore was set).
 
 See [FDROID.md](FDROID.md) for F-Droid and IzzyOnDroid.
 
@@ -96,7 +110,7 @@ Or: **Android Settings → Apps → Bluebird → Storage → Clear Data**
 | `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Background media playback |
 | `WRITE_SETTINGS` | Adjust screen brightness (manual grant) |
 
-Bluebird has no location, camera, microphone or contacts permission of its own, and no analytics or tracking.
+Bluebird has no location, camera, microphone or contacts permission of its own. The foss edition has no analytics or tracking; the Uptodown edition's opt-in analytics use only the `INTERNET` permission above.
 
 > `MANAGE_EXTERNAL_STORAGE` and `WRITE_SETTINGS` must be granted manually in Android Settings.
 

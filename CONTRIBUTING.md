@@ -81,7 +81,7 @@ To go back to your normal launcher at any point: **Settings → System → Defau
 - Add `@Preview` annotations to new composables where it's useful for reviewing UI in isolation
 - New icons should use **Fluent UI System Icons** to stay visually consistent with the v2.x "Windows 11 parity" direction — avoid introducing Material icons for new UI unless no Fluent equivalent exists
 - New text goes through `ui("…")` or a string resource, and every new icon button needs a `contentDescription` (see [ACCESSIBILITY.md](ACCESSIBILITY.md))
-- **No tracking, analytics, advertising SDKs, remote config or proprietary dependencies.** Bluebird must stay buildable for F-Droid (see [FDROID.md](FDROID.md))
+- **No tracking, analytics, advertising SDKs, remote config or proprietary dependencies in `app/src/main` or `app/src/foss`.** The foss edition must stay buildable for F-Droid (see [FDROID.md](FDROID.md)). Anything that needs Firebase or another proprietary service belongs in `app/src/full` and the `FULL-FLAVOR-ONLY` Gradle lines, must be off until the user agrees, and must be listed in [EDITIONS.md](EDITIONS.md)
 - Colours come from the theme (`LocalIsDarkTheme`, `bluebirdColors`, `DS`), never hard-coded for one mode, so every theme style and the light/dark mode keep working. The file-transfer window is the one deliberate exception: like Windows, it stays light
 - Keep new built-in apps self-contained in their own package (see `wordprocessor/`, `editor/`, `browser/` for examples of the existing pattern)
 

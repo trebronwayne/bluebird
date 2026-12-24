@@ -192,8 +192,9 @@ Every app below runs as its own floating window inside Bluebird's window manager
 
 ## Privacy, crashes and updates
 
-- **No tracking.** No Firebase, no analytics, no ads and no Google services. Bluebird can be built and installed from F-Droid or IzzyOnDroid ([FDROID.md](FDROID.md)).
-- **Crash window.** If Bluebird crashes, the next start opens a Windows 11 style "Bluebird crashed" window. You can read the report, then email it to the developer or copy it. Nothing is sent automatically.
+- **No tracking in the foss edition.** No Firebase, no analytics, no ads and no Google services. It can be built and installed from F-Droid or IzzyOnDroid ([FDROID.md](FDROID.md)). The Uptodown edition is opt-in only ([EDITIONS.md](EDITIONS.md)).
+- **Crash window.** If Bluebird crashes, the next start opens a Windows 11 style "Bluebird crashed" window. You can read the report, then email it to the developer or copy it. In the foss edition nothing is sent automatically.
+- **Two editions.** The F-Droid, IzzyOnDroid and GitHub edition collects nothing. The Uptodown edition adds anonymous usage statistics, crash upload, a Settings update check and in-app feedback through Google Firebase. Crash upload is **on by default** and can be turned off; usage statistics and the update check are **off until you turn them on**, in a first-start prompt or Settings → Privacy & security. See [EDITIONS.md](EDITIONS.md).
 - **No update checker.** Bluebird never contacts a server to look for updates. Update through F-Droid, IzzyOnDroid or the GitHub releases page.
 - **Notification pop-ups are off by default.** Turn them on in Settings → System → Notifications.
 - **Send feedback.** Opens a draft in your own email app, so you decide whether to send it.

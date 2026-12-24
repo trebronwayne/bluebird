@@ -59,6 +59,7 @@ import io.github.norbertweb.bluebird.DeveloperContact
 import io.github.norbertweb.bluebird.FeedbackMailer
 import io.github.norbertweb.bluebird.R
 import io.github.norbertweb.bluebird.crash.CrashReporter
+import io.github.norbertweb.bluebird.edition.Edition
 import io.github.norbertweb.bluebird.i18n.ui
 import io.github.norbertweb.bluebird.ui.components.DesktopPreferences
 import io.github.norbertweb.bluebird.ui.components.NotificationSound
@@ -316,11 +317,16 @@ internal fun PrivacyPage(a: ScreenArgs) {
     // A crash report is only ever stored on this device. Opening it again sends nothing.
     val hasCrashReport = remember { CrashReporter.hasReport(ctx) }
     SwSection(a, stringResource(R.string.data_diagnostics)) {
-        SwInfoBar(
-            a,
-            title = ui("Bluebird collects no data"),
-            text = ui("There is no analytics, no tracking and no crash-reporting service in Bluebird. Your settings, files and apps stay on this device.")
-        )
+        if (Edition.IS_FULL) {
+            // Uptodown edition: analytics, crash upload and update checks, each off until the person agrees.
+            EditionPrivacySection(a)
+        } else {
+            SwInfoBar(
+                a,
+                title = ui("Bluebird collects no data"),
+                text = ui("There is no analytics, no tracking and no crash-reporting service in Bluebird. Your settings, files and apps stay on this device.")
+            )
+        }
         SwCard(
             a, ui("Last crash report"),
             description = if (hasCrashReport) {
@@ -340,7 +346,8 @@ internal fun PrivacyPage(a: ScreenArgs) {
 @Composable
 internal fun FeedbackHubPage(a: ScreenArgs) {
     when (a.subParts.firstOrNull()) {
-        "feedback" -> FeedbackPage(a)
+        "feedback" -> if (Edition.IS_FULL) EditionFeedbackPage(a) else FeedbackPage(a)
+        "update" -> if (Edition.IS_FULL) EditionUpdatePage(a) else FeedbackHubMain(a)
         else -> FeedbackHubMain(a)
     }
 }
@@ -358,9 +365,17 @@ private fun FeedbackHubMain(a: ScreenArgs) {
             description = stringResource(R.string.current_version) + ": " + version,
             icon = FluentIcons.Regular.Info
         )
+        if (Edition.IS_FULL) {
+            SwCard(
+                a, ui("Bluebird Update"),
+                description = ui("Check whether a newer version is available."),
+                icon = FluentIcons.Regular.ArrowDownload, chevron = true, onClick = { a.onSub("update") }
+            )
+        }
         SwCard(
             a, stringResource(R.string.send_feedback),
-            description = ui("Report a bug or share an idea. It opens an email to the developer."),
+            description = if (Edition.IS_FULL) ui("Report a bug or share an idea. It goes straight to the developer.")
+                          else ui("Report a bug or share an idea. It opens an email to the developer."),
             icon = FluentIcons.Regular.Edit, chevron = true, onClick = { a.onSub("feedback") }
         )
         SwCard(

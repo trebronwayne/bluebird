@@ -71,8 +71,9 @@ The complete list is in [FEATURES.md](FEATURES.md).
 
 ## Privacy and security
 
-- No advertising, analytics, telemetry or trackers, and no Google services.
-- Bluebird does not check for updates and makes no network request on its own.
+- The F-Droid, IzzyOnDroid and GitHub edition has no advertising, analytics, telemetry or trackers, and no Google services.
+- The Uptodown edition sends anonymous crash reports through Google Firebase by default (you can turn that off), and sends usage statistics and checks for updates **only if you turn those on**. See [EDITIONS.md](EDITIONS.md).
+- The foss edition does not check for updates and makes no network request on its own.
 - If the application crashes, the next launch shows a report window. Nothing is sent automatically; you decide whether to email the report to the developer.
 - Source code under the Apache License 2.0, buildable without proprietary dependencies, accounts or signing keys.
 
@@ -113,6 +114,7 @@ No keystore or `google-services.json` is needed. See [BUILDING.md](BUILDING.md) 
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, code style, pull request process |
 | [PRIVACY_POLICY.md](PRIVACY_POLICY.md) | Data handling |
+| [EDITIONS.md](EDITIONS.md) | The foss and Uptodown editions, and what the Uptodown edition can send |
 | [TERMS_AND_CONDITIONS.md](TERMS_AND_CONDITIONS.md) | Terms of use |
 | [SECURITY.md](SECURITY.md) | Reporting vulnerabilities |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community standards and how to report conduct problems |

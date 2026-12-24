@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.sp
 import io.github.norbertweb.bluebird.AppLinks
 import io.github.norbertweb.bluebird.DeveloperContact
 import io.github.norbertweb.bluebird.FeedbackMailer
+import io.github.norbertweb.bluebird.edition.Edition
+import io.github.norbertweb.bluebird.edition.FeedbackDelivery
 import io.github.norbertweb.bluebird.PopupSchedule
 import io.github.norbertweb.bluebird.PromptOutcome
 import io.github.norbertweb.bluebird.i18n.ui
@@ -81,6 +83,10 @@ fun FeedbackPrompt(
     var message by rememberSaveable { mutableStateOf("") }
     // False when the phone has no email app (then the thank-you page gives the address instead).
     var mailOpened by remember { mutableStateOf(true) }
+    // Uptodown edition: the message goes to the developer through Firebase instead of an email.
+    // null while it is being sent; always null in the F-Droid / IzzyOnDroid / GitHub edition.
+    var delivery by remember { mutableStateOf<FeedbackDelivery?>(null) }
+    val scope = rememberCoroutineScope()
     val showNever = remember { PopupSchedule.feedbackDismissals(ctx) >= PopupSchedule.SHOW_NEVER_AFTER }
 
     // Settings feedback only knows Bug · Idea · Other, so "My experience" is sent as "Other" and
@@ -100,8 +106,14 @@ fun FeedbackPrompt(
             append("[Popup · Rating ").append(rating).append(" / 5 · ").append(categoryTags[effectiveCategory]).append("]")
             if (text.isNotEmpty()) append(' ').append(text)
         }
-        // Settings preview: walk through the whole flow, but open no email app.
-        if (!preview) mailOpened = FeedbackMailer.composeFeedback(ctx, categoryCodes[effectiveCategory], body)
+        // Settings preview: walk through the whole flow, but send nothing and open no email app.
+        if (!preview) {
+            if (Edition.IS_FULL) {
+                scope.launch { delivery = Edition.submitFeedback(ctx, categoryCodes[effectiveCategory], body, null) }
+            } else {
+                mailOpened = FeedbackMailer.composeFeedback(ctx, categoryCodes[effectiveCategory], body)
+            }
+        }
         outcome = PromptOutcome.ACCEPTED
         step = 2
     }
@@ -145,7 +157,10 @@ fun FeedbackPrompt(
                 )
             }
             val primarySend: @Composable (Modifier) -> Unit = { m ->
-                OobePrimaryButton(ui("Email feedback"), { send() }, m, enabled = message.isNotBlank())
+                OobePrimaryButton(
+                    if (Edition.IS_FULL) ui("Send feedback") else ui("Email feedback"),
+                    { send() }, m, enabled = message.isNotBlank()
+                )
             }
             val primaryDone: @Composable (Modifier) -> Unit = { m ->
                 OobePrimaryButton(ui("Done"), { sheet.close() }, m)
@@ -229,7 +244,8 @@ fun FeedbackPrompt(
                             lineHeight = if (compact) 28.sp else 32.sp
                         )
                         Text(
-                            ui("Two quick questions. It takes under a minute. Your answer opens as an email to the developer, and nothing is sent until you press Send."),
+                            if (Edition.IS_FULL) ui("Two quick questions. It takes under a minute. Your answer goes to the developer through Google's Firebase service when you press Send.")
+                            else ui("Two quick questions. It takes under a minute. Your answer opens as an email to the developer, and nothing is sent until you press Send."),
                             color = w.textSecondary,
                             fontSize = 14.sp,
                             lineHeight = 20.sp
@@ -311,7 +327,10 @@ fun FeedbackPrompt(
                         )
                         Text(
                             when {
-                                preview -> ui("This was a preview, so no email app was opened.")
+                                preview -> ui("This was a preview, so nothing was sent.")
+                                Edition.IS_FULL && delivery == null -> ui("Sending…")
+                                delivery == FeedbackDelivery.SENT -> ui("Your feedback was sent to the developer.")
+                                delivery == FeedbackDelivery.QUEUED -> ui("Saved. It will be sent when you're online.")
                                 mailOpened -> ui("Your email app is open. Press Send there to deliver your feedback to the developer.")
                                 else -> ui("No email app was found. You can write to") + " " + DeveloperContact.EMAIL + "."
                             },

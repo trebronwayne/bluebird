@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Two editions: foss and Uptodown
+- **One codebase, two Gradle flavors.** `foss` (F-Droid, IzzyOnDroid, GitHub) has no Firebase at all. `full` (Uptodown) adds Firebase Analytics, Crashlytics, Remote Config and Firestore. Shared code never mentions Firebase: it calls a small `Edition` object, which does nothing in `foss`. See [EDITIONS.md](EDITIONS.md)
+- **Your choices.** The Uptodown edition shows its choices on first start: usage statistics, crash reports and the daily update check are three separate switches, also in Settings → Privacy & security. Crash reports are **on by default** and can be turned off; usage statistics and the update check are **off until you turn them on**. Turning usage statistics off deletes the data Firebase kept on the device. Advertising ids and ad personalisation are disabled
+- **Back in the Uptodown edition:** the update check (a Check for updates button in Settings → Feedback & updates → Bluebird Update, plus an optional daily check and reminder), in-app feedback delivered to the developer with a queue for when you are offline, and the feedback popup sending the same way
+- **Usage events:** `app_open`, `setup_completed`, `window_open` (built-in app name only), `display_size_changed`, `theme_changed`, `wallpaper_slideshow` and `feedback_submitted`
+- **F-Droid:** the recipe builds `foss` only, deletes `app/src/full` and strips the lines tagged `FULL-FLAVOR-ONLY`
+- **Release workflow** builds both editions and attaches `Bluebird-X.Y.Z-foss.apk` and `Bluebird-X.Y.Z-uptodown.apk` to the GitHub release. Add the secret `GOOGLE_SERVICES_JSON_BASE64` to build the Uptodown edition
+- The privacy policy has a new section 3.7 for the Uptodown edition
+
 ### Wallpaper picker and slideshow fixes
 - **Tapping a wallpaper now uses it.** Before, every tap ticked another picture, so choosing one wallpaper was awkward. With the slideshow off, tapping a picture selects just that one
 - **Slideshow is a separate switch** under Settings → Personalization → Background, with a **Change picture every** choice (1 minute, 5, 15, 30 minutes, 1, 3, 6 hours or 1 day). With it on, default wallpapers show tick marks and at least two must stay ticked. It also works for your own pictures and for the colour presets

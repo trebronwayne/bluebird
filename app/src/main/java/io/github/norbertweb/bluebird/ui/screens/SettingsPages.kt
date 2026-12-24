@@ -98,6 +98,7 @@ import io.github.norbertweb.bluebird.ui.components.SystemBarsPrefs
 import io.github.norbertweb.bluebird.ui.components.rememberNavigationStyle
 import io.github.norbertweb.bluebird.ui.components.TaskbarSizeSetting
 import io.github.norbertweb.bluebird.ui.components.TaskbarSizes
+import io.github.norbertweb.bluebird.edition.Edition
 import io.github.norbertweb.bluebird.ui.components.WALLPAPER_SLIDESHOW_MINUTES
 import io.github.norbertweb.bluebird.ui.components.slideshowIntervalFromLabel
 import io.github.norbertweb.bluebird.ui.components.slideshowIntervalLabel
@@ -529,6 +530,7 @@ private fun BackgroundPage(a: ScreenArgs) {
                 val on = !slideshow
                 slideshow = on
                 prefs.wallpaperSlideshow = on
+                Edition.event("wallpaper_slideshow", "on" to on)
                 // Turning it on with one picture ticked would never change anything: start with all of them
                 // ticked, the user can untick. Turning it off keeps just the picture now showing.
                 val set = if (on) { if (imageSelection.size < 2) DEFAULT_WALLPAPERS.indices.toSet() else imageSelection } else setOf(imageIdx)

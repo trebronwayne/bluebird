@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.ui.screens
 
+import io.github.norbertweb.bluebird.edition.Edition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -97,7 +98,11 @@ fun DisclaimerScreen(isDark: Boolean, onAccept: () -> Unit) {
                 ui("File Explorer, the Recycle Bin and the transfer window work on real files on this phone. Deleting, moving or overwriting a file can be permanent, so back up what matters."),
                 card, line, text1, text2, family)
             InfoCard(FluentIcon.LockClosed, Green, ui("Privacy"),
-                ui("Bluebird has no account, no ads and no analytics, and it sends no usage data. A crash report is only written on this phone, and it is emailed only if you choose to send it."),
+                if (Edition.IS_FULL) {
+                    ui("Bluebird has no account and no ads. In this Uptodown edition, crash reports are on by default and you can turn them off, while usage statistics and update checks stay off until you allow them, in Settings under Privacy and security. Your files, contacts and installed apps are never sent.")
+                } else {
+                    ui("Bluebird has no account, no ads and no analytics, and it sends no usage data. A crash report is only written on this phone, and it is emailed only if you choose to send it.")
+                },
                 card, line, text1, text2, family)
             InfoCard(FluentIcon.Info, Slate, ui("No warranty"),
                 ui("Bluebird is free software under the Apache License 2.0 and is provided \"as is\", without warranty of any kind. You use it at your own risk, and the developer is not liable for any loss or damage."),
