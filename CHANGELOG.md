@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Start layouts, recent apps and blur
+- Two new Start layouts (Settings → Personalization → Start): **All in one** and **Floating cards**, with Grid, Category and List views for All apps. Classic stays the default
+- **Recent apps on the taskbar** (off by default), showing 2 to 6
+- **Blur style** (Settings → Personalization → Colors): the current Bluebird blur, or a Windows 11 Acrylic recipe
+
 ### Fixes
 - Fixed a build error in Action Center, and the music card now follows playback as described below
 - Fixed a crash on Android 11 and older when the Widgets panel showed a widget from another app

@@ -1,6 +1,9 @@
 package io.github.norbertweb.bluebird.ui.components
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import io.github.norbertweb.bluebird.LauncherScreen
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,6 +35,10 @@ object RecentAppsStore {
 
     fun screenKey(screen: LauncherScreen) = "win:${screen.name}"
 
+    /** Bumps on every change so Start and the taskbar redraw at once. */
+    var version by mutableStateOf(0)
+        private set
+
     fun load(context: Context): List<Entry> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
             ?: return emptyList()
@@ -50,6 +57,7 @@ object RecentAppsStore {
         val arr = JSONArray()
         updated.forEach { arr.put(JSONObject().put("k", it.key).put("l", it.label).put("t", it.timestamp)) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
+        version++
     }
 
     fun recordScreen(context: Context, screen: LauncherScreen) {
@@ -69,9 +77,11 @@ object RecentAppsStore {
             arr.put(JSONObject().put("k", it.key).put("l", it.label).put("t", it.timestamp))
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
+        version++
     }
 
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).apply()
+        version++
     }
 }

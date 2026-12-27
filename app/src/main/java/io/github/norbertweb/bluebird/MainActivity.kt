@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
         // Saved colour style (Bluebird, Windows 11, …) must be in place before the first frame.
         io.github.norbertweb.bluebird.ui.theme.ThemeSettings.load(this)
         DisplaySettings.load(this)
+        io.github.norbertweb.bluebird.ui.components.BlurPrefs.load(this)
         // Uptodown edition only (does nothing in the F-Droid / IzzyOnDroid / GitHub edition): puts the person's saved
         // privacy choices into effect. Analytics and crash upload are on unless turned off.
         Edition.onAppCreate(application)

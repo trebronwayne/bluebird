@@ -318,6 +318,15 @@ private fun TaskbarWindowStrip(
     val scrollState = rememberScrollState()
     val pinnedApps = uiState.pinnedTaskbarApps.distinctBy { it.packageName }
 
+    val itemsVersion = TaskbarItems.version
+    val items = remember(itemsVersion) { TaskbarItems.load(context) }
+    val history = if (items.showRecentApps) rememberRecentDisplays(uiState, viewModel, context) else emptyList()
+    // Apps already on the bar (pinned or open) are not repeated.
+    val recent = history.filter { r ->
+        pinnedApps.none { r.key == "app:${it.packageName}" || r.key == it.packageName } &&
+            uiState.openWindows.none { it.title.contains(r.title, ignoreCase = true) }
+    }.take(items.recentAppsMax)
+
     Row(
         modifier = modifier
             .horizontalScroll(scrollState)
@@ -370,8 +379,40 @@ private fun TaskbarWindowStrip(
                 )
             }
         }
+
+        if (recent.isNotEmpty()) {
+            Box(
+                Modifier.padding(horizontal = 4.dp).width(1.dp).height(20.dp)
+                    .background(if (isDark) Color(0x33FFFFFF) else Color(0x26000000))
+            )
+            recent.forEach { item -> TaskbarRecentIcon(item, context) }
+        }
     }
 }
+@Composable
+private fun TaskbarRecentIcon(item: RecentDisplay, context: Context) {
+    val metrics = LocalTaskbarMetrics.current
+    var menu by remember(item.key) { mutableStateOf(false) }
+    Box(
+        Modifier
+            .size(metrics.buttonDp.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .pointerInput(item.key) { detectTapGestures(onTap = { item.open() }, onLongPress = { menu = true }) },
+        contentAlignment = Alignment.Center
+    ) {
+        if (item.iconRes != null) {
+            Image(painterResource(item.iconRes), contentDescription = item.title, modifier = Modifier.size(metrics.iconDp.dp))
+        } else {
+            AppIconSmall(drawable = item.iconDrawable, contentDescription = item.title,
+                modifier = Modifier.size(metrics.iconDp.dp).clip(RoundedCornerShape(4.dp)))
+        }
+        BluebirdDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            BluebirdMenuItem(text = { Text(stringResource(R.string.open)) }, onClick = { menu = false; item.open() })
+            BluebirdMenuItem(text = { Text(stringResource(R.string.clear)) }, onClick = { menu = false; RecentAppsStore.remove(context, item.key) })
+        }
+    }
+}
+
 @Composable
 private fun StartButton(isActive: Boolean, isDark: Boolean, onClick: () -> Unit) {
     val metrics = LocalTaskbarMetrics.current

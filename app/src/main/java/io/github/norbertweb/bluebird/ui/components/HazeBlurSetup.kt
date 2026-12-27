@@ -4,7 +4,11 @@ import io.github.norbertweb.bluebird.ui.theme.LocalIsDarkTheme
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.foundation.background
 import androidx.compose.ui.composed
+import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -73,6 +77,46 @@ import dev.chrisbanes.haze.materials.FluentMaterials
 // when every surface shared one identical translucent tint.
 // ─────────────────────────────────────────────────────────
 
+/** Settings → Personalization → Colors → Blur style. */
+enum class BlurStyle(val label: String) { CLASSIC("Bluebird"), WINDOWS11("Windows 11") }
+
+object BlurPrefs {
+    /** Compose state, so every blurred surface redraws as soon as this changes. */
+    var style by mutableStateOf(BlurStyle.CLASSIC)
+        private set
+
+    private fun prefs(c: Context) = c.getSharedPreferences("blur_settings", Context.MODE_PRIVATE)
+
+    fun load(c: Context) {
+        style = BlurStyle.entries.firstOrNull { it.name == prefs(c).getString("style", null) } ?: BlurStyle.CLASSIC
+    }
+
+    fun set(c: Context, v: BlurStyle) {
+        prefs(c).edit().putString("style", v.name).apply()
+        style = v
+    }
+}
+
+/**
+ * Windows 11's Acrylic with WinUI's AcrylicBackgroundFillColorDefault values: a heavy blur, then a
+ * luminosity layer (the backdrop keeps its hue and saturation but takes the theme's brightness, which
+ * is why colours stay vivid through Start), then a colour tint (dark only) and 2% noise.
+ * WinUI blurs with a standard deviation of 30; a 60 dp Haze radius is in the same range.
+ */
+fun windows11Acrylic(isDark: Boolean): HazeStyle {
+    val base = if (isDark) Color(0xFF2C2C2C) else Color(0xFFFCFCFC)
+    return HazeStyle(
+        blurRadius = 60.dp,
+        noiseFactor = 0.02f,
+        backgroundColor = base,
+        tints = listOfNotNull(
+            HazeTint(color = base.copy(alpha = if (isDark) 0.96f else 0.85f), blendMode = BlendMode.Luminosity),
+            if (isDark) HazeTint(color = base.copy(alpha = 0.15f), blendMode = BlendMode.Color) else null
+        ),
+        fallbackTint = HazeTint(base.copy(alpha = 0.95f))
+    )
+}
+
 @Composable
 fun rememberBluebirdHazeState(): HazeState = remember { HazeState() }
 
@@ -138,6 +182,7 @@ fun windowsMica(accent: Color, isDark: Boolean): HazeStyle {
 fun windowsTaskbarMaterial(isDark: Boolean): HazeStyle {
     val base = if (isDark) Color(0xFF1C1C1C) else Color(0xFFF3F3F3)
     if (!LocalTransparencyEnabled.current) return opaqueFallbackStyle(base)
+    if (BlurPrefs.style == BlurStyle.WINDOWS11) return windows11Acrylic(isDark)
     return HazeStyle(
         blurRadius = 40.dp,
         noiseFactor = 0.02f,
@@ -155,6 +200,7 @@ fun windowsTaskbarMaterial(isDark: Boolean): HazeStyle {
 @ReadOnlyComposable
 fun windowsAcrylic(accent: Color, isDark: Boolean): HazeStyle {
     if (!LocalTransparencyEnabled.current) return opaqueFallbackStyle(subtleAccent(accent, isDark, strength = 0.09f))
+    if (BlurPrefs.style == BlurStyle.WINDOWS11) return windows11Acrylic(isDark)
     return FluentMaterials.accentAcrylicDefault(
         accentColor = subtleAccent(accent, isDark, strength = 0.09f),
         isDark = isDark

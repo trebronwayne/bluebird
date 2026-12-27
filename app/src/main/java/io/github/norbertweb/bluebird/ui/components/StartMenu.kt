@@ -341,6 +341,13 @@ fun StartMenu(
         onDispose { viewModel.updateSearchQuery("") }
     }
 
+    val styleVersion = StartLayoutPrefs.version
+    val startStyle = remember(styleVersion) { StartLayoutPrefs.style(context) }
+    if (startStyle != StartStyle.CLASSIC) {
+        ModernStartMenu(startStyle, uiState, viewModel, hazeState, accent, modifier)
+        return
+    }
+
     // Landscape phones are only ~360 dp tall. A fixed 520 dp minimum made Start taller than the
     // screen, so the bottom (Recommended + user/power bar) was pushed off-screen under the pinned
     // grid. Size from the real screen instead, and drop Recommended when space is short.
@@ -691,7 +698,7 @@ private fun Windows11PinnedContent(
     }
 }
 
-private data class RecentDisplay(
+internal data class RecentDisplay(
     val key: String,
     val title: String,
     val timestamp: Long,
@@ -700,26 +707,19 @@ private data class RecentDisplay(
     val open: () -> Unit
 )
 
+/** The real launch history, newest first, turned into things that can be drawn and opened. */
 @Composable
-private fun Windows11RecommendedRow(
+internal fun rememberRecentDisplays(
     uiState: LauncherUiState,
     viewModel: LauncherViewModel,
     context: Context,
-    isDark: Boolean,
-    textSecondary: Color,
-    forcedColumns: Int? = null,
-    /** How many rows of the list fit (the caller measured the free height). */
-    maxRows: Int = 3,
-    /** Tight space: one row of icon tiles (4–6 depending on width) instead of the list. */
-    strip: Boolean = false
-) {
-    var showAll by rememberSaveable { mutableStateOf(false) }
-    var historyVersion by remember { mutableStateOf(0) }
+    historyVersion: Int = 0
+): List<RecentDisplay> {
     // Re-read the real launch history whenever Start opens or the app lists change.
-    val entries = remember(uiState.installedApps, uiState.installedBpkApps, uiState.recentApps, historyVersion) {
+    val entries = remember(uiState.installedApps, uiState.installedBpkApps, uiState.recentApps, historyVersion, RecentAppsStore.version) {
         RecentAppsStore.load(context)
     }
-    val resolved = remember(entries, uiState.installedApps, uiState.installedBpkApps) {
+    return remember(entries, uiState.installedApps, uiState.installedBpkApps) {
         entries.mapNotNull { e ->
             when {
                 e.key.startsWith("win:") -> {
@@ -745,6 +745,24 @@ private fun Windows11RecommendedRow(
             }
         }
     }
+}
+
+@Composable
+private fun Windows11RecommendedRow(
+    uiState: LauncherUiState,
+    viewModel: LauncherViewModel,
+    context: Context,
+    isDark: Boolean,
+    textSecondary: Color,
+    forcedColumns: Int? = null,
+    /** How many rows of the list fit (the caller measured the free height). */
+    maxRows: Int = 3,
+    /** Tight space: one row of icon tiles (4–6 depending on width) instead of the list. */
+    strip: Boolean = false
+) {
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    var historyVersion by remember { mutableStateOf(0) }
+    val resolved = rememberRecentDisplays(uiState, viewModel, context, historyVersion)
 
     val textPrimary = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
     val baseCap = if (showAll) 12 else 6
@@ -846,7 +864,7 @@ private fun Windows11RecommendedTile(
 }
 
 @Composable
-private fun Windows11RecommendedItem(
+internal fun Windows11RecommendedItem(
     item: RecentDisplay,
     isDark: Boolean,
     onClick: () -> Unit,
@@ -896,7 +914,7 @@ private fun Windows11RecommendedItem(
 }
 
 @Composable
-private fun Windows11StartFooter(
+internal fun Windows11StartFooter(
     uiState: LauncherUiState,
     viewModel: LauncherViewModel,
     isDark: Boolean,
@@ -1496,7 +1514,7 @@ private val SEARCH_SETTING_KEYWORDS = listOf(
 // SEARCH RESULTS VIEW
 // ─────────────────────────────────────────────────────────
 @Composable
-private fun SearchResultsView(
+internal fun SearchResultsView(
     query: String,
     uiState: LauncherUiState,
     viewModel: LauncherViewModel,

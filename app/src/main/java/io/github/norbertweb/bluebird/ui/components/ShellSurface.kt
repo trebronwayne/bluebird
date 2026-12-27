@@ -98,7 +98,11 @@ fun Modifier.shellPanel(
     if (LocalTransparencyEnabled.current && hazeState != null) {
         this
             .hazeMaterial(hazeState, windowsAcrylic(accent, isDark), shape)
-            .background(if (isDark) ShellScrimDark else ShellScrimLight, shape)
+            // Windows 11 has no extra wash over its Acrylic; it would grey the colours out.
+            .then(
+                if (BlurPrefs.style == BlurStyle.WINDOWS11) Modifier
+                else Modifier.background(if (isDark) ShellScrimDark else ShellScrimLight, shape)
+            )
             .border(1.dp, if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f), shape)
     } else {
         this
@@ -254,6 +258,9 @@ private fun Modifier.softHaze(
             tints = listOf(dev.chrisbanes.haze.HazeTint(color = base.copy(alpha = tintAlpha))),
             fallbackTint = dev.chrisbanes.haze.HazeTint(base)
         )
+    }
+    if (BlurPrefs.style == BlurStyle.WINDOWS11) {
+        return this.clip(shape).hazeEffect(state = hz, style = windows11Acrylic(isDark))
     }
     return this
         .clip(shape)

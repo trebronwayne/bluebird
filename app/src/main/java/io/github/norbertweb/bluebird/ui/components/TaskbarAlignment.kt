@@ -50,7 +50,10 @@ data class TaskbarSettings(
     val showClock: Boolean = true,
     val showBattery: Boolean = true,
     val showVolume: Boolean = true,
-    val showNetwork: Boolean = true
+    val showNetwork: Boolean = true,
+    val showRecentApps: Boolean = false,
+    /** Most recent apps shown at once, 2 to 6. */
+    val recentAppsMax: Int = 4
 )
 
 object TaskbarItems {
@@ -70,7 +73,9 @@ object TaskbarItems {
             showClock = p.getBoolean("showClock", true),
             showBattery = p.getBoolean("showBattery", true),
             showVolume = p.getBoolean("showVolume", true),
-            showNetwork = p.getBoolean("showNetwork", true)
+            showNetwork = p.getBoolean("showNetwork", true),
+            showRecentApps = p.getBoolean("showRecentApps", false),
+            recentAppsMax = p.getInt("recentAppsMax", 4).coerceIn(2, 6)
         )
     }
 
@@ -83,6 +88,8 @@ object TaskbarItems {
             .putBoolean("showBattery", s.showBattery)
             .putBoolean("showVolume", s.showVolume)
             .putBoolean("showNetwork", s.showNetwork)
+            .putBoolean("showRecentApps", s.showRecentApps)
+            .putInt("recentAppsMax", s.recentAppsMax)
             .apply()
         version++
     }

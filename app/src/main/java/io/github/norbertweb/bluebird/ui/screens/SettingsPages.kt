@@ -85,6 +85,11 @@ import fluent.ui.system.icons.regular.Wallpaper
 import fluent.ui.system.icons.regular.WiFi1
 import fluent.ui.system.icons.regular.Window
 import io.github.norbertweb.bluebird.ui.components.TaskbarSettings
+import io.github.norbertweb.bluebird.ui.components.StartLayoutPrefs
+import io.github.norbertweb.bluebird.ui.components.StartStyle
+import io.github.norbertweb.bluebird.ui.components.StartAllView
+import io.github.norbertweb.bluebird.ui.components.BlurPrefs
+import io.github.norbertweb.bluebird.ui.components.BlurStyle
 import io.github.norbertweb.bluebird.ui.components.TaskbarSearchStyle
 import io.github.norbertweb.bluebird.ui.components.TaskbarItems
 import io.github.norbertweb.bluebird.ui.components.TaskbarAlignment
@@ -327,7 +332,7 @@ private fun PersonalizationHome(a: ScreenArgs) {
         SwCard(a, ui("Background"), description = ui("Background image, gradient or picture, effects"), icon = FluentIcons.Regular.Wallpaper, chevron = true, onClick = { a.onSub(PersoSub.BACKGROUND.key) })
         SwCard(a, ui("Colors"), description = ui("Accent color, transparency effects, light or dark mode"), icon = FluentIcons.Regular.ColorIcon, chevron = true, onClick = { a.onSub(PersoSub.COLORS.key) })
         SwCard(a, ui("Themes"), description = ui("Install, create, manage"), icon = FluentIcons.Regular.PaintBrush, chevron = true, onClick = { a.onSub(PersoSub.THEMES.key) })
-        SwCard(a, ui("Start"), description = ui("Size of the Start menu and Search"), icon = FluentIcons.Regular.Home, chevron = true, onClick = { a.onSub(PersoSub.START.key) })
+        SwCard(a, ui("Start"), description = ui("Layout and size of the Start menu"), icon = FluentIcons.Regular.Home, chevron = true, onClick = { a.onSub(PersoSub.START.key) })
         SwCard(a, ui("Taskbar"), description = ui("Taskbar items, system tray, alignment and size"), icon = FluentIcons.Regular.Desktop, chevron = true, onClick = { a.onSub(PersoSub.TASKBAR.key) })
     }
 }
@@ -399,6 +404,15 @@ private fun ColorsPage(a: ScreenArgs) {
             description = ui("Windows and surfaces appear translucent with a blur"),
             icon = FluentIcons.Regular.Speaker2
         )
+        if (transparencyOn) {
+            SwDropdownCard(
+                a, ui("Blur style"), BlurStyle.entries.map { it.label }, BlurPrefs.style.label,
+                onSelect = { c -> BlurPrefs.set(a.ctx, BlurStyle.entries.first { it.label == c }) },
+                description = ui("Windows 11 keeps the colours behind a surface vivid, like real Acrylic"),
+                icon = FluentIcons.Regular.ColorIcon,
+                label = { ui(it) }
+            )
+        }
         // PLACEHOLDER — accent picker. Bluebird's accent comes from your theme system (bluebirdColors.AccentBlue).
         // Wire the swatches below to it when that exists, then drop the info bar and the 0.5 alpha.
         SwExpander(
@@ -732,7 +746,26 @@ private fun BackgroundEffectsPage(a: ScreenArgs) {
 @Composable
 private fun StartPage(a: ScreenArgs) {
     var large by remember { mutableStateOf(ShellSizePrefs.isLarge(a.ctx)) }
+    val layoutVersion = StartLayoutPrefs.version
+    val layout = remember(layoutVersion) { StartLayoutPrefs.style(a.ctx) }
+    val allView = remember(layoutVersion) { StartLayoutPrefs.allView(a.ctx) }
     SwStack {
+        SwDropdownCard(
+            a, ui("Start layout"), StartStyle.entries.map { it.label }, layout.label,
+            onSelect = { c -> StartLayoutPrefs.setStyle(a.ctx, StartStyle.entries.first { it.label == c }) },
+            description = ui("All in one scrolls Pinned, Recommended and All together. Floating cards has no outer panel"),
+            icon = FluentIcons.Regular.Home,
+            label = { ui(it) }
+        )
+        if (layout != StartStyle.CLASSIC) {
+            SwDropdownCard(
+                a, ui("All apps view"), StartAllView.entries.map { it.label }, allView.label,
+                onSelect = { c -> StartLayoutPrefs.setAllView(a.ctx, StartAllView.entries.first { it.label == c }) },
+                description = ui("How apps are arranged under All"),
+                icon = FluentIcons.Regular.Apps,
+                label = { ui(it) }
+            )
+        }
         SwToggleCard(
             a, ui("Larger Start and Search"), large,
             onToggle = { large = !large; ShellSizePrefs.setLarge(a.ctx, large) },
@@ -782,6 +815,17 @@ internal fun TaskbarPage(a: ScreenArgs) {
         }
         TaskbarRow(a, ui("Show desktop icons button"), FluentIcons.Regular.Desktop) {
             SwToggle(a, items.showDesktopButton, onCheckedChange = { save(items.copy(showDesktopButton = it)) })
+        }
+        TaskbarRow(a, ui("Recent apps"), FluentIcons.Regular.Apps, description = ui("Show the apps from Start's Recommended on the taskbar")) {
+            SwToggle(a, items.showRecentApps, onCheckedChange = { save(items.copy(showRecentApps = it)) })
+        }
+        if (items.showRecentApps) {
+            TaskbarRow(a, ui("Most recent apps shown"), description = ui("From 2 to 6")) {
+                SwDropdown(
+                    a, (2..6).map { it.toString() }, items.recentAppsMax.toString(),
+                    onSelect = { save(items.copy(recentAppsMax = it.toInt())) }
+                )
+            }
         }
     }
 
