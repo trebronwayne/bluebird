@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import io.github.norbertweb.bluebird.ui.components.KeepWebViewOutOfBlur
 
 /** Everything a tab's WebView reports back. All callbacks carry the tab id (tabs can load in the background). */
 interface WebTabEvents {
@@ -182,6 +183,7 @@ fun BrowserWebView(
         webView.onResume(); onReady(webView)
         onDispose { webView.onPause() }
     }
+    KeepWebViewOutOfBlur()
     AndroidView(
         factory = { (webView.parent as? ViewGroup)?.removeView(webView); webView },
         modifier = modifier, update = {}

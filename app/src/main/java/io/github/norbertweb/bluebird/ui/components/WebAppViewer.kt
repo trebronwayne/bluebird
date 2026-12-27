@@ -150,6 +150,7 @@ fun WebAppViewerScreen(
 
     Box(Modifier.fillMaxSize().background(background)) {
         if (validEntry) {
+            KeepWebViewOutOfBlur()
             AndroidView(
                 factory = { ctx ->
                     val logger = BpkAppLogger(ctx)

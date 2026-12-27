@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Web page flicker
+- Fixed the screen flickering after a website or BPK app opened. Web pages are no longer drawn into the blur behind the taskbar and flyouts
+
 ### Start layouts, recent apps and blur
 - Two new Start layouts (Settings → Personalization → Start): **All in one** and **Floating cards**, with Grid, Category and List views for All apps. Classic stays the default
 - **Recent apps on the taskbar** (off by default), showing 2 to 6

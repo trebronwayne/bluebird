@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.webapps
 
+import io.github.norbertweb.bluebird.ui.components.KeepWebViewOutOfBlur
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -214,6 +215,7 @@ fun WebAppWindowScreen(isDark: Boolean, windowId: String) {
                 if (progress in 1..99) Box(Modifier.fillMaxWidth(progress / 100f).height(2.dp).background(Color(0xFF3A96DD)))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                KeepWebViewOutOfBlur()
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx -> WebView(ctx).also { w -> configure(w, false); web = w; w.loadUrl(entry.startUrl) } }

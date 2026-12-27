@@ -995,6 +995,7 @@ private fun CustomInstallerHost(
     Box(Modifier.fillMaxSize()) {
         val stage = c.staged
         if (stage != null) {
+            KeepWebViewOutOfBlur()
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { viewContext ->

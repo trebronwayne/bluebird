@@ -269,7 +269,12 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = if (uiState.isTaskbarVisible) taskbarDp + 8.dp else 0.dp)
-                .then(if (uiState.transparencyEffects) Modifier.hazeSource(state = hazeState) else Modifier)
+                // Not while a web page is on screen: blurring a live WebView flickers (see LiveWebContent).
+                .then(
+                    if (uiState.transparencyEffects && io.github.norbertweb.bluebird.ui.components.LiveWebContent.count == 0)
+                        Modifier.hazeSource(state = hazeState)
+                    else Modifier
+                )
         )
 
         // ── 3. Scrim ──
