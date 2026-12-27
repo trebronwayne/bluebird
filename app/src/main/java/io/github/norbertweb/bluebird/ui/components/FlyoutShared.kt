@@ -688,19 +688,13 @@ fun FlyoutAppearanceCard(
             else FlyoutAccentPresets.firstOrNull { it.id == prefs.accentId }?.name ?: "Launcher default"
             Text(selectedName, color = t.textTertiary, fontSize = m.font(12f, textScale))
         }
-        FlyoutDivider(t)
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
-            when (kind) {
-                FlyoutKind.Calendar -> {
-                    ToggleRow("Notifications card", prefs.showNotifications, t, m, textScale) { prefs.updateShowNotifications(it) }
-                    ToggleRow("Agenda", prefs.showAgenda, t, m, textScale) { prefs.updateShowAgenda(it) }
-                    ToggleRow("Large clock in header", prefs.showClockHeader, t, m, textScale) { prefs.updateShowClockHeader(it) }
-                    ToggleRow("Focus timer", prefs.showFocusBar, t, m, textScale) { prefs.updateShowFocusBar(it) }
-                    ToggleRow("Week starts on Monday", prefs.weekStartsMonday, t, m, textScale) { prefs.updateWeekStartsMonday(it) }
-                }
-                FlyoutKind.ActionCenter -> {
-                    ToggleRow("Music card", prefs.showMedia, t, m, textScale) { prefs.updateShowMedia(it) }
-                }
+        if (kind == FlyoutKind.Calendar) {
+            FlyoutDivider(t)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+                ToggleRow("Agenda", prefs.showAgenda, t, m, textScale) { prefs.updateShowAgenda(it) }
+                ToggleRow("Large clock in header", prefs.showClockHeader, t, m, textScale) { prefs.updateShowClockHeader(it) }
+                ToggleRow("Focus timer", prefs.showFocusBar, t, m, textScale) { prefs.updateShowFocusBar(it) }
+                ToggleRow("Week starts on Monday", prefs.weekStartsMonday, t, m, textScale) { prefs.updateWeekStartsMonday(it) }
             }
         }
     }

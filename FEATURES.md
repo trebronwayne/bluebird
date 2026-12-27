@@ -13,7 +13,7 @@ Full feature list, grouped by the part of the shell each one lives in. Where use
 | **Multi-window management** | Stack and switch between multiple open windows |
 | **Snap layout picker** | Windows 11–style snap layout overlay for quick window positioning |
 | **Desktop icons** | System icons (This PC, Recycle Bin, Settings, Network), file shortcuts, and app shortcuts, using Fluent UI System Icons |
-| **Right-click context menu** | Long-press desktop → New Folder, New Text File, Personalize, Refresh, Display Settings |
+| **Right-click context menu** | Long-press the desktop for a Windows 11 style menu: View, Sort by, Refresh, Next desktop background (while the slideshow is on), Paste and Undo Delete (when available), New item, Display settings, Personalize and Show more options |
 | **Desktop shortcuts** | Drag any file from File Explorer → Create Shortcut; long-press app in Start Menu → Add to Desktop |
 | **Scrollable desktop** | Desktop scrolls when icons exceed the screen area |
 | **Live wallpapers** | Aurora, Nebula, Waves, and Bokeh animated wallpapers |
@@ -37,7 +37,11 @@ Full feature list, grouped by the part of the shell each one lives in. Where use
 
 | Feature | Description |
 |---------|-------------|
-| **Windows 11 taskbar** | Centered Start button, pinned apps, running window indicators, system tray |
+| **Windows 11 taskbar** | Start button, search, pinned apps, running window indicators, system tray |
+| **Taskbar alignment** | Center or Left on landscape and large screens. With Left, Widgets moves beside the system tray and opens from the right. Portrait phones keep the compact taskbar |
+| **Taskbar items** | Search as Hide, icon, icon and label, or search box; show or hide Widgets and the Show desktop icons button |
+| **Tray icons** | Show or hide Wi-Fi, volume, battery, and clock and date |
+| **Taskbar size** | Automatic, Small, Medium, Large or Extra large |
 | **Pin / unpin apps** | Long-press any app icon in Start Menu or taskbar to pin/unpin |
 | **Running window badges** | Dot indicator below any app with an open window |
 | **Window switcher** | Tap a running window's taskbar icon to focus or restore it |
@@ -152,7 +156,9 @@ Settings are exposed through `LauncherUiState` across these categories:
 
 ## Notifications
 
-Action Center lists Bluebird's own notifications (for example calendar reminders and tips) with title, message and time, and Windows 11 style toast pop-ups announce new ones. Everything stays on the device: Bluebird has no server and does not fetch notifications from the internet.
+The calendar flyout lists Bluebird's own notifications (for example calendar reminders and tips) with title, message and time. The card stays hidden until you tap the bell. Windows 11 style toast pop-ups announce new ones. Everything stays on the device: Bluebird has no server and does not fetch notifications from the internet.
+
+Action Center shows a music card only while something is playing, or when you tap ♪.
 
 ## First-Launch Setup (OOBE)
 

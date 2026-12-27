@@ -105,6 +105,8 @@ fun CalendarFlyout(
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
     var gridExpanded by remember { mutableStateOf(true) }
     var showAppearance by remember { mutableStateOf(false) }
+    // Hidden every time the flyout opens; only the bell button shows it.
+    var showNotifications by remember { mutableStateOf(false) }
 
     val today = LocalDate.of(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH))
     val agendaDate = selectedDate ?: today
@@ -113,7 +115,7 @@ fun CalendarFlyout(
     FlyoutStack(metrics = m, modifier = modifier) {
         // ── Floating notifications card (hide/show from the bell button below) ──
         AnimatedVisibility(
-            visible = prefs.showNotifications,
+            visible = showNotifications,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut()
         ) {
@@ -141,9 +143,9 @@ fun CalendarFlyout(
                 secondaryClock = FlyoutHooks.secondaryClockLabel,
                 gridExpanded = gridExpanded,
                 onToggleGrid = { gridExpanded = !gridExpanded },
-                notificationsShown = prefs.showNotifications,
+                notificationsShown = showNotifications,
                 unreadCount = NotificationCenter.unreadCount,
-                onToggleNotifications = { prefs.updateShowNotifications(!prefs.showNotifications) },
+                onToggleNotifications = { showNotifications = !showNotifications },
                 appearanceOpen = showAppearance,
                 onToggleAppearance = { showAppearance = !showAppearance }
             )
@@ -482,9 +484,10 @@ private fun CalendarHeader(
             }
             // Hide / show the floating notifications card
             FlyoutIconButton(
-                glyph = if (notificationsShown) FlyoutGlyph.Bell else FlyoutGlyph.BellSlash,
+                glyph = FlyoutGlyph.Bell,
                 description = if (notificationsShown) "Hide notifications card" else "Show notifications card",
                 t = t, size = 28.dp, glyphSize = 15.dp,
+                active = notificationsShown,
                 badge = !notificationsShown && unreadCount > 0, onClick = onToggleNotifications
             )
             Spacer(Modifier.width(6.dp))

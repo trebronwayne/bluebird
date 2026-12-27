@@ -1,1 +1,1 @@
-Removes all tracking and Firebase, adds a local crash report window with email to the developer, smaller Windows 11 style notifications, and F-Droid support.
+Removes all tracking and Firebase, adds a local crash report window with email to the developer, smaller Windows 11 style notifications, and F-Droid support. New Windows 11 desktop menu, more taskbar settings, and calmer flyouts.

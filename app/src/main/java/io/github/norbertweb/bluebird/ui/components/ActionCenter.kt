@@ -188,18 +188,6 @@ fun ActionCenter(
                 }
             )
 
-            // With a left-aligned taskbar there is no Widgets button on the bar, so it lives here.
-            if (TaskbarAlignment.leftActive()) {
-                Text(
-                    stringResource(R.string.widgets),
-                    color = t.text,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.toggleWidgets() }
-                        .padding(horizontal = 24.dp, vertical = 8.dp)
-                )
-            }
-
             Spacer(Modifier.height(10.dp))
 
             // Footer: battery on the left, ♪ ✎ ⚙ on the right

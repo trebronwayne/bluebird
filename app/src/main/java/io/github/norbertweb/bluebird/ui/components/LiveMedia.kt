@@ -173,9 +173,9 @@ fun FlyoutMediaCard(
     hazeState: dev.chrisbanes.haze.HazeState,
     t: FlyoutTokens,
     m: FlyoutMetrics,
-    textScale: Float
+    textScale: Float,
+    live: LiveMediaHandle
 ) {
-    val live = rememberLiveMedia()
     val media = live.state
     val connected = media != null
 

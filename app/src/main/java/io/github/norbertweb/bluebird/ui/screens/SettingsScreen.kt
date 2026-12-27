@@ -196,7 +196,7 @@ private val searchIndex = listOf(
     SearchEntry("Colors", "Light or dark mode, transparency, accent", SettingsCategory.APPEARANCE, "colors"),
     SearchEntry("Themes", "Wallpaper and color combinations", SettingsCategory.APPEARANCE, "themes"),
     SearchEntry("Start", "Size of the Start menu and Search", SettingsCategory.APPEARANCE, "start"),
-    SearchEntry("Taskbar", "Taskbar size", SettingsCategory.APPEARANCE, "taskbar"),
+    SearchEntry("Taskbar", "Search, widgets, system tray, alignment, size", SettingsCategory.APPEARANCE, "taskbar"),
     SearchEntry("Installed apps", "Manage and uninstall BPK apps", SettingsCategory.BPK_APPS, "installed"),
     SearchEntry("Web apps", "Chrome web apps and sites", SettingsCategory.BPK_APPS, "webapps"),
     SearchEntry("Web app defaults", "Open mode, site layout, links", SettingsCategory.BPK_APPS, "webdefaults"),

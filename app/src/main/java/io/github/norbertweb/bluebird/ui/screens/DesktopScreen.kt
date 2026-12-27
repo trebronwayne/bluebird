@@ -289,12 +289,16 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
             )
         }
 
+        // Windows 11 "Left" alignment (wide screens only): Start, Search and Power open on the left,
+        // and Widgets opens on the right, above its button.
+        val leftShell = io.github.norbertweb.bluebird.ui.components.TaskbarAlignment.leftActive()
+
         // ── 4. Widgets ──
         AnimatedVisibility(
             visible = uiState.isWidgetsOpen,
-            modifier = Modifier.align(Alignment.CenterStart),
-            enter = slideInHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMediumLow), initialOffsetX = { -it }),
-            exit = slideOutHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMediumLow), targetOffsetX = { -it })
+            modifier = Modifier.align(if (leftShell) Alignment.CenterEnd else Alignment.CenterStart),
+            enter = slideInHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMediumLow), initialOffsetX = { if (leftShell) it else -it }),
+            exit = slideOutHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMediumLow), targetOffsetX = { if (leftShell) it else -it })
         ) {
             Box(
                 modifier = Modifier
@@ -306,8 +310,6 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
             }
         }
 
-        // Windows 11 "Left" alignment moves Start, Search and Power to the left (wide screens only).
-        val leftShell = io.github.norbertweb.bluebird.ui.components.TaskbarAlignment.leftActive()
         val shellAlignment = if (leftShell) Alignment.BottomStart else Alignment.BottomCenter
         val shellStart = if (leftShell) 8.dp else 0.dp
 

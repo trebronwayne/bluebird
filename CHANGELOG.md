@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Windows 11 desktop menu, taskbar settings and flyouts
+- **Desktop menu redesigned** to match Windows 11: new sizes, spacing, colours and icons for light and dark mode, flyout submenus, shortcut hints and a text-only **Show more options** menu. The icon menu uses the same style
+- **Next desktop background** is in the desktop menu while the wallpaper slideshow is on (and no live wallpaper is active)
+- **Undo Delete** (Ctrl+Z) restores what was last deleted from the desktop icon menu. **Ctrl+Shift+2 / 3 / 4** change the icon size
+- **Paste** appears in the desktop menu only when there is something to paste
+- **Sort by** also works with Auto arrange off: the icons are lined up once in the chosen order
+- **Taskbar settings reorganised** under Settings → Personalization → Taskbar into Taskbar items, System tray icons and Taskbar behaviors
+- **Search on the taskbar** can be hidden, an icon, an icon and label, or the search box (the default)
+- **Show or hide** Widgets, the Show desktop icons button, Wi-Fi, volume, battery, and the clock and date
+- **Left alignment** (landscape and large screens): Widgets becomes a weather button beside the system tray and its panel opens from the right. The Widgets link in Action Center is gone. Portrait phones keep the compact layout
+- **Notifications card** is hidden each time the calendar opens; the bell button shows it
+- **Music card** appears in Action Center only while something is playing, or when the ♪ button is tapped
+- The "Notifications card" and "Music card" switches were removed from the flyouts' appearance panel
+
 ### Two editions: foss and Uptodown
 - **One codebase, two Gradle flavors.** `foss` (F-Droid, IzzyOnDroid, GitHub) has no Firebase at all. `full` (Uptodown) adds Firebase Analytics, Crashlytics, Remote Config and Firestore. Shared code never mentions Firebase: it calls a small `Edition` object, which does nothing in `foss`. See [EDITIONS.md](EDITIONS.md)
 - **Defaults.** In the Uptodown edition usage statistics, crash reports and the daily update check are **on by default**, each with its own switch in Settings → Privacy & security. The choices prompt is no longer shown, and the disclaimer window no longer opens on first launch (it stays under Settings → About and feedback). Turning usage statistics off deletes the data Firebase kept on the device. Advertising ids and ad personalisation are disabled

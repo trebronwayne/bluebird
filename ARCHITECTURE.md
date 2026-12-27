@@ -143,6 +143,7 @@ Bluebird/
 │               ├── components/
 │               │   ├── ActionCenter.kt, CalendarFlyout.kt, StartMenu.kt, Taskbar.kt, PowerMenu.kt
 │               │   ├── Desktop.kt, WindowManager.kt, WidgetsPanel.kt, SearchOverlay.kt
+│               │   ├── Win11DesktopMenu.kt     # Windows 11 desktop menu rows, colours and icons
 │               │   ├── NotificationCenter.kt   # In-app notifications, stored on the device only
 │               │   ├── NotificationToast.kt    # Compact Windows 11 style toasts
 │               │   ├── Bpk*.kt, ProgramManager.kt  # BPK package manager and runtime

@@ -56,6 +56,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import fluent.ui.system.icons.regular.ClockAlarm
+import fluent.ui.system.icons.regular.Battery10
+import fluent.ui.system.icons.regular.Search
 import fluent.ui.system.icons.FluentIcons
 import fluent.ui.system.icons.regular.Add
 import fluent.ui.system.icons.regular.Airplane
@@ -81,6 +84,10 @@ import fluent.ui.system.icons.regular.Video
 import fluent.ui.system.icons.regular.Wallpaper
 import fluent.ui.system.icons.regular.WiFi1
 import fluent.ui.system.icons.regular.Window
+import io.github.norbertweb.bluebird.ui.components.TaskbarSettings
+import io.github.norbertweb.bluebird.ui.components.TaskbarSearchStyle
+import io.github.norbertweb.bluebird.ui.components.TaskbarItems
+import io.github.norbertweb.bluebird.ui.components.TaskbarAlignment
 import io.github.norbertweb.bluebird.AppTheme
 import io.github.norbertweb.bluebird.BackgroundEffectsState
 import io.github.norbertweb.bluebird.BgAnimationType
@@ -321,7 +328,7 @@ private fun PersonalizationHome(a: ScreenArgs) {
         SwCard(a, ui("Colors"), description = ui("Accent color, transparency effects, light or dark mode"), icon = FluentIcons.Regular.ColorIcon, chevron = true, onClick = { a.onSub(PersoSub.COLORS.key) })
         SwCard(a, ui("Themes"), description = ui("Install, create, manage"), icon = FluentIcons.Regular.PaintBrush, chevron = true, onClick = { a.onSub(PersoSub.THEMES.key) })
         SwCard(a, ui("Start"), description = ui("Size of the Start menu and Search"), icon = FluentIcons.Regular.Home, chevron = true, onClick = { a.onSub(PersoSub.START.key) })
-        SwCard(a, ui("Taskbar"), description = ui("Taskbar size"), icon = FluentIcons.Regular.Desktop, chevron = true, onClick = { a.onSub(PersoSub.TASKBAR.key) })
+        SwCard(a, ui("Taskbar"), description = ui("Taskbar items, system tray, alignment and size"), icon = FluentIcons.Regular.Desktop, chevron = true, onClick = { a.onSub(PersoSub.TASKBAR.key) })
     }
 }
 
@@ -753,30 +760,69 @@ internal fun TaskbarPage(a: ScreenArgs) {
         TaskbarSizeSetting.EXTRA_LARGE -> "Extra large"
     }
 
-    SwStack {
-        TaskbarSizeSetting.entries.forEach { option ->
-            val detail = when (option) {
-                TaskbarSizeSetting.AUTOMATIC ->
-                    ui("Best fit for this screen (now ${nameOf(automatic)}, ${TaskbarSizes.forLevel(automatic).heightDp} dp) — recommended")
-                TaskbarSizeSetting.SMALL -> "${TaskbarSizes.SMALL.heightDp} dp"
-                else -> "${TaskbarSizes.forLevel(option).heightDp} dp"
-            }
-            SwRadioCard(
-                a, ui(nameOf(option)), selected == option,
-                onClick = { selected = option; TaskbarSizePrefs.set(ctx, option) },
-                description = detail
+    val itemsVersion = TaskbarItems.version
+    val items = remember(itemsVersion) { TaskbarItems.load(ctx) }
+    fun save(next: TaskbarSettings) = TaskbarItems.save(ctx, next)
+
+    // Same three groups, in the same order, as Windows 11.
+    SwExpander(
+        a, ui("Taskbar items"),
+        description = ui("Show or hide buttons that appear on the taskbar"),
+        initiallyOpen = true
+    ) {
+        TaskbarRow(a, ui("Search"), FluentIcons.Regular.Search, first = true) {
+            SwDropdown(
+                a, TaskbarSearchStyle.entries.map { it.label }, items.searchStyle.label,
+                onSelect = { choice -> save(items.copy(searchStyle = TaskbarSearchStyle.entries.first { it.label == choice })) },
+                minWidth = 180.dp, label = { ui(it) }
             )
+        }
+        TaskbarRow(a, ui("Widgets"), FluentIcons.Regular.Apps) {
+            SwToggle(a, items.showWidgets, onCheckedChange = { save(items.copy(showWidgets = it)) })
+        }
+        TaskbarRow(a, ui("Show desktop icons button"), FluentIcons.Regular.Desktop) {
+            SwToggle(a, items.showDesktopButton, onCheckedChange = { save(items.copy(showDesktopButton = it)) })
         }
     }
 
-    // ── Alignment (wide screens only) ──
-    val alignLeft = io.github.norbertweb.bluebird.ui.components.TaskbarAlignment.isLeft(ctx)
-    SwStack {
-        listOf(false to "Center", true to "Left").forEach { (left, name) ->
-            SwRadioCard(
-                a, ui("Taskbar alignment: $name"), alignLeft == left,
-                onClick = { io.github.norbertweb.bluebird.ui.components.TaskbarAlignment.setLeft(ctx, left) },
-                description = ui("Applies in landscape and on large screens. Portrait phones keep the compact taskbar.")
+    SwExpander(a, ui("System tray icons"), description = ui("Choose which icons can appear in the system tray")) {
+        TaskbarRow(a, ui("Wi-Fi"), FluentIcons.Regular.WiFi1, first = true) {
+            SwToggle(a, items.showNetwork, onCheckedChange = { save(items.copy(showNetwork = it)) })
+        }
+        TaskbarRow(a, ui("Volume"), FluentIcons.Regular.Speaker2) {
+            SwToggle(a, items.showVolume, onCheckedChange = { save(items.copy(showVolume = it)) })
+        }
+        TaskbarRow(a, ui("Battery"), FluentIcons.Regular.Battery10) {
+            SwToggle(a, items.showBattery, onCheckedChange = { save(items.copy(showBattery = it)) })
+        }
+        TaskbarRow(a, ui("Clock and date"), FluentIcons.Regular.ClockAlarm) {
+            SwToggle(a, items.showClock, onCheckedChange = { save(items.copy(showClock = it)) })
+        }
+    }
+
+    SwExpander(a, ui("Taskbar behaviors"), description = ui("Taskbar alignment and size"), initiallyOpen = true) {
+        val alignLeft = TaskbarAlignment.isLeft(ctx)
+        TaskbarRow(
+            a, ui("Taskbar alignment"), first = true,
+            description = ui("Applies in landscape and on large screens. Portrait phones keep the compact taskbar.")
+        ) {
+            SwDropdown(
+                a, listOf("Left", "Center"), if (alignLeft) "Left" else "Center",
+                onSelect = { TaskbarAlignment.setLeft(ctx, it == "Left") },
+                label = { ui(it) }
+            )
+        }
+        TaskbarRow(
+            a, ui("Taskbar size"),
+            description = ui("Automatic picks the best fit (now ${nameOf(automatic)}, ${TaskbarSizes.forLevel(automatic).heightDp} dp)")
+        ) {
+            SwDropdown(
+                a, TaskbarSizeSetting.entries.map { nameOf(it) }, nameOf(selected),
+                onSelect = { choice ->
+                    selected = TaskbarSizeSetting.entries.first { nameOf(it) == choice }
+                    TaskbarSizePrefs.set(ctx, selected)
+                },
+                label = { ui(it) }
             )
         }
     }
@@ -831,6 +877,33 @@ internal fun TaskbarPage(a: ScreenArgs) {
             },
             description = ui("In landscape the bar stays at the edge of the screen, in black, instead of sitting under the taskbar. Adapts to the bar on the side (most phones) or at the bottom (most tablets)")
         )
+    }
+}
+
+/** One row inside a Taskbar expander: label on the left, control on the right. */
+@Composable
+private fun TaskbarRow(
+    a: ScreenArgs,
+    title: String,
+    icon: ImageVector? = null,
+    description: String? = null,
+    first: Boolean = false,
+    control: @Composable () -> Unit
+) {
+    if (!first) SwDivider(a)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) Icon(icon, null, tint = a.w.text1, modifier = Modifier.size(20.dp))
+        else Spacer(Modifier.width(20.dp))
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            SwText(title, a)
+            if (description != null) SwText(description, a, type = SwType.Caption, color = a.w.text2)
+        }
+        Spacer(Modifier.width(12.dp))
+        control()
     }
 }
 

@@ -83,23 +83,8 @@ import java.util.Locale
 // ─────────────────────────────────────────────────────────────────────────────
 // Taskbar Settings State
 // ─────────────────────────────────────────────────────────────────────────────
-data class TaskbarSettings(
-    val showSearchPill: Boolean = true,
-    val showWidgets: Boolean = true,
-    val showClock: Boolean = true,
-    val showBattery: Boolean = true,
-    val showVolume: Boolean = true,
-    val showNetwork: Boolean = true
-)
-
 private object TaskbarPrefs {
     const val FILE = "taskbar_settings"
-    private const val K_SEARCH_PILL = "showSearchPill"
-    private const val K_WIDGETS = "showWidgets"
-    private const val K_CLOCK = "showClock"
-    private const val K_BATTERY = "showBattery"
-    private const val K_VOLUME = "showVolume"
-    private const val K_NETWORK = "showNetwork"
     private const val K_HIDDEN = "taskbarHidden"
     private const val K_SHOW_DESKTOP_ICONS = "show_desktop_icons"
 
@@ -118,29 +103,6 @@ private object TaskbarPrefs {
 
     fun setShowDesktopIcons(context: Context, show: Boolean) {
         prefs(context).edit().putBoolean(K_SHOW_DESKTOP_ICONS, show).apply()
-    }
-
-    fun load(context: Context): TaskbarSettings {
-        val p = prefs(context)
-        return TaskbarSettings(
-            showSearchPill = p.getBoolean(K_SEARCH_PILL, true),
-            showWidgets = p.getBoolean(K_WIDGETS, true),
-            showClock = p.getBoolean(K_CLOCK, true),
-            showBattery = p.getBoolean(K_BATTERY, true),
-            showVolume = p.getBoolean(K_VOLUME, true),
-            showNetwork = p.getBoolean(K_NETWORK, true)
-        )
-    }
-
-    fun save(context: Context, s: TaskbarSettings) {
-        prefs(context).edit()
-            .putBoolean(K_SEARCH_PILL, s.showSearchPill)
-            .putBoolean(K_WIDGETS, s.showWidgets)
-            .putBoolean(K_CLOCK, s.showClock)
-            .putBoolean(K_BATTERY, s.showBattery)
-            .putBoolean(K_VOLUME, s.showVolume)
-            .putBoolean(K_NETWORK, s.showNetwork)
-            .apply()
     }
 }
 
@@ -224,10 +186,15 @@ fun bluebirdTaskbar(
         val wide = TaskbarAlignment.isWide()
         val leftAligned = TaskbarAlignment.leftActive()
 
+        // Settings → Personalization → Taskbar. Re-read as soon as something is changed there.
+        val itemsVersion = TaskbarItems.version
+        val items = remember(itemsVersion) { TaskbarItems.load(context) }
+
         val widgetsButton: @Composable () -> Unit = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (items.showWidgets) Row(verticalAlignment = Alignment.CenterVertically) {
                 TaskbarIconButton(
-                    iconRes = R.drawable.ic_taskbar_widgets,
+                    // Left-aligned, Widgets sits by the tray as the weather button, like Windows 11.
+                    iconRes = if (leftAligned) R.drawable.ic_taskbar_weather else R.drawable.ic_taskbar_widgets,
                     contentDescription = stringResource(R.string.widgets),
                     isActive = uiState.isWidgetsOpen,
                     isDark = isDark,
@@ -244,12 +211,29 @@ fun bluebirdTaskbar(
                 onClick = { viewModel.toggleStartMenu() }
             )
             Spacer(Modifier.width(6.dp))
-            SearchPill(
-                isDark = isDark,
-                onClick = { viewModel.toggleSearch() },
-                onWeatherClick = { viewModel.toggleWidgets() }
-            )
-            Spacer(Modifier.width(6.dp))
+            when (items.searchStyle) {
+                TaskbarSearchStyle.BOX -> SearchPill(
+                    isDark = isDark,
+                    onClick = { viewModel.toggleSearch() },
+                    // Left-aligned, the weather button is already on the right of the bar.
+                    onWeatherClick = if (items.showWidgets && !leftAligned) ({ viewModel.toggleWidgets() }) else null
+                )
+                TaskbarSearchStyle.ICON_AND_LABEL -> SearchLabelButton(
+                    isDark = isDark,
+                    isActive = uiState.isSearchOpen,
+                    onClick = { viewModel.toggleSearch() }
+                )
+                TaskbarSearchStyle.ICON -> TaskbarIconButton(
+                    iconRes = R.drawable.ic_taskbar_search,
+                    contentDescription = stringResource(R.string.search),
+                    isActive = uiState.isSearchOpen,
+                    isDark = isDark,
+                    onClick = { viewModel.toggleSearch() },
+                    iconSize = iconSize
+                )
+                TaskbarSearchStyle.HIDDEN -> Unit
+            }
+            if (items.searchStyle != TaskbarSearchStyle.HIDDEN) Spacer(Modifier.width(6.dp))
         }
         val strip: @Composable (Modifier) -> Unit = { m ->
             TaskbarWindowStrip(
@@ -266,7 +250,7 @@ fun bluebirdTaskbar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                TaskbarIconButton(
+                if (items.showDesktopButton) TaskbarIconButton(
                     iconRes = R.drawable.ic_taskbar_show_desktop,
                     contentDescription = if (desktopIconsVisible) stringResource(R.string.hide_desktop_icons) else stringResource(R.string.show_desktop_icons),
                     isDark = isDark,
@@ -279,7 +263,7 @@ fun bluebirdTaskbar(
                 )
                 SystemTray(
                     uiState = uiState,
-                    settings = TaskbarSettings(),
+                    settings = items,
                     isDark = isDark,
                     onClickActionCenter = { viewModel.toggleActionCenter() },
                     onClickCalendar = { viewModel.toggleCalendar() }
@@ -308,12 +292,13 @@ fun bluebirdTaskbar(
                 end = { tray() }
             )
         } else {
-            // Portrait phones (unchanged), and Windows 11 "Left": Start comes first, Widgets moves to Action Center.
+            // Portrait phones (unchanged), and Windows 11 "Left": Start comes first, Widgets goes to the right.
             Row(modifier = barModifier, verticalAlignment = Alignment.CenterVertically) {
                 if (!leftAligned) widgetsButton()
                 startAndSearch()
                 strip(Modifier.weight(1f))
                 Spacer(Modifier.width(6.dp))
+                if (leftAligned) widgetsButton()
                 tray()
             }
         }
@@ -473,7 +458,7 @@ private fun StartLogo(description: String, modifier: Modifier = Modifier) {
 // Search Pill
 // ─────────────────────────────────────────────────────────────────────────────
 @Composable
-private fun SearchPill(isDark: Boolean, onClick: () -> Unit, onWeatherClick: () -> Unit) {
+private fun SearchPill(isDark: Boolean, onClick: () -> Unit, onWeatherClick: (() -> Unit)?) {
     val metrics = LocalTaskbarMetrics.current
     var pressed by remember { mutableStateOf(false) }
     val bgColor = if (isDark) {
@@ -504,13 +489,34 @@ private fun SearchPill(isDark: Boolean, onClick: () -> Unit, onWeatherClick: () 
         Text(stringResource(R.string.search), color = mutedText, fontSize = 12.sp)
         Spacer(Modifier.weight(1f))
         // Weather icon inside the bar (like Windows' search highlights) — opens the widgets panel.
-        Image(
+        if (onWeatherClick != null) Image(
             painter = painterResource(id = R.drawable.ic_taskbar_weather),
             contentDescription = stringResource(R.string.weather),
             modifier = Modifier
                 .size(20.dp)
                 .pointerInput(Unit) { detectTapGestures(onTap = { onWeatherClick() }) }
         )
+    }
+}
+
+/** "Search icon and label": the magnifier and the word, without the box. */
+@Composable
+private fun SearchLabelButton(isDark: Boolean, isActive: Boolean, onClick: () -> Unit) {
+    val metrics = LocalTaskbarMetrics.current
+    val textColor = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
+    val hoverBg = if (isDark) bluebirdColors.HoverBg else bluebirdColors.HoverBgLight
+    Row(
+        modifier = Modifier
+            .height(metrics.buttonDp.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (isActive) hoverBg else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Image(painterResource(R.drawable.ic_taskbar_search), contentDescription = null, modifier = Modifier.size(metrics.searchIconDp.dp))
+        Text(stringResource(R.string.search), color = textColor, fontSize = 12.sp, maxLines = 1)
     }
 }
 
@@ -834,6 +840,22 @@ private fun SystemTray(
                     Icon(imageVector = FluentIcon.Battery10, contentDescription = stringResource(R.string.battery), tint = textColor,
                         modifier = Modifier.size(metrics.trayIconDp.dp))
                 }
+            }
+        }
+
+        // With all three hidden, a chevron keeps Action Center reachable.
+        if (!settings.showNetwork && !settings.showVolume && !settings.showBattery) {
+            Box(
+                Modifier
+                    .size(metrics.buttonDp.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onClickActionCenter),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    FluentIcon.ArrowUpward, contentDescription = "Quick settings",
+                    tint = textColor, modifier = Modifier.size(metrics.trayIconDp.dp)
+                )
             }
         }
 

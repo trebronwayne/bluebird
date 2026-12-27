@@ -34,6 +34,60 @@ object TaskbarAlignment {
     fun leftActive(): Boolean = isWide() && isLeft(LocalContext.current)
 }
 
+/** How Search appears on the taskbar. [label] is the Windows 11 wording. */
+enum class TaskbarSearchStyle(val label: String) {
+    HIDDEN("Hide"),
+    ICON("Search icon only"),
+    ICON_AND_LABEL("Search icon and label"),
+    BOX("Search box")
+}
+
+/** Which buttons and tray icons the taskbar shows. The defaults are the taskbar as it always was. */
+data class TaskbarSettings(
+    val searchStyle: TaskbarSearchStyle = TaskbarSearchStyle.BOX,
+    val showWidgets: Boolean = true,
+    val showDesktopButton: Boolean = true,
+    val showClock: Boolean = true,
+    val showBattery: Boolean = true,
+    val showVolume: Boolean = true,
+    val showNetwork: Boolean = true
+)
+
+object TaskbarItems {
+    /** Bumps on every change so the taskbar redraws at once. */
+    var version by mutableStateOf(0)
+        private set
+
+    private fun prefs(c: Context) = c.getSharedPreferences("taskbar_settings", Context.MODE_PRIVATE)
+
+    fun load(c: Context): TaskbarSettings {
+        val p = prefs(c)
+        val style = p.getString("searchStyle", null)
+        return TaskbarSettings(
+            searchStyle = TaskbarSearchStyle.entries.firstOrNull { it.name == style } ?: TaskbarSearchStyle.BOX,
+            showWidgets = p.getBoolean("showWidgets", true),
+            showDesktopButton = p.getBoolean("showDesktopButton", true),
+            showClock = p.getBoolean("showClock", true),
+            showBattery = p.getBoolean("showBattery", true),
+            showVolume = p.getBoolean("showVolume", true),
+            showNetwork = p.getBoolean("showNetwork", true)
+        )
+    }
+
+    fun save(c: Context, s: TaskbarSettings) {
+        prefs(c).edit()
+            .putString("searchStyle", s.searchStyle.name)
+            .putBoolean("showWidgets", s.showWidgets)
+            .putBoolean("showDesktopButton", s.showDesktopButton)
+            .putBoolean("showClock", s.showClock)
+            .putBoolean("showBattery", s.showBattery)
+            .putBoolean("showVolume", s.showVolume)
+            .putBoolean("showNetwork", s.showNetwork)
+            .apply()
+        version++
+    }
+}
+
 /** [start] and [end] stick to the edges; [center] is centred on the screen unless that would overlap them. */
 @Composable
 internal fun CenteredBar(
