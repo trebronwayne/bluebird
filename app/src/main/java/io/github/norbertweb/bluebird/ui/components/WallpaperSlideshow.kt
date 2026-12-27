@@ -43,17 +43,19 @@ internal fun <T> nextInRotation(items: List<T>, current: T): T? {
 fun advanceWallpaperIfDue(
     prefs: DesktopPreferences,
     mode: DesktopWallpaperMode,
-    nowMs: Long = System.currentTimeMillis()
+    nowMs: Long = System.currentTimeMillis(),
+    /** "Next desktop background": change now, without waiting for the interval. */
+    force: Boolean = false
 ): Boolean {
     if (!prefs.wallpaperSlideshow) return false
 
     val last = prefs.wallpaperLastChangeMs
     // Clock not started yet, or the phone's clock was set back: start counting from now.
-    if (last <= 0L || nowMs < last) {
+    if (!force && (last <= 0L || nowMs < last)) {
         prefs.wallpaperLastChangeMs = nowMs
         return false
     }
-    if (nowMs - last < prefs.wallpaperSlideshowMinutes * 60_000L) return false
+    if (!force && nowMs - last < prefs.wallpaperSlideshowMinutes * 60_000L) return false
 
     val moved = when (mode) {
         DesktopWallpaperMode.APPARENT -> {

@@ -548,6 +548,17 @@ enum class DesktopItemType {
 enum class DesktopIconSize { SMALL, MEDIUM, LARGE }
 enum class DesktopSortMode { NONE, NAME, DATE_MODIFIED, TYPE, SIZE }
 
+private fun sortDesktopItems(items: List<DesktopFileInfo>, mode: DesktopSortMode, ascending: Boolean): List<DesktopFileInfo> {
+    val sorted = when (mode) {
+        DesktopSortMode.NAME          -> items.sortedWith(compareBy<DesktopFileInfo> { it.name.lowercase(java.util.Locale.ROOT) }.thenBy { it.id })
+        DesktopSortMode.DATE_MODIFIED -> items.sortedBy { it.file.lastModified() }
+        DesktopSortMode.TYPE          -> items.sortedWith(compareBy<DesktopFileInfo> { it.file.extension.lowercase(java.util.Locale.ROOT) }.thenBy { it.name.lowercase(java.util.Locale.ROOT) }.thenBy { it.id })
+        DesktopSortMode.SIZE          -> items.sortedBy { it.file.length() }
+        DesktopSortMode.NONE          -> return items
+    }
+    return if (ascending) sorted else sorted.reversed()
+}
+
 data class InlineRenameState(
     val targetId: String,
     val initialName: String        // FIX: immutable initial — never updated by keystrokes
@@ -1675,6 +1686,12 @@ fun Desktop(
         var desktopLayerCoords  by remember { mutableStateOf<LayoutCoordinates?>(null) }
         var iconCtxTarget       by remember { mutableStateOf<DesktopFileInfo?>(null) }
         var iconCtxOffset       by remember { mutableStateOf(Offset.Zero) }
+        // The last thing deleted from the desktop, for "Undo Delete" (Ctrl+Z).
+        var lastDeletedPaths    by remember { mutableStateOf(emptySet<String>()) }
+        fun undoLastDelete() {
+            lastDeletedPaths.forEach { viewModel.restoreFromRecycleBinByOriginalPath(it) }
+            lastDeletedPaths = emptySet()
+        }
 
         // ── FIX: InlineRenameState.initialName is now truly immutable ──
         // The live text lives entirely inside DesktopIcon's local state.
@@ -1990,14 +2007,7 @@ fun Desktop(
                         .thenBy { it.id }
                 )
             } else {
-                val s = when (sortMode) {
-                    DesktopSortMode.NAME          -> items.sortedWith(compareBy<DesktopFileInfo> { it.name.lowercase(java.util.Locale.ROOT) }.thenBy { it.id })
-                    DesktopSortMode.DATE_MODIFIED -> items.sortedBy { it.file.lastModified() }
-                    DesktopSortMode.TYPE          -> items.sortedWith(compareBy<DesktopFileInfo> { it.file.extension.lowercase(java.util.Locale.ROOT) }.thenBy { it.name.lowercase(java.util.Locale.ROOT) }.thenBy { it.id })
-                    DesktopSortMode.SIZE          -> items.sortedBy { it.file.length() }
-                    DesktopSortMode.NONE          -> items  // unreachable, handled above
-                }
-                if (sortAscending) s else s.reversed()
+                sortDesktopItems(items, sortMode, sortAscending)
             }
         }
 
@@ -2170,7 +2180,23 @@ fun Desktop(
                 .onKeyEvent { event ->
                     ctrlMouseSelection = event.nativeKeyEvent.isCtrlPressed
                     shiftMouseSelection = event.nativeKeyEvent.isShiftPressed
-                    false
+                    // The shortcuts the desktop menu shows.
+                    val key = event.nativeKeyEvent
+                    var handled = false
+                    if (key.action == android.view.KeyEvent.ACTION_DOWN && key.isCtrlPressed && inlineRename == null) {
+                        val size = if (!key.isShiftPressed) null else when (key.keyCode) {
+                            android.view.KeyEvent.KEYCODE_2 -> DesktopIconSize.LARGE
+                            android.view.KeyEvent.KEYCODE_3 -> DesktopIconSize.MEDIUM
+                            android.view.KeyEvent.KEYCODE_4 -> DesktopIconSize.SMALL
+                            else -> null
+                        }
+                        if (size != null) {
+                            iconSize = size; prefs.iconSize = size; handled = true
+                        } else if (key.keyCode == android.view.KeyEvent.KEYCODE_Z && lastDeletedPaths.isNotEmpty()) {
+                            undoLastDelete(); handled = true
+                        }
+                    }
+                    handled
                 }
                 // Only watches (Initial pass, nothing is consumed) so the wallpaper button knows when
                 // the desktop was last touched.
@@ -2949,12 +2975,6 @@ fun Desktop(
                     sortMode            = sortMode,
                     sortAscending       = sortAscending,
                     onSortChange        = { m, a ->
-                        // Defense in depth: the menu already disables/dims "Sort by" unless
-                        // Auto arrange is on (see bluebirdDesktopContextMenu), but guard the
-                        // actual state change too so sort can never silently take effect
-                        // while manual free-form placement (Auto arrange off) owns icon
-                        // positions — sort order only has an effect once Auto arrange is
-                        // the one deciding where icons go.
                         if (autoArrange) {
                             sortMode = m; sortAscending = a
                             prefs.sortMode = m; prefs.sortAscending = a
@@ -2964,6 +2984,24 @@ fun Desktop(
                             // so it correctly stays None on the next launch too, rather than
                             // being indistinguishable from "never touched".)
                             layoutPrefsStore.edit().putBoolean("user_set_sort", true).apply()
+                        } else {
+                            // Auto arrange off: line the icons up in the chosen order once. They stay
+                            // free to move afterwards, so the sort is not saved as a live setting.
+                            sortAscending = a; prefs.sortAscending = a
+                            if (m != DesktopSortMode.NONE && desktopGeometryReady) {
+                                val taken = mutableSetOf<Pair<Int, Int>>()
+                                sortDesktopItems(items, m, a).forEachIndexed { idx, item ->
+                                    val pos = autoGridPos(
+                                        idx, workspaceRows, workspaceCols,
+                                        cellWPx, cellHPx, padLeftPx, padTopPx, taken
+                                    )
+                                    if (pos != null) {
+                                        taken.add(posToCell(pos, cellWPx, cellHPx, padLeftPx, padTopPx, workspaceCols, workspaceRows))
+                                        persistManualPosition(item.id, pos)
+                                    }
+                                }
+                                prefs.saveCustomPositions(customPositions)
+                            }
                         }
                         showDesktopCtx = false
                     },
@@ -3052,7 +3090,19 @@ fun Desktop(
                         showDesktopCtx = false
                     },
                     onDisplaySettings   = { viewModel.openWindow(LauncherScreen.SETTINGS); showDesktopCtx = false },
-                    onDismiss           = { showDesktopCtx = false }
+                    onDismiss           = { showDesktopCtx = false },
+                    // Only offered while Settings → Personalization → Background has Slideshow on
+                    // (a live wallpaper covers the slideshow, so not then either).
+                    onNextBackground    = if (prefs.wallpaperSlideshow &&
+                        vmUiState.backgroundEffects.liveWallpaper == LiveWallpaperType.NONE
+                    ) ({
+                        advanceWallpaperIfDue(prefs, wallpaperMode, force = true)
+                        showDesktopCtx = false
+                    }) else null,
+                    onUndoDelete        = if (vmUiState.recycleBinItems.any { it.originalPath in lastDeletedPaths }) ({
+                        undoLastDelete()
+                        showDesktopCtx = false
+                    }) else null
                 )
             }
 
@@ -3211,6 +3261,7 @@ fun Desktop(
                             .mapNotNull { id -> items.find { it.id == id }?.file }
                             .ifEmpty { listOf(target.file) }
                         toDelete.forEach { viewModel.deleteToRecycleBin(it.absolutePath) }
+                        lastDeletedPaths = toDelete.map { it.absolutePath }.toSet()
                         val label = if (toDelete.size == 1) "Deleted \"${toDelete[0].name}\"" else "Deleted ${toDelete.size} items"
                         viewModel.showUndoAction(label) {
                             toDelete.forEach { viewModel.restoreFromRecycleBinByOriginalPath(it.absolutePath) }
@@ -3740,7 +3791,8 @@ private class ClickAnchoredMenuPosition(
  *  would overflow the screen's right edge, matching real Windows 11 submenu behavior. */
 private class FlyoutMenuPosition(
     private val parentRowWindowBounds: IntRect,
-    private val marginPx: Int
+    private val marginPx: Int,
+    private val overlapPx: Int
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -3748,9 +3800,10 @@ private class FlyoutMenuPosition(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize
     ): IntOffset {
-        var x = parentRowWindowBounds.right
+        // Windows overlaps a submenu onto its parent by a few pixels.
+        var x = parentRowWindowBounds.right - overlapPx
         if (x + popupContentSize.width > windowSize.width - marginPx) {
-            x = (parentRowWindowBounds.left - popupContentSize.width).coerceAtLeast(marginPx)
+            x = (parentRowWindowBounds.left - popupContentSize.width + overlapPx).coerceAtLeast(marginPx)
         }
         var y = parentRowWindowBounds.top
         if (y + popupContentSize.height > windowSize.height - marginPx) {
@@ -3839,45 +3892,36 @@ private fun bluebirdMenuPopup(
  *  positioned beside the row's own real on-screen bounds instead of expanding inline. */
 @Composable
 private fun bluebirdFlyoutRow(
+    c: Win11CtxColors,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
-    tc: Color,
-    tcDim: Color,
     isOpen: Boolean,
-    // FIX (sort-by gating): a flyout row can now be disabled entirely — used by
-    // "Sort by" so it only works while Auto arrange is on (it controls the order
-    // Auto arrange lays icons out in, so it's meaningless with Auto arrange off
-    // and icons sitting at free-form manual positions).
-    // Disabled rows are dimmed, don't toggle their flyout, and any already-open
-    // flyout is force-closed by the caller (see bluebirdDesktopContextMenu).
-    enabled: Boolean = true,
     onToggle: () -> Unit,
     onCloseFlyout: () -> Unit,
     submenuContent: @Composable () -> Unit
 ) {
     val view = LocalView.current
+    val overlapPx = with(LocalDensity.current) { 6.dp.roundToPx() }
     var rowWindowBounds by remember { mutableStateOf(IntRect.Zero) }
     Box(
-        Modifier
-            .alpha(if (enabled) 1f else 0.4f)
-            .onGloballyPositioned { coords ->
-                val p = coords.trueScreenPosition(view)
-                rowWindowBounds = IntRect(
-                    p.x.roundToInt(), p.y.roundToInt(),
-                    p.x.roundToInt() + coords.size.width, p.y.roundToInt() + coords.size.height
-                )
-            }
+        Modifier.onGloballyPositioned { coords ->
+            val p = coords.trueScreenPosition(view)
+            rowWindowBounds = IntRect(
+                p.x.roundToInt(), p.y.roundToInt(),
+                p.x.roundToInt() + coords.size.width, p.y.roundToInt() + coords.size.height
+            )
+        }
     ) {
-        W11CtxRow(icon, label, tc, tcDim, hasArrow = true, enabled = enabled) { if (enabled) onToggle() }
+        Win11CtxItem(c, label, icon = icon, chevron = true, selected = isOpen, onClick = onToggle)
     }
     // FIX (stray copy of the flyout in the top-left corner): rowWindowBounds starts as IntRect.Zero
     // and only gets its real value after the row has been laid out. A flyout placed against the
     // empty rect lands at (0,0) and is clamped to the top-left corner of the screen. Wait for a
     // measured row before showing it, so the flyout can only ever appear beside its own row.
     val rowMeasured = rowWindowBounds.width > 0 && rowWindowBounds.height > 0
-    if (isOpen && enabled && rowMeasured) {
+    if (isOpen && rowMeasured) {
         HostedPopup(
-            popupPositionProvider = remember(rowWindowBounds) { FlyoutMenuPosition(rowWindowBounds, marginPx = 12) },
+            popupPositionProvider = remember(rowWindowBounds) { FlyoutMenuPosition(rowWindowBounds, marginPx = 12, overlapPx = overlapPx) },
             onDismissRequest = onCloseFlyout,
             focusable = false
         ) {
@@ -3913,129 +3957,111 @@ fun bluebirdDesktopContextMenu(
     onAddAppsWizard: () -> Unit = {},
     onPersonalize: () -> Unit,
     onDisplaySettings: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** Non-null only while the wallpaper slideshow is on; the row is hidden otherwise. */
+    onNextBackground: (() -> Unit)? = null,
+    /** Non-null only while there is a desktop delete that can be undone. */
+    onUndoDelete: (() -> Unit)? = null
 ) {
-    val menuW    = 210
-    // FIX (theme): was desktopSurfaceFill/desktopSurfaceBorder + 8dp corners — now the
-    // exact same fill/border tokens and 12dp corner radius as StartMenu()'s own panel,
-    // so the desktop context menu reads as the same surface as Start.
-    val bg       = bluebirdMenuSurfaceColor(isDark)
-    val borderClr = bluebirdMenuBorderColor(isDark)
-    val corner   = bluebirdMenuCorner
-    val tc       = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-    val tcDim    = tc.copy(alpha = 0.62f)
-    val divColor = strongMenuDivider(isDark)
-    val accent   = DS.accentStart
-
+    val c = win11CtxColors(isDark)
+    val g = remember(c) { Win11Glyphs(c) }
     var openSub by remember { mutableStateOf<String?>(null) }
-
-    // FIX (sort-by gating): if Auto arrange gets turned off while the Sort by
-    // flyout happens to be open, force it closed instead of leaving a now-inert
-    // flyout open. (Sort by only works while Auto arrange is ON in this app —
-    // it controls the order Auto arrange lays icons out in; with Auto arrange
-    // off, icons sit at their free-form manual positions and a sort order has
-    // nothing to apply to.)
-    LaunchedEffect(autoArrange) {
-        if (!autoArrange && openSub == "sort") openSub = null
-    }
+    var showMore by remember { mutableStateOf(false) }
+    fun toggle(name: String) { openSub = if (openSub == name) null else name }
 
     bluebirdMenuPopup(clickWindowPos = offset, onDismiss = onDismiss) {
-        Surface(
-            modifier        = Modifier.width(menuW.dp).menuHaze(isDark, corner),
-            shape           = corner,
-            color           = bg,
-            shadowElevation = menuElevation(),
-            border          = BorderStroke(1.dp, borderClr)
-        ) {
-            Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Win11CtxSurface(c) {
+            if (showMore) {
+                // Classic menu: text only.
+                Win11CtxItem(c, stringResource(R.string.common_refresh), shortcut = "F5") { onRefresh(); onDismiss() }
+                Win11CtxItem(c, stringResource(R.string.paste), enabled = hasPaste) { onPaste(); onDismiss() }
+                Win11CtxDivider(c)
+                Win11CtxItem(c, stringResource(R.string.folder)) { onNewFolder(); onDismiss() }
+                Win11CtxItem(c, stringResource(R.string.shortcut)) { onNewShortcut(); onDismiss() }
+                Win11CtxItem(c, stringResource(R.string.text_document)) { onNewTextFile(); onDismiss() }
+                Win11CtxDivider(c)
+                Win11CtxItem(c, ui("Personalize")) { onPersonalize(); onDismiss() }
+            } else {
                 bluebirdFlyoutRow(
-                    icon = FluentIcon.Grid, label = stringResource(R.string.view), tc = tc, tcDim = tcDim,
+                    c, g.view, stringResource(R.string.view),
                     isOpen = openSub == "view",
-                    onToggle = { openSub = if (openSub == "view") null else "view" },
+                    onToggle = { toggle("view") },
                     onCloseFlyout = { openSub = null }
                 ) {
-                    Surface(
-                        modifier = Modifier.width(190.dp).menuHaze(isDark, corner), shape = corner, color = bg,
-                        shadowElevation = menuElevation(), border = BorderStroke(1.dp, borderClr)
-                    ) {
-                        Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            W11SubRow(stringResource(R.string.large_icons),  viewMode == DesktopIconSize.LARGE,  tc, accent) { onViewChange(DesktopIconSize.LARGE) }
-                            W11SubRow(stringResource(R.string.medium_icons), viewMode == DesktopIconSize.MEDIUM, tc, accent) { onViewChange(DesktopIconSize.MEDIUM) }
-                            W11SubRow(stringResource(R.string.small_icons),  viewMode == DesktopIconSize.SMALL,  tc, accent) { onViewChange(DesktopIconSize.SMALL) }
-                            W11CtxDivider(divColor)
-                            W11SubRow(stringResource(R.string.auto_arrange_icons),  autoArrange, tc, accent) { onAutoArrangeToggle(!autoArrange) }
-                            W11SubRow(stringResource(R.string.align_icons_to_grid), alignToGrid, tc, accent) { onAlignToGridToggle(!alignToGrid) }
-                            W11CtxDivider(divColor)
-                            W11SubRow(stringResource(R.string.show_desktop_icons), showIcons, tc, accent) { onShowIconsToggle(!showIcons) }
-                        }
+                    Win11CtxSurface(c, Win11Ctx.SubMenuWidth, rowGap = 0.dp) {
+                        Win11CtxOption(c, stringResource(R.string.large_icons), g.largeIcons, "Ctrl+Shift+2",
+                            dot = viewMode == DesktopIconSize.LARGE) { onViewChange(DesktopIconSize.LARGE) }
+                        Win11CtxOption(c, stringResource(R.string.medium_icons), g.mediumIcons, "Ctrl+Shift+3",
+                            dot = viewMode == DesktopIconSize.MEDIUM) { onViewChange(DesktopIconSize.MEDIUM) }
+                        Win11CtxOption(c, stringResource(R.string.small_icons), g.smallIcons, "Ctrl+Shift+4",
+                            dot = viewMode == DesktopIconSize.SMALL) { onViewChange(DesktopIconSize.SMALL) }
+                        Win11CtxDivider(c, 1.dp)
+                        Win11CtxOption(c, stringResource(R.string.auto_arrange_icons), g.autoArrange,
+                            check = autoArrange) { onAutoArrangeToggle(!autoArrange) }
+                        Win11CtxOption(c, stringResource(R.string.align_icons_to_grid), g.alignGrid,
+                            check = alignToGrid) { onAlignToGridToggle(!alignToGrid) }
+                        Win11CtxDivider(c, 1.dp)
+                        Win11CtxOption(c, stringResource(R.string.show_desktop_icons),
+                            check = showIcons) { onShowIconsToggle(!showIcons) }
                     }
                 }
 
-                // FIX: "Sort by" only makes sense — and only takes effect — while Auto
-                // arrange is ON: sort order controls what order Auto arrange lays icons
-                // out in. With Auto arrange off, icons sit exactly where the user put
-                // them (or where a new item was created), so a sort selection has
-                // nothing to apply to. Disabled (dimmed, non-interactive) rather than
-                // hidden, so the option's existence stays discoverable, matching how
-                // Windows dims unavailable context-menu entries instead of removing
-                // them outright.
+                // With Auto arrange off, choosing a sort lines the icons up once (as Windows does).
                 bluebirdFlyoutRow(
-                    icon = FluentIcon.ArrowSort, label = stringResource(R.string.sort_by), tc = tc, tcDim = tcDim,
+                    c, g.sortBy, stringResource(R.string.sort_by),
                     isOpen = openSub == "sort",
-                    enabled = autoArrange,
-                    onToggle = { openSub = if (openSub == "sort") null else "sort" },
+                    onToggle = { toggle("sort") },
                     onCloseFlyout = { openSub = null }
                 ) {
-                    Surface(
-                        modifier = Modifier.width(190.dp).menuHaze(isDark, corner), shape = corner, color = bg,
-                        shadowElevation = menuElevation(), border = BorderStroke(1.dp, borderClr)
-                    ) {
-                        Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            // "None" — the default, matching real Windows (sort isn't on until you
-                            // turn it on). Files stay exactly where created/pasted/dropped.
-                            W11SubRow("(None)",        sortMode == DesktopSortMode.NONE,          tc, accent) { onSortChange(DesktopSortMode.NONE,          sortAscending) }
-                            W11CtxDivider(divColor)
-                            W11SubRow(ui("Name"),          sortMode == DesktopSortMode.NAME,          tc, accent) { onSortChange(DesktopSortMode.NAME,          sortAscending) }
-                            W11SubRow(ui("Size"),          sortMode == DesktopSortMode.SIZE,          tc, accent) { onSortChange(DesktopSortMode.SIZE,          sortAscending) }
-                            W11SubRow(stringResource(R.string.item_type),     sortMode == DesktopSortMode.TYPE,          tc, accent) { onSortChange(DesktopSortMode.TYPE,          sortAscending) }
-                            W11SubRow(stringResource(R.string.date_modified), sortMode == DesktopSortMode.DATE_MODIFIED, tc, accent) { onSortChange(DesktopSortMode.DATE_MODIFIED, sortAscending) }
-                            W11CtxDivider(divColor)
-                            W11SubRow(stringResource(R.string.ascending),  sortAscending,  tc, accent) { onSortChange(sortMode, true) }
-                            W11SubRow(stringResource(R.string.descending), !sortAscending, tc, accent) { onSortChange(sortMode, false) }
-                        }
+                    Win11CtxSurface(c, Win11Ctx.SubMenuWidth, rowGap = 0.dp) {
+                        // "None" — the default: files stay exactly where created/pasted/dropped.
+                        Win11CtxOption(c, "(None)", dot = sortMode == DesktopSortMode.NONE) { onSortChange(DesktopSortMode.NONE, sortAscending) }
+                        Win11CtxDivider(c, 1.dp)
+                        Win11CtxOption(c, ui("Name"), dot = sortMode == DesktopSortMode.NAME) { onSortChange(DesktopSortMode.NAME, sortAscending) }
+                        Win11CtxOption(c, ui("Size"), dot = sortMode == DesktopSortMode.SIZE) { onSortChange(DesktopSortMode.SIZE, sortAscending) }
+                        Win11CtxOption(c, stringResource(R.string.item_type), dot = sortMode == DesktopSortMode.TYPE) { onSortChange(DesktopSortMode.TYPE, sortAscending) }
+                        Win11CtxOption(c, stringResource(R.string.date_modified), dot = sortMode == DesktopSortMode.DATE_MODIFIED) { onSortChange(DesktopSortMode.DATE_MODIFIED, sortAscending) }
+                        Win11CtxDivider(c, 1.dp)
+                        Win11CtxOption(c, stringResource(R.string.ascending), dot = sortAscending) { onSortChange(sortMode, true) }
+                        Win11CtxOption(c, stringResource(R.string.descending), dot = !sortAscending) { onSortChange(sortMode, false) }
                     }
                 }
 
-                W11CtxRow(FluentIcon.ArrowSync,      stringResource(R.string.common_refresh),          tc, tcDim) { onRefresh(); onDismiss() }
-                W11CtxDivider(divColor)
-                W11CtxRow(FluentIcon.ClipboardPaste, stringResource(R.string.paste),
-                    if (hasPaste) tc else tcDim, tcDim, enabled = hasPaste) { onPaste(); onDismiss() }
-                W11CtxDivider(divColor)
+                Win11CtxItem(c, stringResource(R.string.common_refresh)) { onRefresh(); onDismiss() }
+                Win11CtxDivider(c)
 
+                if (onNextBackground != null) {
+                    Win11CtxItem(c, ui("Next desktop background")) { onNextBackground(); onDismiss() }
+                }
+                if (hasPaste) {
+                    Win11CtxItem(c, stringResource(R.string.paste), icon = g.paste, shortcut = "Ctrl+V") { onPaste(); onDismiss() }
+                }
+                if (onUndoDelete != null) {
+                    Win11CtxItem(c, ui("Undo Delete"), icon = g.undo, shortcut = "Ctrl+Z") { onUndoDelete(); onDismiss() }
+                }
                 bluebirdFlyoutRow(
-                    icon = FluentIcon.Add, label = stringResource(R.string.new_label), tc = tc, tcDim = tcDim,
+                    c, g.newItem, ui("New item"),
                     isOpen = openSub == "new",
-                    onToggle = { openSub = if (openSub == "new") null else "new" },
+                    onToggle = { toggle("new") },
                     onCloseFlyout = { openSub = null }
                 ) {
-                    Surface(
-                        modifier = Modifier.width(220.dp).menuHaze(isDark, corner), shape = corner, color = bg,
-                        shadowElevation = menuElevation(), border = BorderStroke(1.dp, borderClr)
-                    ) {
-                        Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            W11SubRowIcon(FluentIcon.Folder,      stringResource(R.string.folder),                     Color(0xFFFFC107), tc) { onNewFolder();       onDismiss() }
-                            W11SubRowIcon(FluentIcon.Link,        stringResource(R.string.shortcut),              DS.accentStart, tc) { onNewShortcut();      onDismiss() }
-                            W11SubRowIcon(FluentIcon.Apps,        stringResource(R.string.add_installed_app_shortcut), Color(0xFF107C10), tc) { onAddAppShortcut();   onDismiss() }
-                            W11SubRowIcon(FluentIcon.Apps,        io.github.norbertweb.bluebird.i18n.ui("Add apps wizard…"), Color(0xFF0F6CBD), tc) { onAddAppsWizard(); onDismiss() }
-                            W11CtxDivider(divColor)
-                            W11SubRowIcon(FluentIcon.DocumentText, stringResource(R.string.text_document),              DS.accentStart, tc) { onNewTextFile();      onDismiss() }
-                        }
+                    Win11CtxSurface(c, Win11Ctx.SubMenuWidth) {
+                        Win11CtxItem(c, stringResource(R.string.folder), icon = FluentIcon.Folder) { onNewFolder(); onDismiss() }
+                        Win11CtxItem(c, stringResource(R.string.shortcut), icon = FluentIcon.Link) { onNewShortcut(); onDismiss() }
+                        Win11CtxItem(c, stringResource(R.string.add_installed_app_shortcut), icon = FluentIcon.Apps) { onAddAppShortcut(); onDismiss() }
+                        Win11CtxItem(c, ui("Add apps wizard…"), icon = FluentIcon.Apps) { onAddAppsWizard(); onDismiss() }
+                        Win11CtxDivider(c)
+                        Win11CtxItem(c, stringResource(R.string.text_document), icon = FluentIcon.DocumentText) { onNewTextFile(); onDismiss() }
                     }
                 }
 
-                W11CtxDivider(divColor)
-                W11CtxRow(FluentIcon.Desktop, stringResource(R.string.display_settings), tc, tcDim) { onDisplaySettings(); onDismiss() }
-                W11CtxRow(FluentIcon.Color, stringResource(R.string.personalise),      tc, tcDim) { onPersonalize(); onDismiss() }
+                Win11CtxDivider(c)
+                Win11CtxItem(c, stringResource(R.string.display_settings), icon = g.displaySettings) { onDisplaySettings(); onDismiss() }
+                Win11CtxItem(c, ui("Personalize"), icon = g.personalize) { onPersonalize(); onDismiss() }
+                Win11CtxDivider(c)
+                Win11CtxItem(c, ui("Show more options"), icon = g.showMore, shortcut = "Shift+F10") {
+                    openSub = null; showMore = true
+                }
             }
         }
     }
@@ -4066,70 +4092,48 @@ fun bluebirdIconContextMenu(
     onCreateShortcut: () -> Unit,
     onProperties: () -> Unit
 ) {
-    val menuW    = 220
-    // FIX (theme): matches StartMenu()'s own panel fill/border/corner exactly — see
-    // bluebirdMenuSurfaceColor/bluebirdMenuBorderColor/bluebirdMenuCorner above.
-    val bg       = bluebirdMenuSurfaceColor(isDark)
-    val borderClr = bluebirdMenuBorderColor(isDark)
-    val corner   = bluebirdMenuCorner
-    val tc       = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-    val tcDim    = tc.copy(alpha = 0.62f)
-    val divColor = strongMenuDivider(isDark)
-    val danger   = Color(0xFFE81123)
-
+    val c = win11CtxColors(isDark)
     var openSub by remember { mutableStateOf<String?>(null) }
 
     bluebirdMenuPopup(clickWindowPos = offset, onDismiss = onDismiss) {
-        Surface(
-            modifier        = Modifier.width(menuW.dp).menuHaze(isDark, corner),
-            shape           = corner,
-            color           = bg,
-            shadowElevation = menuElevation(),
-            border          = BorderStroke(1.dp, borderClr)
-        ) {
-            Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Win11CtxSurface(c) {
                 // Quick action row
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment     = Alignment.CenterVertically
                 ) {
-                    W11QuickAction(FluentIcon.Cut,             stringResource(R.string.cut),    tc)     { onCut();    onDismiss() }
-                    W11QuickAction(FluentIcon.Copy,            stringResource(R.string.copy),   tc)     { onCopy();   onDismiss() }
-                    W11QuickAction(FluentIcon.Rename, stringResource(R.string.rename), tc)     { onRename(); onDismiss() }
-                    W11QuickAction(FluentIcon.Share,                  stringResource(R.string.share),  tc)     { onShare();  onDismiss() }
-                    W11QuickAction(FluentIcon.Delete,                 stringResource(R.string.delete), danger) { onDelete(); onDismiss() }
+                    W11QuickAction(FluentIcon.Cut,             stringResource(R.string.cut),    c.text)     { onCut();    onDismiss() }
+                    W11QuickAction(FluentIcon.Copy,            stringResource(R.string.copy),   c.text)     { onCopy();   onDismiss() }
+                    W11QuickAction(FluentIcon.Rename, stringResource(R.string.rename), c.text)     { onRename(); onDismiss() }
+                    W11QuickAction(FluentIcon.Share,                  stringResource(R.string.share),  c.text)     { onShare();  onDismiss() }
+                    W11QuickAction(FluentIcon.Delete,                 stringResource(R.string.delete), c.danger) { onDelete(); onDismiss() }
                 }
 
-                W11CtxDivider(divColor)
-                W11CtxRow(FluentIcon.Open, stringResource(R.string.open), tc, tcDim, isBold = true) { onOpen(); onDismiss() }
+                Win11CtxDivider(c)
+                Win11CtxItem(c, stringResource(R.string.open), icon = FluentIcon.Open, bold = true) { onOpen(); onDismiss() }
                 if (item.type == DesktopItemType.APP_SHORTCUT) {
                     val infoCtx = androidx.compose.ui.platform.LocalContext.current
                     val infoPkg = item.packageName
                     if (infoPkg != null && remember(infoPkg) { AppActions.isInstalledAndroidApp(infoCtx, infoPkg) }) {
-                        W11CtxRow(FluentIcon.Info, stringResource(R.string.app_info), tc, tcDim) {
+                        Win11CtxItem(c, stringResource(R.string.app_info), icon = FluentIcon.Info) {
                             AppActions.openAppInfo(infoCtx, infoPkg); onDismiss()
                         }
                     }
                 }
 
                 if (item.type == DesktopItemType.FOLDER && onPaste != null) {
-                    W11CtxRow(FluentIcon.ClipboardPaste, stringResource(R.string.paste), tc, tcDim) { onPaste(); onDismiss() }
+                    Win11CtxItem(c, stringResource(R.string.paste), icon = FluentIcon.ClipboardPaste) { onPaste(); onDismiss() }
                 }
 
                 bluebirdFlyoutRow(
-                    icon = FluentIcon.Apps, label = stringResource(R.string.open_with), tc = tc, tcDim = tcDim,
+                    c, FluentIcon.Apps, stringResource(R.string.open_with),
                     isOpen = openSub == "openwith",
                     onToggle = { openSub = if (openSub == "openwith") null else "openwith" },
                     onCloseFlyout = { openSub = null }
                 ) {
-                    Surface(
-                        modifier = Modifier.width(190.dp).menuHaze(isDark, corner), shape = corner, color = bg,
-                        shadowElevation = menuElevation(), border = BorderStroke(1.dp, borderClr)
-                    ) {
-                        Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            W11SubRowIcon(FluentIcon.Open, stringResource(R.string.choose_app), tc.copy(0.8f), tc) { onOpenWith(); onDismiss() }
-                        }
+                    Win11CtxSurface(c, Win11Ctx.SubMenuWidth) {
+                        Win11CtxItem(c, stringResource(R.string.choose_app), icon = FluentIcon.Open) { onOpenWith(); onDismiss() }
                     }
                 }
 
@@ -4139,10 +4143,10 @@ fun bluebirdIconContextMenu(
                     val pinCtx = androidx.compose.ui.platform.LocalContext.current
                     val pinVersion = StartPinnedItems.version
                     val pinned = remember(item.file.absolutePath, pinVersion) { StartPinnedItems.isPinned(pinCtx, item.file) }
-                    W11CtxRow(
-                        FluentIcon.Pin,
+                    Win11CtxItem(
+                        c,
                         if (pinned) stringResource(R.string.unpin_from_start) else stringResource(R.string.pin_to_start),
-                        tc, tcDim
+                        icon = FluentIcon.Pin
                     ) {
                         if (pinned) StartPinnedItems.unpin(pinCtx, item.file) else StartPinnedItems.pin(pinCtx, item.file)
                         onDismiss()
@@ -4150,14 +4154,14 @@ fun bluebirdIconContextMenu(
                 }
 
                 if (item.type == DesktopItemType.APP_SHORTCUT) {
-                    W11CtxRow(FluentIcon.FolderOpen, stringResource(R.string.open_file_location), tc, tcDim) { onOpenFileLocation(); onDismiss() }
+                    Win11CtxItem(c, stringResource(R.string.open_file_location), icon = FluentIcon.FolderOpen) { onOpenFileLocation(); onDismiss() }
 
                     // Installed Android apps: system "App info" page and uninstall.
                     val appCtx = androidx.compose.ui.platform.LocalContext.current
                     val appPkg = item.packageName
                     if (appPkg != null && remember(appPkg) { AppActions.isInstalledAndroidApp(appCtx, appPkg) }) {
                         if (remember(appPkg) { AppActions.canUninstall(appCtx, appPkg) }) {
-                            W11CtxRow(FluentIcon.Delete, stringResource(R.string.program_uninstall), danger, tcDim) {
+                            Win11CtxItem(c, stringResource(R.string.program_uninstall), icon = FluentIcon.Delete, color = c.danger) {
                                 AppActions.requestUninstall(appCtx, appPkg); onDismiss()
                             }
                         }
@@ -4166,122 +4170,22 @@ fun bluebirdIconContextMenu(
 
                 // "Set as wallpaper" — only for image files
                 if (onSetAsWallpaper != null) {
-                    W11CtxDivider(divColor)
-                    W11CtxRow(FluentIcon.ImageMultiple, stringResource(R.string.set_as_wallpaper), tc, tcDim) { onSetAsWallpaper(); onDismiss() }
+                    Win11CtxDivider(c)
+                    Win11CtxItem(c, stringResource(R.string.set_as_wallpaper), icon = FluentIcon.ImageMultiple) { onSetAsWallpaper(); onDismiss() }
                 }
 
-                W11CtxDivider(divColor)
-                W11CtxRow(FluentIcon.Link,   stringResource(R.string.create_shortcut_2), tc,     tcDim) { onCreateShortcut(); onDismiss() }
-                W11CtxRow(FluentIcon.Delete, stringResource(R.string.delete),          danger, tcDim) { onDelete();         onDismiss() }
-                W11CtxDivider(divColor)
-                W11CtxRow(FluentIcon.Info,   stringResource(R.string.properties),      tc,     tcDim) { onProperties();     onDismiss() }
-            }
+                Win11CtxDivider(c)
+                Win11CtxItem(c, stringResource(R.string.create_shortcut_2), icon = FluentIcon.Link) { onCreateShortcut(); onDismiss() }
+                Win11CtxItem(c, stringResource(R.string.delete), icon = FluentIcon.Delete, color = c.danger) { onDelete();         onDismiss() }
+                Win11CtxDivider(c)
+                Win11CtxItem(c, stringResource(R.string.properties), icon = FluentIcon.Info) { onProperties();     onDismiss() }
         }
     }
 }
 
 // ─────────────────────────────────────────────────────────────────
-// Context menu primitives
+// Context menu primitives (rows, dividers and glyphs are in Win11DesktopMenu.kt)
 // ─────────────────────────────────────────────────────────────────
-@Composable
-private fun W11CtxRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    tc: Color,
-    tcDim: Color,
-    hasArrow: Boolean = false,
-    isBold: Boolean   = false,
-    enabled: Boolean  = true,
-    onClick: () -> Unit
-) {
-    var isHovered by remember { mutableStateOf(false) }
-    // Windows 11 menu row: the highlight is a 4 dp rounded pill inset from the menu edge (the
-    // menu itself adds the 4 dp inset), subtle fill, 13 sp label, 16 dp icon.
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.4f)
-            .clip(RoundedCornerShape(4.dp))
-            .background(if (isHovered) tc.copy(0.16f) else Color.Transparent)
-            .pointerInput(enabled) {
-                if (enabled) detectTapGestures(
-                    onPress = { isHovered = true; tryAwaitRelease(); isHovered = false },
-                    onTap   = { onClick() }
-                )
-            }
-            .padding(horizontal = 10.dp)
-            .heightIn(min = 36.dp),
-        verticalAlignment     = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(imageVector = icon, contentDescription = null, tint = tc, modifier = Modifier.size(16.dp))
-        Text(label, color = tc, fontSize = 13.sp,
-            fontWeight = if (isBold) FontWeight.Bold else FontWeight.Medium,
-            modifier = Modifier.weight(1f), maxLines = 1)
-        if (hasArrow) Icon(imageVector = FluentIcon.ChevronRight, contentDescription = null, tint = tcDim, modifier = Modifier.size(14.dp))
-    }
-}
-
-@Composable
-private fun W11SubRow(
-    label: String,
-    isActive: Boolean,
-    tc: Color,
-    accent: Color,
-    onClick: () -> Unit
-) {
-    var isHovered by remember { mutableStateOf(false) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(if (isHovered) tc.copy(0.14f) else Color.Transparent)
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onPress = { isHovered = true; tryAwaitRelease(); isHovered = false },
-                    onTap   = { onClick() }
-                )
-            }
-            .padding(start = 34.dp, end = 12.dp)
-            .height(28.dp),
-        verticalAlignment     = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (isActive) Icon(imageVector = FluentIcon.Checkmark, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
-        else          Spacer(Modifier.size(13.dp))
-        Text(label, color = tc, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-    }
-}
-
-@Composable
-private fun W11SubRowIcon(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    iconTint: Color,
-    tc: Color,
-    onClick: () -> Unit
-) {
-    var isHovered by remember { mutableStateOf(false) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(if (isHovered) tc.copy(0.14f) else Color.Transparent)
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onPress = { isHovered = true; tryAwaitRelease(); isHovered = false },
-                    onTap   = { onClick() }
-                )
-            }
-            .padding(start = 22.dp, end = 12.dp)
-            .height(28.dp),
-        verticalAlignment     = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(14.dp))
-        Text(label, color = tc, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-    }
-}
-
 @Composable
 private fun W11QuickAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -4307,15 +4211,6 @@ private fun W11QuickAction(
     ) {
         Icon(imageVector = icon, contentDescription = tooltip, tint = tint, modifier = Modifier.size(16.dp))
     }
-}
-
-@Composable
-private fun W11CtxDivider(color: Color) {
-    HorizontalDivider(
-        modifier  = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-        thickness = 1.dp,
-        color     = color
-    )
 }
 
 // ─────────────────────────────────────────────────────────────────
