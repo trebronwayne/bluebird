@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-27
+
+### Apps, files and media
+- Apps from work and clone profiles are listed and can be opened and pinned
+- File Explorer shows SD cards and USB drives that Android makes available
+- **Mouse pointer** for touch screens (Settings → Bluetooth & devices), off by default
+- Bluebird no longer lists itself among apps, and the app list loads faster
+- Media player: icons for missing thumbnails, search across every view, natural A–Z and album track order
+- Uptodown edition: **What's new** under Bluebird Update, and a data notice during setup
+- The disclaimer no longer opens on first launch
+
 ### Web page flicker
 - Fixed the screen flickering after a website or BPK app opened. Web pages are no longer drawn into the blur behind the taskbar and flyouts
 

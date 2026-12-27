@@ -1,0 +1,8 @@
+- Two new Start layouts and recent apps on the taskbar
+- Windows 11 style desktop menu and more taskbar settings
+- Center or Left taskbar on wide screens
+- Work and clone profile apps
+- SD card and USB drives in File Explorer
+- Optional mouse pointer for touch
+- Media player thumbnail, search and sorting fixes
+- Faster app list, less flicker, crash fixes

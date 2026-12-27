@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.ui.screens
 
+import fluent.ui.system.icons.regular.Info
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -171,6 +172,9 @@ internal fun EditionUpdatePage(a: ScreenArgs) {
     var updatePending by remember { mutableStateOf(UpdatePrefs.isUpdatePending(ctx)) }
     var checkedOnce by remember { mutableStateOf(false) }
     var autoCheck by remember { mutableStateOf(Edition.updateChecksAllowed(ctx)) }
+    // "What's new" is shown only when asked for; it never opens by itself.
+    var news by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var loadingNews by remember { mutableStateOf(false) }
 
     // Checking only ever happens when the person presses the button here: opening the page sends nothing.
     fun runCheck() {
@@ -258,6 +262,28 @@ internal fun EditionUpdatePage(a: ScreenArgs) {
             description = ui("On by default. When on, Bluebird checks once a day in the background and reminds you when an update is out."),
             icon = FluentIcons.Regular.ArrowSync
         )
+        SwCard(
+            a, ui("What's new"),
+            description = if (loadingNews) stringResource(R.string.checking) else ui("See what changed in the latest version"),
+            icon = FluentIcons.Regular.Info, chevron = true,
+            onClick = {
+                if (news != null) news = null
+                else if (!loadingNews) {
+                    loadingNews = true
+                    scope.launch {
+                        news = UpdateChecker.whatsNew()
+                        loadingNews = false
+                    }
+                }
+            }
+        )
+        news?.let { (name, notes) ->
+            SwInfoBar(
+                a,
+                title = if (name.isNotBlank()) ui("What's new") + " · " + name else ui("What's new"),
+                text = notes.ifBlank { ui("Couldn't load the notes. Check your connection and try again.") }
+            )
+        }
     }
 
     SwSection(a, ui("More options")) {

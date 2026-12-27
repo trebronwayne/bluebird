@@ -77,7 +77,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 //  6 Home screen (default launcher) · 7 You're all set
 //  Display size comes straight after Language on purpose: if Bluebird looks too small or too large on
 //  the phone, the user can fix it before reading anything else.
-//  (LauncherViewModel.SETUP_LAST_STEP must be 7. Bluebird makes no network requests during setup.)
+//  (LauncherViewModel.SETUP_LAST_STEP must be 7. The foss edition makes no network requests during setup.)
 // ═════════════════════════════════════════════════════════════════════════════
 
 private const val PERMISSIONS_STEP = 3
@@ -776,6 +776,15 @@ private fun WelcomeStep(onNext: () -> Unit, onBack: () -> Unit) {
         OobeFeatureRow(OobeIcons.Dashboard, stringResource(R.string.setup_feature_desktop))
         OobeFeatureRow(OobeIcons.FolderOpen, stringResource(R.string.setup_feature_media))
         OobeFeatureRow(OobeIcons.Person, stringResource(R.string.setup_feature_profile))
+        // Notice only: the switches are in Settings. The foss edition collects nothing, so it has none.
+        if (io.github.norbertweb.bluebird.edition.Edition.IS_FULL) {
+            Text(
+                ui("This edition sends anonymous usage statistics and crash reports, and checks for updates. You can change this in Settings → Privacy & security."),
+                color = w.textSecondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
+        }
     }
 }
 

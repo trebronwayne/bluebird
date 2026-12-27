@@ -121,6 +121,16 @@ sealed class UpdateCheckResult {
 }
 
 object UpdateChecker {
+    /** Version name and release notes for "What's new". Offline, the last fetched copy is returned. */
+    suspend fun whatsNew(): Pair<String, String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val rc = Firebase.remoteConfig
+            rc.setConfigSettingsAsync(remoteConfigSettings { minimumFetchIntervalInSeconds = 0L })
+            runCatching { Tasks.await(rc.fetchAndActivate(), 25, TimeUnit.SECONDS) }
+            rc.getString("latest_version_name") to rc.getString("release_notes")
+        }.getOrDefault("" to "")
+    }
+
     // Remote Config keys (Firebase console → Remote Config):
     //   latest_version_code (Number), latest_version_name (String), release_notes (String),
     //   download_url (String) — the Uptodown page the update notification opens.
