@@ -881,7 +881,7 @@ private fun ExplorerBody(
     val compact = width == Win11Width.Compact
 
     val appDataRoot = remember(context) { BluebirdStorage.appDataRoot(context) }
-    val volumes = remember(appDataRoot) { ExplorerVolumes.discover(appDataRoot, context) }
+    val volumes = rememberExplorerVolumes(appDataRoot)
     val folderViews = remember(context) { ExplorerFolderViews.get(context) }
     val state = rememberFileExplorerState(
         startDir, startAtThisPc,

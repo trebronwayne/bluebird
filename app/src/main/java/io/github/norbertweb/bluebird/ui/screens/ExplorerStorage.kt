@@ -1,5 +1,11 @@
 package io.github.norbertweb.bluebird.ui.screens
 
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import android.os.Build
 import android.os.Environment
 import android.os.FileObserver
@@ -90,17 +96,24 @@ object ExplorerVolumes {
         list += ExplorerVolume('C', "Internal Storage", Environment.getExternalStorageDirectory(), VolumeKind.INTERNAL, R.drawable.ic_explorer_storage)
         list += ExplorerVolume('D', "App Data", appDataRoot, VolumeKind.APP_DATA, appDataIcon(context))
         val internalCanonical = ExplorerPaths.canonical(Environment.getExternalStorageDirectory())
-        val removable = runCatching {
-            File("/storage").listFiles()
-                ?.filter { it.isDirectory && it.name !in setOf("emulated", "self") && it.canRead() }
-                ?.filter { ExplorerPaths.canonical(it) != internalCanonical }
-                ?.sortedBy { it.name.lowercase() }
-        }.getOrNull() ?: emptyList()
         var letter = 'E'
-        removable.forEach {
-            if (letter <= 'Z') list += ExplorerVolume(letter++, "SD card", it, VolumeKind.REMOVABLE, R.drawable.ic_explorer_sd_card)
+        removableRoots(context).forEach { (dir, name) ->
+            if (letter <= 'Z' && ExplorerPaths.canonical(dir) != internalCanonical)
+                list += ExplorerVolume(letter++, name, dir, VolumeKind.REMOVABLE, R.drawable.ic_explorer_sd_card)
         }
         return list
+    }
+
+    /** SD cards and USB (OTG) drives that Android has mounted, with the system's own names for them. */
+    private fun removableRoots(context: android.content.Context?): List<Pair<File, String>> {
+        val manager = context?.getSystemService(android.os.storage.StorageManager::class.java) ?: return emptyList()
+        return manager.storageVolumes
+            .filter { !it.isPrimary && it.state in setOf(Environment.MEDIA_MOUNTED, Environment.MEDIA_MOUNTED_READ_ONLY) }
+            .mapNotNull { v ->
+                val dir = if (Build.VERSION.SDK_INT >= 30) v.directory
+                    else runCatching { File(v.javaClass.getMethod("getPath").invoke(v) as String) }.getOrNull()
+                dir?.let { it to (v.getDescription(context) ?: "Removable storage") }
+            }
     }
 
     /** The most specific volume that contains [file] (App Data wins over a parent mount). */
@@ -337,4 +350,26 @@ fun DirectoryWatcher(dir: File, enabled: Boolean = true, onChanged: () -> Unit) 
             handler.removeCallbacks(fire)
         }
     }
+}
+
+/** The drive list, refreshed when a card or USB drive is inserted or removed. */
+@Composable
+fun rememberExplorerVolumes(appDataRoot: File): List<ExplorerVolume> {
+    val context = LocalContext.current
+    var changes by remember { mutableStateOf(0) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, intent: Intent) { changes++ }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_MEDIA_MOUNTED)
+            addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+            addAction(Intent.ACTION_MEDIA_REMOVED)
+            addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+            addDataScheme("file")
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    return remember(appDataRoot, changes) { ExplorerVolumes.discover(appDataRoot, context) }
 }

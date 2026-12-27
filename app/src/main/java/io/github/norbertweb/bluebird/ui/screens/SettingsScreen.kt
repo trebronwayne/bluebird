@@ -186,6 +186,7 @@ internal fun staticSubTitle(cat: SettingsCategory, key: String): String? = when 
 private class SearchEntry(val title: String, val blurb: String, val cat: SettingsCategory, val sub: String? = null)
 
 private val searchIndex = listOf(
+    SearchEntry("Mouse pointer", "Show a pointer on touch screens", SettingsCategory.BLUETOOTH),
     SearchEntry("Default launcher", "Set Bluebird as your home app", SettingsCategory.SYSTEM, "launcher"),
     SearchEntry("Notifications", "Notification pop-ups and sound", SettingsCategory.SYSTEM, "notifications"),
     SearchEntry("Support Bluebird", "Share, star, donate", SettingsCategory.SYSTEM, "support"),

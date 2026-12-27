@@ -48,7 +48,9 @@ data class ScannedTrack(
     val artworkUri: Uri?,
     val dateModified: Long,
     /** Audio that is not an mp3 (voice notes, recordings, wav, m4a, ogg...). Shown on the Others tab, not Music. */
-    val isOtherAudio: Boolean = false
+    val isOtherAudio: Boolean = false,
+    /** MediaStore TRACK (disc * 1000 + track), 0 when unknown. */
+    val trackNo: Int = 0
 )
 
 object MediaLibraryRepository {
@@ -94,7 +96,8 @@ object MediaLibraryRepository {
             MediaStore.Audio.Media.DATA,
             MediaStore.Audio.Media.DATE_MODIFIED,
             MediaStore.Audio.Media.IS_MUSIC,
-            MediaStore.Audio.Media.MIME_TYPE
+            MediaStore.Audio.Media.MIME_TYPE,
+            MediaStore.Audio.Media.TRACK
         )
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
         val results = ArrayList<ScannedTrack>()
@@ -110,6 +113,8 @@ object MediaLibraryRepository {
                 val dataCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
                 val dateCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
                 val mimeCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
+
+                val trackCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
 
                 while (c.moveToNext()) {
                     val id = c.getLong(idCol)
@@ -134,7 +139,8 @@ object MediaLibraryRepository {
                         isVideo = false,
                         artworkUri = artUri,
                         dateModified = c.getLong(dateCol),
-                        isOtherAudio = !isMp3
+                        isOtherAudio = !isMp3,
+                        trackNo = c.getInt(trackCol)
                     )
                 }
             }

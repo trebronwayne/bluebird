@@ -17,6 +17,7 @@ object AppActions {
     /** A real, currently-installed Android package (not a built-in or "bpk:" pseudo-package). */
     fun isInstalledAndroidApp(context: Context, packageName: String): Boolean {
         if (packageName.isBlank() || packageName.startsWith("bpk:")) return false
+        if (ProfileApps.isKey(packageName)) return ProfileApps.info(context, packageName) != null
         return try { context.packageManager.getApplicationInfo(packageName, 0); true }
         catch (e: Exception) { false }
     }
@@ -30,7 +31,8 @@ object AppActions {
         if (!isInstalledAndroidApp(context, packageName)) return false
         if (packageName == context.packageName) return false
         return try {
-            val flags = context.packageManager.getApplicationInfo(packageName, 0).flags
+            val flags = if (ProfileApps.isKey(packageName)) ProfileApps.info(context, packageName)!!.applicationInfo.flags
+                else context.packageManager.getApplicationInfo(packageName, 0).flags
             val isSystem = flags and ApplicationInfo.FLAG_SYSTEM != 0
             val isUpdatedSystem = flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0
             !isSystem || isUpdatedSystem
@@ -39,11 +41,13 @@ object AppActions {
 
     /** Opens Android Settings → Apps → <this app>. */
     fun openAppInfo(context: Context, packageName: String): Boolean =
-        start(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        if (ProfileApps.isKey(packageName)) ProfileApps.openAppInfo(context, packageName)
+        else start(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
     /** Shows the system uninstall confirmation. Falls back to App info if it cannot be shown. */
     fun requestUninstall(context: Context, packageName: String): Boolean {
-        val ok = start(context, Intent(Intent.ACTION_DELETE, Uri.fromParts("package", packageName, null)))
+        val ok = if (ProfileApps.isKey(packageName)) ProfileApps.uninstall(context, packageName)
+            else start(context, Intent(Intent.ACTION_DELETE, Uri.fromParts("package", packageName, null)))
         return ok || openAppInfo(context, packageName)
     }
 

@@ -183,6 +183,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            io.github.norbertweb.bluebird.ui.components.MousePointerOverlay()
+
             BackHandler {
                 val state = viewModel.uiState.value
                 when {
@@ -243,6 +245,16 @@ class MainActivity : ComponentActivity() {
         androidx.core.content.ContextCompat.registerReceiver(
             this, packageChangeReceiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
         )
+    }
+
+    /** Tells the on-screen mouse pointer (Settings → Bluetooth & devices) where the finger is. */
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        val pointer = io.github.norbertweb.bluebird.ui.components.MousePointer
+        if (pointer.enabled &&
+            (event.actionMasked == android.view.MotionEvent.ACTION_DOWN || event.actionMasked == android.view.MotionEvent.ACTION_MOVE) &&
+            event.getToolType(0) != android.view.MotionEvent.TOOL_TYPE_MOUSE
+        ) pointer.target = androidx.compose.ui.geometry.Offset(event.x, event.y)
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onStop() {

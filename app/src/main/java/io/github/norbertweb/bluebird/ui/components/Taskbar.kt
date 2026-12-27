@@ -221,59 +221,47 @@ fun bluebirdTaskbar(
                 )
             }
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (taskbarExtends) Modifier.windowInsetsPadding(WindowInsets.navigationBars)
-                    else Modifier
+        val wide = TaskbarAlignment.isWide()
+        val leftAligned = TaskbarAlignment.leftActive()
+
+        val widgetsButton: @Composable () -> Unit = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TaskbarIconButton(
+                    iconRes = R.drawable.ic_taskbar_widgets,
+                    contentDescription = stringResource(R.string.widgets),
+                    isActive = uiState.isWidgetsOpen,
+                    isDark = isDark,
+                    onClick = { viewModel.toggleWidgets() },
+                    iconSize = iconSize
                 )
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Left-aligned Windows-style shell order:
-            // Widgets → Start → Search → app/window strip.
-            TaskbarIconButton(
-                iconRes = R.drawable.ic_taskbar_widgets,
-                contentDescription = stringResource(R.string.widgets),
-                isActive = uiState.isWidgetsOpen,
-                isDark = isDark,
-                onClick = { viewModel.toggleWidgets() },
-                iconSize = iconSize
-            )
-
-            Spacer(Modifier.width(8.dp))
-
+                Spacer(Modifier.width(8.dp))
+            }
+        }
+        val startAndSearch: @Composable () -> Unit = {
             StartButton(
                 isActive = uiState.isStartMenuOpen,
                 isDark = isDark,
                 onClick = { viewModel.toggleStartMenu() }
             )
-
             Spacer(Modifier.width(6.dp))
-
             SearchPill(
                 isDark = isDark,
                 onClick = { viewModel.toggleSearch() },
                 onWeatherClick = { viewModel.toggleWidgets() }
             )
-
             Spacer(Modifier.width(6.dp))
-
-            // This strip is allowed to scroll instead of shrinking into overlap.
+        }
+        val strip: @Composable (Modifier) -> Unit = { m ->
             TaskbarWindowStrip(
                 uiState = uiState,
                 viewModel = viewModel,
                 iconSize = iconSize,
                 isDark = isDark,
                 context = context,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
+                modifier = m.fillMaxHeight()
             )
-
-            Spacer(Modifier.width(6.dp))
-
+        }
+        val tray: @Composable () -> Unit = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(1.dp)
@@ -296,6 +284,37 @@ fun bluebirdTaskbar(
                     onClickActionCenter = { viewModel.toggleActionCenter() },
                     onClickCalendar = { viewModel.toggleCalendar() }
                 )
+            }
+        }
+        val barModifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (taskbarExtends) Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                else Modifier
+            )
+            .padding(horizontal = 6.dp)
+
+        if (wide && !leftAligned) {
+            // Windows 11 "Center": Widgets at the far left, Start + Search + apps in the middle.
+            CenteredBar(
+                modifier = barModifier,
+                start = { widgetsButton() },
+                center = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        startAndSearch()
+                        strip(Modifier.weight(1f, fill = false))
+                    }
+                },
+                end = { tray() }
+            )
+        } else {
+            // Portrait phones (unchanged), and Windows 11 "Left": Start comes first, Widgets moves to Action Center.
+            Row(modifier = barModifier, verticalAlignment = Alignment.CenterVertically) {
+                if (!leftAligned) widgetsButton()
+                startAndSearch()
+                strip(Modifier.weight(1f))
+                Spacer(Modifier.width(6.dp))
+                tray()
             }
         }
     }

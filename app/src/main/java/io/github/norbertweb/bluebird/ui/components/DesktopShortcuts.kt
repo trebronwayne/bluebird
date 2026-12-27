@@ -49,6 +49,8 @@ object DesktopShortcuts {
         val pm = context.packageManager
         val label = if (packageName.startsWith("pwa:"))
             io.github.norbertweb.bluebird.browser.pwa.PwaRepository(context).find(packageName.removePrefix("pwa:"))?.name ?: packageName
+        else if (io.github.norbertweb.bluebird.ProfileApps.isKey(packageName))
+            io.github.norbertweb.bluebird.ProfileApps.info(context, packageName)?.label?.toString() ?: packageName
         else runCatching { pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString() }
             .getOrDefault(packageName)
         val safe = label.replace('/', '_').ifBlank { packageName }

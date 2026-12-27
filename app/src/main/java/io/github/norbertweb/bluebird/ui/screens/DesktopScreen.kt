@@ -112,17 +112,6 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
     // Defer PackageManager/app-icon discovery until the first desktop composition has
     // rendered. This keeps expensive launcher enumeration out of the critical startup frame.
     LaunchedEffect(Unit) { viewModel.ensureInstalledAppsLoaded() }
-    // First launch: show the disclaimer window once (not affiliated with Microsoft, trademarks, warranty).
-    // It is marked as seen as soon as it opens, so it never comes back after a restart. It can be opened again
-    // from Settings → About and feedback.
-    LaunchedEffect(Unit) {
-        val prefs = DesktopPreferences(context)
-        if (!prefs.disclaimerSeen) {
-            prefs.disclaimerSeen = true
-            kotlinx.coroutines.delay(700)
-            viewModel.openWindow(LauncherScreen.DISCLAIMER)
-        }
-    }
     // Tips are scheduled from HERE (not MainActivity): this is where the toast host that listens
     // for them actually lives, and during first-run setup DesktopScreen isn't on screen yet. The
     // short delay lets the desktop settle so the tip is actually seen.
@@ -317,16 +306,22 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
             }
         }
 
+        // Windows 11 "Left" alignment moves Start, Search and Power to the left (wide screens only).
+        val leftShell = io.github.norbertweb.bluebird.ui.components.TaskbarAlignment.leftActive()
+        val shellAlignment = if (leftShell) Alignment.BottomStart else Alignment.BottomCenter
+        val shellStart = if (leftShell) 8.dp else 0.dp
+
         // ── 5. Start Menu ──
         AnimatedVisibility(
             visible = uiState.isStartMenuOpen,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(shellAlignment),
             enter = slideInVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow), initialOffsetY = { it / 3 }) + fadeIn(tween(200)),
             exit = slideOutVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow), targetOffsetY = { it / 3 }) + fadeOut(tween(150))
         ) {
             Box(
                 modifier = Modifier
                     .padding(bottom = if (uiState.isTaskbarVisible) taskbarDp + 14.dp else 8.dp)
+                    .padding(start = shellStart)
                     .pointerInput(Unit) { detectTapGestures { /* consume */ } }
             ) {
                 StartMenu(uiState = uiState, viewModel = viewModel, hazeState = hazeState, accent = wallpaperAccent)
@@ -336,14 +331,14 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
         // ── 6. Power Menu ──
         AnimatedVisibility(
             visible = uiState.isPowerMenuOpen,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(shellAlignment),
             enter = slideInVertically(initialOffsetY = { it / 4 }) + fadeIn(tween(150)),
             exit = slideOutVertically(targetOffsetY = { it / 4 }) + fadeOut(tween(100))
         ) {
             Box(
                 modifier = Modifier
                     .padding(bottom = if (uiState.isTaskbarVisible) taskbarDp + 18.dp else 12.dp)
-                    .padding(end = 160.dp)
+                    .padding(start = if (leftShell) 160.dp else 0.dp, end = if (leftShell) 0.dp else 160.dp)
                     .pointerInput(Unit) { detectTapGestures { /* consume */ } }
             ) {
                 PowerMenu(
@@ -396,13 +391,14 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
         // ── 8. Search ──
         AnimatedVisibility(
             visible = uiState.isSearchOpen,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(shellAlignment),
             enter = slideInVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow), initialOffsetY = { it / 3 }) + fadeIn(tween(200)),
             exit = slideOutVertically(targetOffsetY = { it / 3 }) + fadeOut(tween(150))
         ) {
             Box(
                 modifier = Modifier
                     .padding(bottom = if (uiState.isTaskbarVisible) taskbarDp + 14.dp else 8.dp)
+                    .padding(start = shellStart)
                     .pointerInput(Unit) { detectTapGestures { /* consume */ } }
             ) {
                 SearchOverlay(uiState = uiState, viewModel = viewModel, hazeState = hazeState, accent = wallpaperAccent)

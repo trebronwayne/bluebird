@@ -480,7 +480,8 @@ data class MediaTrack(
     // When the file was last modified (seconds), used to list the newest first
     val dateModified  : Long       = 0L,
     // Audio that is not an mp3: listed on the Others tab instead of Music
-    val isOtherAudio  : Boolean    = false
+    val isOtherAudio  : Boolean    = false,
+    val trackNo       : Int        = 0
 ) {
     // Compose-observable: toggling a favorite, saving tags or saving a resume point
     // refreshes every list that shows this track immediately.
@@ -540,7 +541,8 @@ private fun ScannedTrack.toMediaTrack() = MediaTrack(
     isVideo    = isVideo,
     artworkUri = artworkUri,
     dateModified = dateModified,
-    isOtherAudio = isOtherAudio
+    isOtherAudio = isOtherAudio,
+    trackNo = trackNo
 )
 
 enum class RepeatMode { OFF, REPEAT_ALL, REPEAT_ONE }
@@ -770,7 +772,8 @@ private class PlayerState {
     val videoGroups: Map<String, List<MediaTrack>> get() =
         videoTracks.groupBy { it.file?.parentFile?.name ?: "Videos" }.toSortedMap()
     val folderGroups: Map<String, List<MediaTrack>> get() =
-        allTracks.groupBy { it.file?.parentFile?.absolutePath ?: it.displayAlbum }.toSortedMap()
+        allTracks.groupBy { it.file?.parentFile?.absolutePath ?: it.displayAlbum }
+            .toSortedMap(Comparator<String> { a, b -> naturalCompare(a.substringAfterLast('/'), b.substringAfterLast('/')).takeIf { it != 0 } ?: a.compareTo(b) })
 
     val currentTrack get() = playlist.getOrNull(currentIndex)
 
@@ -782,15 +785,16 @@ private class PlayerState {
     }
 
     val filteredTracks get() = when (activeTab) {
-        MediaTab.VIDEOS    -> videoTracks.filter { q -> q.displayTitle.contains(searchQuery, true) || q.displayArtist.contains(searchQuery, true) || searchQuery.isEmpty() }
-        MediaTab.MUSIC     -> audioTracks.filter { q -> q.displayTitle.contains(searchQuery, true) || q.displayArtist.contains(searchQuery, true) || searchQuery.isEmpty() }
-        MediaTab.OTHERS    -> otherTracks.filter { q -> q.displayTitle.contains(searchQuery, true) || q.displayArtist.contains(searchQuery, true) || searchQuery.isEmpty() }
-        MediaTab.PLAYLIST  -> playlist.filter    { q -> q.displayTitle.contains(searchQuery, true) || searchQuery.isEmpty() }
-        MediaTab.PLAYLISTS -> openPlaylistTracks.filter { q -> q.displayTitle.contains(searchQuery, true) || searchQuery.isEmpty() }
-        MediaTab.FOLDERS   -> allTracks.filter   { q -> q.displayTitle.contains(searchQuery, true) || searchQuery.isEmpty() }
-        MediaTab.RECENTS   -> recentPaths.mapNotNull { key -> allTracks.firstOrNull { it.metaKey == key } }
-        MediaTab.FAVORITES -> allTracks.filter   { it.isFavorite }
-    }
+        MediaTab.VIDEOS    -> videoTracks
+        MediaTab.MUSIC     -> audioTracks
+        MediaTab.OTHERS    -> otherTracks
+        MediaTab.PLAYLIST  -> playlist
+        MediaTab.PLAYLISTS -> openPlaylistTracks
+        MediaTab.FOLDERS   -> allTracks
+        // Home shows recents; typing there searches the whole library.
+        MediaTab.RECENTS   -> if (searchQuery.isBlank()) recentPaths.mapNotNull { key -> allTracks.firstOrNull { it.metaKey == key } } else allTracks
+        MediaTab.FAVORITES -> allTracks.filter { it.isFavorite }
+    }.filter { it.matches(searchQuery) }
 
     // ── Controller-backed actions ───────────────────────────────────
     // Every one of these replaces hand-rolled index math from the old
@@ -2008,19 +2012,15 @@ private fun TrackThumbnail(
             modifier = Modifier.size(size).clip(RoundedCornerShape(radius)),
             contentScale = ContentScale.Crop
         )
-        !track.isVideo && track.artworkUri != null -> AsyncImage(
-            model = track.artworkUri, contentDescription = null,
-            modifier = Modifier.size(size).clip(RoundedCornerShape(radius)),
-            contentScale = ContentScale.Crop, error = null
-        )
         else -> Box(
             Modifier.size(size).clip(RoundedCornerShape(radius)).background(artGradient(track)),
             contentAlignment = Alignment.Center
         ) {
             if (isActive && isPlaying) AnimatedEqualizer(Color.White)
-            else Icon(if (track.isVideo) FI.PlayCircle else FI.MusicNote, null,
+            else Icon(if (track.isVideo) FI.MovieOutline else FI.MusicNote, null,
                 tint = Color.White.copy(alpha = 0.92f),
                 modifier = Modifier.size(size * 0.5f))
+            CoverImage(track, Modifier.fillMaxSize())
         }
     }
 }
@@ -2293,12 +2293,9 @@ private fun TrackArt(track: MediaTrack, ctx: Context, modifier: Modifier = Modif
             bitmap = videoFrame.asImageBitmap(), contentDescription = null,
             modifier = modifier, contentScale = ContentScale.Crop
         )
-        !track.isVideo && track.artworkUri != null -> AsyncImage(
-            model = track.artworkUri, contentDescription = null,
-            modifier = modifier, contentScale = ContentScale.Crop
-        )
         else -> Box(modifier.background(artGradient(track)), contentAlignment = Alignment.Center) {
-            Icon(if (track.isVideo) FI.PlayCircle else FI.MusicNote, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(26.dp))
+            Icon(if (track.isVideo) FI.MovieOutline else FI.MusicNote, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(26.dp))
+            CoverImage(track, Modifier.fillMaxSize())
         }
     }
 }
@@ -2710,11 +2707,8 @@ private fun AudioPlayerArea(
                     .background(artGradient(track)),
                 contentAlignment = Alignment.Center
             ) {
-                if (track.artworkUri != null) {
-                    AsyncImage(model = track.artworkUri, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else {
-                    Icon(FI.MusicNote, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(artSize * 0.36f))
-                }
+                Icon(FI.MusicNote, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(artSize * 0.36f))
+                CoverImage(track, Modifier.fillMaxSize())
             }
         }
         val info: @Composable (Alignment.Horizontal) -> Unit = { align ->
@@ -3786,25 +3780,27 @@ private fun W11SeekSkipBtn(forward: Boolean, seconds: Int, pal: W11Pal, onClick:
     }
 }
 
-/** Art tile: real artwork / video frame, or the dark note tile Windows uses when there is none. */
+/** Art tile: video frame or cover, over the plain note / video tile shown when there is neither. */
 @Composable
 private fun W11Art(track: MediaTrack, ctx: Context, size: Dp, pal: W11Pal, radius: Dp = 4.dp) {
-    if (!track.isVideo && track.artworkUri == null) {
-        Box(
-            Modifier.size(size).clip(RoundedCornerShape(radius))
-                .background(if (pal.dark) Color(0xFF2B2B2B) else Color(0xFFE4E4E4)),
-            contentAlignment = Alignment.Center
-        ) { Icon(FI.MusicNote, null, tint = pal.textSec, modifier = Modifier.size(size * 0.5f)) }
-    } else TrackThumbnail(track, ctx, size = size, radius = radius)
+    W11ArtFill(track, ctx, pal, Modifier.size(size).clip(RoundedCornerShape(radius)), size * 0.5f)
 }
 
 @Composable
-private fun W11ArtFill(track: MediaTrack, ctx: Context, pal: W11Pal, modifier: Modifier) {
-    if (!track.isVideo && track.artworkUri == null) {
-        Box(modifier.background(if (pal.dark) Color(0xFF2B2B2B) else Color(0xFFE4E4E4)), contentAlignment = Alignment.Center) {
-            Icon(FI.MusicNote, null, tint = pal.textSec, modifier = Modifier.size(36.dp))
-        }
-    } else TrackArt(track, ctx, modifier)
+private fun W11ArtFill(track: MediaTrack, ctx: Context, pal: W11Pal, modifier: Modifier, iconSize: Dp = 36.dp) {
+    Box(modifier.background(if (pal.dark) Color(0xFF2B2B2B) else Color(0xFFE4E4E4)), contentAlignment = Alignment.Center) {
+        Icon(if (track.isVideo) FI.MovieOutline else FI.MusicNote, null, tint = pal.textSec, modifier = Modifier.size(iconSize))
+        val frame = if (track.isVideo) rememberVideoThumbnail(ctx, track) else null
+        if (frame != null) Image(frame.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        CoverImage(track, Modifier.fillMaxSize())
+    }
+}
+
+/** Album art for audio. Draws nothing when the file has none, leaving the icon behind it visible. */
+@Composable
+private fun CoverImage(track: MediaTrack, modifier: Modifier) {
+    if (!track.isVideo && track.artworkUri != null)
+        AsyncImage(model = track.artworkUri, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
 }
 
 @Composable
@@ -4077,7 +4073,8 @@ private fun W11Page(
             W11PageHeader(state, pal, wide = w >= 840.dp, hPad = hPad, showMenuButton = showMenuButton, onMenu = onMenu)
             val body = Modifier.weight(1f).fillMaxWidth()
             when (state.activeTab) {
-                MediaTab.RECENTS -> W11Home(state, pal, ctx, cols, hPad, body)
+                MediaTab.RECENTS -> if (state.searchQuery.isBlank()) W11Home(state, pal, ctx, cols, hPad, body)
+                    else W11TrackList(state, pal, ctx, cols, hPad, onPickSubtitle, body)
                 MediaTab.VIDEOS -> W11VideoLibrary(state, pal, ctx, cols, hPad, body)
                 MediaTab.PLAYLISTS -> W11Playlists(state, pal, ctx, cols, hPad, onPickSubtitle, body)
                 MediaTab.MUSIC -> when (state.musicGroup) {
@@ -4317,11 +4314,8 @@ private fun W11TrackList(
     val tab = state.activeTab
     val tracks = overrideTracks ?: state.applySort(state.filteredTracks)
     val query = state.searchQuery
-    val empty = when (tab) {
-        MediaTab.PLAYLIST -> state.playlist.isEmpty()
-        MediaTab.FOLDERS -> state.folderGroups.isEmpty()
-        else -> tracks.isEmpty()
-    }
+    val queue = state.playlist.withIndex().filter { it.value.matches(query) }
+    val empty = if (tab == MediaTab.PLAYLIST) queue.isEmpty() else tracks.isEmpty()
     Column(modifier) {
         if (tab == MediaTab.PLAYLIST) {
             Row(
@@ -4345,12 +4339,12 @@ private fun W11TrackList(
         if (empty) {
             W11Empty(
                 pal,
-                when (tab) {
+                if (query.isNotBlank()) ui("No results") else when (tab) {
                     MediaTab.PLAYLIST -> ui("Your play queue is empty")
                     MediaTab.FAVORITES -> ui("No favorites yet")
                     else -> ui("Nothing here yet")
                 },
-                when (tab) {
+                if (query.isNotBlank()) ui("Try a different search.") else when (tab) {
                     MediaTab.PLAYLIST -> ui("Add songs or videos from your library.")
                     MediaTab.FAVORITES -> ui("Mark tracks as favorite from the … menu.")
                     else -> ui("Media on this device will show up here.")
@@ -4364,18 +4358,18 @@ private fun W11TrackList(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 when (tab) {
-                    MediaTab.PLAYLIST -> itemsIndexed(state.playlist, key = { i, t -> "${i}_${t.metaKey}" }) { idx, t ->
+                    MediaTab.PLAYLIST -> itemsIndexed(queue, key = { _, e -> "${e.index}_${e.value.metaKey}" }) { _, (idx, t) ->
                         W11TrackRow(
                             t, state, ctx, pal, cols, state.currentIndex == idx,
                             { state.playTrackAt(idx); state.afterPlay(t) }, onPickSubtitle,
                             onRemove = { state.removeFromPlaylist(idx) },
-                            onMoveUp = if (idx > 0) { { state.moveInPlaylist(idx, idx - 1) } } else null,
-                            onMoveDown = if (idx < state.playlist.size - 1) { { state.moveInPlaylist(idx, idx + 1) } } else null,
-                            showMove = true
+                            onMoveUp = if (query.isBlank() && idx > 0) { { state.moveInPlaylist(idx, idx - 1) } } else null,
+                            onMoveDown = if (query.isBlank() && idx < state.playlist.size - 1) { { state.moveInPlaylist(idx, idx + 1) } } else null,
+                            showMove = query.isBlank()
                         )
                     }
                     MediaTab.FOLDERS -> state.folderGroups.forEach { (path, group) ->
-                        val shown = state.applySort(if (query.isBlank()) group else group.filter { it.displayTitle.contains(query, true) })
+                        val shown = state.applySort(group.filter { it.matches(query) })
                         if (shown.isNotEmpty()) {
                             item(key = "folder_$path") {
                                 W11SectionHeader(File(path).name.ifBlank { path }, shown.size, pal) { state.startPlayback(shown, 0) }
@@ -4525,11 +4519,12 @@ private fun W11Playlists(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(state.userPlaylists, key = { it.id }) { pl -> W11PlaylistCard(pl, state, ctx, pal) }
+                    items(state.userPlaylists.filter { it.name.contains(state.searchQuery.trim(), true) }, key = { it.id }) { pl -> W11PlaylistCard(pl, state, ctx, pal) }
                 }
             }
         } else {
-            val plTracks = state.openPlaylistTracks
+            val allInPlaylist = state.openPlaylistTracks
+            val plTracks = allInPlaylist.filter { it.matches(state.searchQuery) }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = hPad, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -4551,7 +4546,7 @@ private fun W11Playlists(
                     itemsIndexed(plTracks, key = { _, t -> "${openPl.id}_${t.metaKey}" }) { idx, t ->
                         W11TrackRow(
                             t, state, ctx, pal, cols, state.currentTrack?.metaKey == t.metaKey,
-                            { state.playPlaylist(openPl.id, idx); state.afterPlay(t) }, onPickSubtitle,
+                            { state.playPlaylist(openPl.id, allInPlaylist.indexOf(t)); state.afterPlay(t) }, onPickSubtitle,
                             onRemove = { state.removeTrackFromPlaylist(ctx, openPl.id, t) },
                             removeLabel = stringResource(R.string.remove_from_playlist)
                         )
@@ -4696,10 +4691,8 @@ private fun W11AudioStage(state: PlayerState, track: MediaTrack, pal: W11Pal, ct
                     .background(if (pal.dark) Color(0xFF2B2B2B) else Color(0xFFE4E4E4)),
                 contentAlignment = Alignment.Center
             ) {
-                if (track.artworkUri != null)
-                    AsyncImage(model = track.artworkUri, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else
-                    Icon(FI.MusicNote, null, tint = pal.textSec, modifier = Modifier.size(art * 0.4f))
+                Icon(FI.MusicNote, null, tint = pal.textSec, modifier = Modifier.size(art * 0.4f))
+                CoverImage(track, Modifier.fillMaxSize())
             }
         }
         val next = state.playlist.getOrNull(state.currentIndex + 1)
@@ -5156,13 +5149,46 @@ private fun W11VSlider(valueMb: Int, enabled: Boolean, pal: W11Pal, modifier: Mo
 
 private enum class W11Group { SONGS, ALBUMS, ARTISTS }
 
+/** Every typed word must appear in the title, artist, album or file name. */
+private fun MediaTrack.matches(query: String): Boolean {
+    if (query.isBlank()) return true
+    val text = "$displayTitle $displayArtist $displayAlbum ${file?.name.orEmpty()}"
+    return query.trim().split(' ').all { text.contains(it, ignoreCase = true) }
+}
+
+/** A-Z the way people count: "Track 2" before "Track 10". */
+private fun naturalCompare(a: String, b: String): Int {
+    var i = 0
+    var j = 0
+    while (i < a.length && j < b.length) {
+        if (a[i].isDigit() && b[j].isDigit()) {
+            var x = i
+            var y = j
+            while (x < a.length && a[x].isDigit()) x++
+            while (y < b.length && b[y].isDigit()) y++
+            val n = a.substring(i, x).trimStart('0')
+            val m = b.substring(j, y).trimStart('0')
+            val c = if (n.length != m.length) n.length - m.length else n.compareTo(m)
+            if (c != 0) return c
+            i = x
+            j = y
+        } else {
+            val c = a[i].lowercaseChar().compareTo(b[j].lowercaseChar())
+            if (c != 0) return c
+            i++
+            j++
+        }
+    }
+    return (a.length - i) - (b.length - j)
+}
+
 private enum class W11Sort(val label: String) {
     DATE_ADDED("Date added"), TITLE("A - Z"), ARTIST("Artist"), LENGTH("Length")
 }
 
 private fun PlayerState.applySort(list: List<MediaTrack>): List<MediaTrack> = when (sortMode) {
     W11Sort.DATE_ADDED -> list.sortedWith(compareByDescending<MediaTrack> { it.dateModified }.thenBy { it.displayTitle.lowercase() })
-    W11Sort.TITLE -> list.sortedBy { it.displayTitle.lowercase() }
+    W11Sort.TITLE -> list.sortedWith { a, b -> naturalCompare(a.displayTitle, b.displayTitle) }
     W11Sort.ARTIST -> list.sortedWith(compareBy<MediaTrack> { it.displayArtist.lowercase() }.thenBy { it.displayTitle.lowercase() })
     W11Sort.LENGTH -> list.sortedByDescending { it.durationMs }
 }
@@ -5235,14 +5261,17 @@ private fun W11GroupBrowser(
 
     if (open != null) {
         val list = groups[open].orEmpty()
-        val ordered = if (artists) state.applySort(list) else list.sortedBy { it.displayTitle.lowercase() }
+        val found = list.filter { it.matches(state.searchQuery) }
+        // Album pages follow the disc's track order; files without a number go by name.
+        val ordered = if (artists) state.applySort(found)
+            else found.sortedWith { a, b -> if (a.trackNo != b.trackNo) a.trackNo.compareTo(b.trackNo) else naturalCompare(a.displayTitle, b.displayTitle) }
         W11TrackList(state, pal, ctx, cols, hPad, onPickSubtitle, modifier, overrideTracks = ordered)
         return
     }
 
     val query = state.searchQuery
     val shown = groups.entries.filter { (name, list) ->
-        query.isBlank() || name.contains(query, true) || list.any { it.displayArtist.contains(query, true) || it.displayTitle.contains(query, true) }
+        name.contains(query.trim(), true) || list.any { it.matches(query) }
     }
     if (shown.isEmpty()) {
         W11Empty(
@@ -5282,10 +5311,8 @@ private fun W11GroupCard(name: String, tracks: List<MediaTrack>, artist: Boolean
                 Modifier.fillMaxWidth(0.85f).aspectRatio(1f).clip(CircleShape).background(FTV.Accent.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center
             ) {
-                if (cover.artworkUri != null)
-                    AsyncImage(model = cover.artworkUri, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else
-                    Text(name.trim().take(1).uppercase(), color = FTV.Accent, fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
+                Text(name.trim().take(1).uppercase(), color = FTV.Accent, fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
+                CoverImage(cover, Modifier.fillMaxSize())
             }
         } else {
             Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp))) {

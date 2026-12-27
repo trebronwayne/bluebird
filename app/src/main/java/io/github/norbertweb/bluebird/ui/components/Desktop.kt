@@ -901,6 +901,7 @@ private fun loadDesktopFileInfoRaw(file: File, context: android.content.Context)
                     DesktopIconCache.get(cacheKey) ?: try {
                         DesktopIconCache.put(cacheKey,
                             if (pkg.startsWith("pwa:")) io.github.norbertweb.bluebird.webapps.WebAppIcons.forPwaKey(context, pkg)!!
+                            else if (io.github.norbertweb.bluebird.ProfileApps.isKey(pkg)) drawableToBitmap(io.github.norbertweb.bluebird.ProfileApps.info(context, pkg)!!.getBadgedIcon(0))
                             else drawableToBitmap(context.packageManager.getApplicationIcon(pkg)))
                     } catch (_: Exception) { null }
                 }
@@ -4463,12 +4464,14 @@ fun AppPickerDialog(
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             val pm = context.packageManager
-            val resolved = pm.getInstalledApplications(PackageManager.GET_META_DATA)
-                .mapNotNull { app ->
-                    pm.getLaunchIntentForPackage(app.packageName) ?: return@mapNotNull null
-                    val bitmap = try { drawableToBitmap(app.loadIcon(pm)) } catch (_: Exception) { null }
+            val launchable = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+            val resolved = pm.queryIntentActivities(launchable, 0)
+                .filter { it.activityInfo.packageName != context.packageName }
+                .distinctBy { it.activityInfo.packageName }
+                .mapNotNull { info ->
+                    val bitmap = try { drawableToBitmap(info.loadIcon(pm)) } catch (_: Exception) { null }
                         ?: return@mapNotNull null
-                    AppInfoItem(label = app.loadLabel(pm).toString(), packageName = app.packageName, iconBitmap = bitmap)
+                    AppInfoItem(label = info.loadLabel(pm).toString(), packageName = info.activityInfo.packageName, iconBitmap = bitmap)
                 }
                 .sortedBy { it.label.lowercase() }
             withContext(Dispatchers.Main) { appsList = resolved; isLoading = false }

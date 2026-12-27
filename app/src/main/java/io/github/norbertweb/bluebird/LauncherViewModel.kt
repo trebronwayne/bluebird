@@ -1,5 +1,7 @@
 package io.github.norbertweb.bluebird
 
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import io.github.norbertweb.bluebird.edition.Edition
 import io.github.norbertweb.bluebird.ui.components.ViewFocusGuard
 import io.github.norbertweb.bluebird.webapps.WebAppLauncher
@@ -966,11 +968,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // ─── Apps ────────────────────────────────────────────────────────────────
     @Volatile
     private var installedAppsLoadStarted = false
+    private var profileWatcher: android.content.pm.LauncherApps.Callback? = null
 
     /** Start app discovery only when the desktop UI is ready to consume it. */
     fun ensureInstalledAppsLoaded() {
         if (installedAppsLoadStarted || _uiState.value.installedApps.isNotEmpty()) return
         installedAppsLoadStarted = true
+        if (profileWatcher == null) profileWatcher = runCatching {
+            ProfileApps.watch(getApplication<Application>()) { refreshInstalledApps() }
+        }.getOrNull()
         loadInstalledApps()
     }
 
@@ -989,30 +995,46 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Labels and icons already read, keyed so an updated app or a new language is read again. */
+    private val appCache = java.util.concurrent.ConcurrentHashMap<String, AppInfo>()
+    private var loadAppsJob: kotlinx.coroutines.Job? = null
+
     private fun loadInstalledApps() {
-        viewModelScope.launch(Dispatchers.IO) {
+        loadAppsJob?.cancel()
+        loadAppsJob = viewModelScope.launch(Dispatchers.IO) {
+            val own    = getApplication<Application>().packageName
             val pm     = getApplication<Application>().packageManager
             val intent = Intent(Intent.ACTION_MAIN, null).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
-            val apps   = pm.queryIntentActivities(intent, 0)
-                .sortedBy { it.loadLabel(pm).toString() }
-                .map { info ->
-                    AppInfo(
-                        name        = info.loadLabel(pm).toString(),
-                        packageName = info.activityInfo.packageName,
-                        icon        = info.loadIcon(pm)
-                    )
-                }
-                // One package can expose several launcher activities (e.g. Instabridge,
-                // Motorola CCC). Everything downstream (pins, recents, Start/Search list keys)
-                // identifies an app by packageName, so keep exactly one entry per package.
-                // Duplicates crashed LazyColumn with "Key ... was already used".
-                .distinctBy { it.packageName }
+            val locale = java.util.Locale.getDefault().toString()
+            // One entry per package (list keys use the package name), and never Bluebird itself.
+            val found = pm.queryIntentActivities(intent, 0)
+                .filter { it.activityInfo.packageName != own }
+                .distinctBy { it.activityInfo.packageName }
+            // Read on a few threads at once; unchanged apps come straight from the cache.
+            val apps = kotlinx.coroutines.coroutineScope {
+                found.chunked((found.size / 4).coerceAtLeast(1)).map { part ->
+                    async {
+                        part.map { info ->
+                            val pkg = info.activityInfo.packageName
+                            val key = "$pkg|${info.activityInfo.applicationInfo.sourceDir}|$locale"
+                            appCache[key] ?: AppInfo(
+                                name        = info.loadLabel(pm).toString(),
+                                packageName = pkg,
+                                icon        = info.loadIcon(pm)
+                            ).also {
+                                io.github.norbertweb.bluebird.ui.components.invalidateAppIcon(pkg)
+                                appCache[key] = it
+                            }
+                        }
+                    }
+                }.awaitAll().flatten()
+            }.sortedBy { it.name.lowercase() }
             val bpkApps = BpkPackageManager(getApplication<Application>()).apps()
             val bpkInfos = bpkApps.map { bpkAppInfo(it) }
             // Websites installed from Bluebird Browser are first-class apps ("pwa:<id>"): Start, All apps,
             // taskbar pins and desktop shortcuts all treat them like any other app.
             val pwaInfos = PwaRepository(getApplication<Application>()).all().map { pwaAppInfo(it) }
-            val allApps = (apps + bpkInfos + pwaInfos).distinctBy { it.packageName }
+            val allApps = (apps + ProfileApps.load(getApplication<Application>()) + bpkInfos + pwaInfos).distinctBy { it.packageName }
 
             val pinnedPackagesJson = prefs.getString("pinned_taskbar_apps", "[]") ?: "[]"
             val savedPackages      = try {
@@ -1227,6 +1249,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     override fun onCleared() {
         desktopObserver?.stopWatching()
         runCatching { getApplication<Application>().unregisterReceiver(batteryReceiver) }
+        profileWatcher?.let { runCatching { ProfileApps.unwatch(getApplication<Application>(), it) } }
         super.onCleared()
     }
 
@@ -2141,6 +2164,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (appInfo.packageName.startsWith("bpk:")) {
             val appId = appInfo.packageName.removePrefix("bpk:")
             launchBpkApp(appId)
+            return
+        }
+        if (ProfileApps.isKey(appInfo.packageName)) {
+            if (ProfileApps.launch(context, appInfo.packageName)) {
+                val recent = listOf(appInfo) + _uiState.value.recentApps.filter { it.packageName != appInfo.packageName }
+                _uiState.value = _uiState.value.copy(recentApps = recent.take(10))
+                saveAll()
+            }
             return
         }
         // Chrome-installed web apps (WebAPKs) open in a Bluebird window or freeform window, and any app

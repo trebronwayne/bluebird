@@ -769,6 +769,18 @@ internal fun TaskbarPage(a: ScreenArgs) {
         }
     }
 
+    // ── Alignment (wide screens only) ──
+    val alignLeft = io.github.norbertweb.bluebird.ui.components.TaskbarAlignment.isLeft(ctx)
+    SwStack {
+        listOf(false to "Center", true to "Left").forEach { (left, name) ->
+            SwRadioCard(
+                a, ui("Taskbar alignment: $name"), alignLeft == left,
+                onClick = { io.github.norbertweb.bluebird.ui.components.TaskbarAlignment.setLeft(ctx, left) },
+                description = ui("Applies in landscape and on large screens. Portrait phones keep the compact taskbar.")
+            )
+        }
+    }
+
     // ── Status bar and navigation bar ────────────────────────────────────────
     var showStatus by remember { mutableStateOf(SystemBarsPrefs.showStatusBar(ctx)) }
     var immersive by remember { mutableStateOf(SystemBarsPrefs.immersiveNavBar(ctx)) }
@@ -887,6 +899,15 @@ internal fun AndroidLinkCard(a: ScreenArgs, title: String, subtitle: String, ico
 
 @Composable
 internal fun BluetoothDevicesPage(a: ScreenArgs) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val mouse = io.github.norbertweb.bluebird.ui.components.MousePointer
+    androidx.compose.runtime.remember { mouse.load(context) }
+    SwStack {
+        SwToggleCard(
+            a, ui("Mouse pointer"), mouse.enabled, { mouse.set(context, !mouse.enabled) },
+            description = ui("Show a pointer that moves to where you touch")
+        )
+    }
     SwInfoBar(a, ui("Bluebird runs on Android, so Android manages your devices. These open the matching Android screen."))
     SwStack {
         AndroidLinkCard(a, ui("Bluetooth"), ui("Pair and manage Bluetooth devices"), FluentIcons.Regular.Bluetooth, Settings.ACTION_BLUETOOTH_SETTINGS)
