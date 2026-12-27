@@ -90,6 +90,15 @@ fun ActionCenter(
     var showAppearance by remember { mutableStateOf(false) }
     val sys = rememberQuickSystemState(context)
 
+    // The music card shows while something is playing, or when ♪ is tapped. Once shown because of
+    // playback it stays until the flyout closes, so pausing from the card does not remove it.
+    val live = rememberLiveMedia()
+    val isPlaying = live.state?.isPlaying == true
+    var hasPlayed by remember { mutableStateOf(false) }
+    var mediaChoice by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(isPlaying) { if (isPlaying) hasPlayed = true }
+    val showMedia = mediaChoice ?: (isPlaying || hasPlayed)
+
     val tiles = listOf(
         TileSpec(
             label = "Wi-Fi", active = sys.wifi, split = true,
@@ -129,12 +138,12 @@ fun ActionCenter(
     FlyoutStack(metrics = m, modifier = modifier) {
         // ── Floating music card (hide/show from the ♪ button in the footer) ──
         AnimatedVisibility(
-            visible = prefs.showMedia,
+            visible = showMedia,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut()
         ) {
             Column {
-                FlyoutMediaCard(hazeState, t, m, textScale)
+                FlyoutMediaCard(hazeState, t, m, textScale, live)
                 Spacer(Modifier.height(12.dp))
             }
         }
@@ -217,9 +226,9 @@ fun ActionCenter(
                 // Hide / show the floating music card
                 FlyoutIconButton(
                     FlyoutGlyph.MusicNote,
-                    if (prefs.showMedia) "Hide music card" else "Show music card",
-                    t, size = 32.dp, glyphSize = 16.dp, plain = true, active = prefs.showMedia,
-                    onClick = { prefs.updateShowMedia(!prefs.showMedia) }
+                    if (showMedia) "Hide music card" else "Show music card",
+                    t, size = 32.dp, glyphSize = 16.dp, plain = true, active = showMedia,
+                    onClick = { mediaChoice = !showMedia }
                 )
                 Spacer(Modifier.width(4.dp))
                 // Appearance (accent color + options)

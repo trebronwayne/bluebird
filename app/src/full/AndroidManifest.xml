@@ -7,6 +7,11 @@
   are on unless the person turned them off (Settings → Privacy & security).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Lets Edition.kt see whether the Google Services Framework is there (Android 11+ hides it otherwise). -->
+    <queries>
+        <provider android:authorities="com.google.android.gsf.gservices" />
+    </queries>
+
     <application>
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
         <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false" />

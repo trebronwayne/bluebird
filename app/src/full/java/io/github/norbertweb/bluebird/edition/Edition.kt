@@ -38,6 +38,19 @@ object Edition {
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    // ── Google services ──────────────────────────────────────────────────────────────────────
+
+    /**
+     * Some phones have Play services without the Google Services Framework. Analytics then crashes
+     * inside Google's own code (SecurityException on com.google.android.gsf.gservices), which cannot
+     * be caught here, so Analytics stays off on those phones.
+     */
+    private fun hasGoogleServices(ctx: Context): Boolean = runCatching {
+        ctx.packageManager.resolveContentProvider("com.google.android.gsf.gservices", 0) != null
+    }.getOrDefault(false)
+
+    private fun analyticsUsable(ctx: Context) = analyticsAllowed(ctx) && hasGoogleServices(ctx)
+
     // ── Permission (statistics and crash reports start ON, update checks all start ON) ───────────────────────────────────────────────────────────
 
     fun consentAsked(ctx: Context): Boolean = prefs(ctx).getBoolean(K_ASKED, false)
@@ -71,9 +84,9 @@ object Edition {
 
     private fun putIntoEffect(ctx: Context, wasAnalytics: Boolean) {
         val app = ctx.applicationContext
-        runCatching { FirebaseAnalytics.getInstance(app).setAnalyticsCollectionEnabled(analyticsAllowed(app)) }
+        runCatching { FirebaseAnalytics.getInstance(app).setAnalyticsCollectionEnabled(analyticsUsable(app)) }
         // Withdrawing permission also deletes what Firebase kept on the device and starts a new anonymous id.
-        if (wasAnalytics && !analyticsAllowed(app)) runCatching { FirebaseAnalytics.getInstance(app).resetAnalyticsData() }
+        if (wasAnalytics && !analyticsAllowed(app) && hasGoogleServices(app)) runCatching { FirebaseAnalytics.getInstance(app).resetAnalyticsData() }
         runCatching { FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(crashReportsAllowed(app)) }
         BackgroundJobs.onAppStart(app)
     }
@@ -83,7 +96,7 @@ object Edition {
     /** Call once from MainActivity.onCreate. Applies the saved choices and schedules the allowed background jobs. */
     fun onAppCreate(app: Application) {
         appContext = app.applicationContext
-        runCatching { FirebaseAnalytics.getInstance(app).setAnalyticsCollectionEnabled(analyticsAllowed(app)) }
+        runCatching { FirebaseAnalytics.getInstance(app).setAnalyticsCollectionEnabled(analyticsUsable(app)) }
         runCatching { FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(crashReportsAllowed(app)) }
         BackgroundJobs.onAppStart(app)
     }
@@ -93,7 +106,7 @@ object Edition {
     /** Logs a usage event, only if the person allowed usage statistics. Names: letters, digits, underscore. */
     fun event(name: String, vararg params: Pair<String, Any>) {
         val app = appContext ?: return
-        if (!analyticsAllowed(app)) return
+        if (!analyticsUsable(app)) return
         val bundle = Bundle()
         for ((key, value) in params) {
             when (value) {
@@ -110,7 +123,7 @@ object Edition {
     /** A user property to split reports by (for example the Display size). Only with usage statistics allowed. */
     fun property(name: String, value: String) {
         val app = appContext ?: return
-        if (!analyticsAllowed(app)) return
+        if (!analyticsUsable(app)) return
         runCatching { FirebaseAnalytics.getInstance(app).setUserProperty(name.take(24), value.take(36)) }
     }
 

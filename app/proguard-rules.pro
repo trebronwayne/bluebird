@@ -1,5 +1,9 @@
 # Add project specific ProGuard rules here.
 
+# R8's optimiser produced bytecode that Android rejected (VerifyError in the taskbar, 2.4.8).
+# Shrinking and obfuscation of libraries still run; only the optimisation passes are off.
+-dontoptimize
+
 # --- Phase 1: safe first pass ---
 # Keeps your own app code untouched for now (own-code shrinking is a
 # separate follow-up step once this build is verified stable).

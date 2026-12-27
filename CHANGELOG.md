@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixes
+- Fixed a build error in Action Center, and the music card now follows playback as described below
+- Fixed a crash on Android 11 and older when the Widgets panel showed a widget from another app
+- Turned off R8 optimisation to stop a taskbar `VerifyError` crash in release builds
+- Uptodown edition: usage statistics stay off on phones without the Google Services Framework, which crashed there
+
 ### Windows 11 desktop menu, taskbar settings and flyouts
 - **Desktop menu redesigned** to match Windows 11: new sizes, spacing, colours and icons for light and dark mode, flyout submenus, shortcut hints and a text-only **Show more options** menu. The icon menu uses the same style
 - **Next desktop background** is in the desktop menu while the wallpaper slideshow is on (and no live wallpaper is active)

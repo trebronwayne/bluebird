@@ -2062,7 +2062,10 @@ private fun ExternalAppWidget(
     val dm = context.resources.displayMetrics
     val minHeightDp = (info.minHeight / dm.density).roundToInt().coerceAtLeast(96)
     val minResizeDp = if (info.minResizeHeight > 0) (info.minResizeHeight / dm.density).roundToInt() else 0
-    val maxResizeDp = if (info.maxResizeHeight > 0) (info.maxResizeHeight / dm.density).roundToInt() else 640
+    // maxResizeHeight was added in Android 12; reading it on older versions throws NoSuchFieldError.
+    val maxResizeDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info.maxResizeHeight > 0) {
+        (info.maxResizeHeight / dm.density).roundToInt()
+    } else 640
     val heightDp = remember(size, minHeightDp, minResizeDp, maxResizeDp, canResize) {
         if (!canResize) minHeightDp else {
             val wanted = when (size) { "L" -> minHeightDp * 2.4f; "M" -> minHeightDp * 1.6f; else -> minHeightDp.toFloat() }
