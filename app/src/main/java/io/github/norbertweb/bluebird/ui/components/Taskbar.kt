@@ -184,6 +184,7 @@ fun bluebirdTaskbar(
             }
     ) {
         val wide = TaskbarAlignment.isWide()
+        val aligned = TaskbarAlignment.applies()
         val leftAligned = TaskbarAlignment.leftActive()
 
         // Settings → Personalization → Taskbar. Re-read as soon as something is changed there.
@@ -211,7 +212,10 @@ fun bluebirdTaskbar(
                 onClick = { viewModel.toggleStartMenu() }
             )
             Spacer(Modifier.width(6.dp))
-            when (items.searchStyle) {
+            // An aligned bar on a narrow screen has no room for the search box: use the icon.
+            val searchStyle = if (!wide && aligned && items.searchStyle == TaskbarSearchStyle.BOX)
+                TaskbarSearchStyle.ICON else items.searchStyle
+            when (searchStyle) {
                 TaskbarSearchStyle.BOX -> SearchPill(
                     isDark = isDark,
                     onClick = { viewModel.toggleSearch() },
@@ -278,7 +282,7 @@ fun bluebirdTaskbar(
             )
             .padding(horizontal = 6.dp)
 
-        if (wide && !leftAligned) {
+        if (aligned && !leftAligned) {
             // Windows 11 "Center": Widgets at the far left, Start + Search + apps in the middle.
             CenteredBar(
                 modifier = barModifier,
@@ -292,7 +296,7 @@ fun bluebirdTaskbar(
                 end = { tray() }
             )
         } else {
-            // Portrait phones (unchanged), and Windows 11 "Left": Start comes first, Widgets goes to the right.
+            // Portrait phones with alignment switched off, and Windows 11 "Left": Start comes first, Widgets goes to the right.
             Row(modifier = barModifier, verticalAlignment = Alignment.CenterVertically) {
                 if (!leftAligned) widgetsButton()
                 startAndSearch()

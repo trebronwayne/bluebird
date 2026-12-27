@@ -1,10 +1,7 @@
 package io.github.norbertweb.bluebird.ui.components
 
 import android.content.Context
-import android.content.pm.ApplicationInfo
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -60,13 +57,13 @@ import io.github.norbertweb.bluebird.ui.theme.bluebirdColors
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The two extra Start layouts (Settings → Personalization → Start). Classic stays in StartMenu.kt.
-//   SCROLL  one scrolling page: Pinned, Recommended, All (Grid / Category / List)
+//   SCROLL  one scrolling page: Pinned, Recommended, All (Grid / List)
 //   CARDS   no outer panel: search, Pinned and Recommended float as separate cards
 // Sizes are Windows 11 effective pixels read off a 125% scale screenshot (1 epx = 1 dp).
 // ─────────────────────────────────────────────────────────────────────────────
 
 enum class StartStyle(val label: String) { CLASSIC("Classic"), SCROLL("All in one"), CARDS("Floating cards") }
-enum class StartAllView(val label: String) { GRID("Grid"), CATEGORY("Category"), LIST("List") }
+enum class StartAllView(val label: String) { GRID("Grid"), LIST("List") }
 
 object StartLayoutPrefs {
     var version by mutableStateOf(0)
@@ -90,7 +87,6 @@ private class StartEntry(
     val name: String,
     val app: AppInfo?,
     val iconRes: Int?,
-    val category: String,
     val open: () -> Unit,
     val pinned: Boolean,
     val togglePin: () -> Unit
@@ -100,45 +96,6 @@ private class Block(val key: String, val height: Dp, val content: @Composable ()
 
 @Composable
 private fun textColor() = if (LocalIsDarkTheme.current) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
-
-private const val CAT_PRODUCTIVITY = "Productivity"
-private const val CAT_TOOLS = "Utilities & Tools"
-private const val CAT_ENTERTAINMENT = "Entertainment"
-private const val CAT_CREATIVITY = "Creativity"
-private const val CAT_SOCIAL = "Social"
-private const val CAT_OTHER = "Other"
-private val categoryOrder =
-    listOf(CAT_PRODUCTIVITY, CAT_TOOLS, CAT_ENTERTAINMENT, CAT_CREATIVITY, CAT_SOCIAL, CAT_OTHER)
-
-/** Android only knows a category for apps that declare one, so common package words fill the gap. */
-private fun categoryOf(context: Context, pkg: String): String {
-    val declared = runCatching { context.packageManager.getApplicationInfo(pkg, 0).category }
-        .getOrDefault(ApplicationInfo.CATEGORY_UNDEFINED)
-    when (declared) {
-        ApplicationInfo.CATEGORY_PRODUCTIVITY -> return CAT_PRODUCTIVITY
-        ApplicationInfo.CATEGORY_GAME, ApplicationInfo.CATEGORY_AUDIO, ApplicationInfo.CATEGORY_VIDEO -> return CAT_ENTERTAINMENT
-        ApplicationInfo.CATEGORY_IMAGE -> return CAT_CREATIVITY
-        ApplicationInfo.CATEGORY_SOCIAL, ApplicationInfo.CATEGORY_NEWS -> return CAT_SOCIAL
-        ApplicationInfo.CATEGORY_MAPS -> return CAT_TOOLS
-    }
-    val p = pkg.lowercase()
-    fun has(vararg words: String) = words.any { it in p }
-    return when {
-        has("camera", "gallery", "photo", "paint", "draw", "editor.video") -> CAT_CREATIVITY
-        has("whatsapp", "telegram", "messag", "facebook", "instagram", "twitter", "snapchat") -> CAT_SOCIAL
-        has("music", "video", "player", "youtube", "netflix", "spotify", "game", "tiktok") -> CAT_ENTERTAINMENT
-        has("office", "docs", "sheets", "mail", "gm", "calendar", "note", "drive") -> CAT_PRODUCTIVITY
-        has("setting", "calc", "clock", "file", "browser", "chrome", "vending", "tool") -> CAT_TOOLS
-        else -> CAT_OTHER
-    }
-}
-
-private fun builtInCategory(name: String) = when (name) {
-    "Notebook", "Calendar", "Text Editor" -> CAT_PRODUCTIVITY
-    "Media Player" -> CAT_ENTERTAINMENT
-    "Image Viewer" -> CAT_CREATIVITY
-    else -> CAT_TOOLS
-}
 
 /** Every app plus what is pinned, in the same order Classic Start uses for Pinned. */
 @Composable
@@ -156,7 +113,6 @@ private fun rememberEntries(uiState: LauncherUiState, viewModel: LauncherViewMod
                 val pinned = if (bpkId != null) bpkId in uiState.pinnedBpkStartIds else app.packageName in pinnedPackages
                 StartEntry(
                     key = app.packageName, name = app.name, app = app, iconRes = null,
-                    category = if (bpkId != null) CAT_OTHER else categoryOf(context, app.packageName),
                     open = { viewModel.openApp(context, app) },
                     pinned = pinned,
                     togglePin = {
@@ -174,7 +130,6 @@ private fun rememberEntries(uiState: LauncherUiState, viewModel: LauncherViewMod
             val pinned = name in pinnedNames
             StartEntry(
                 key = "builtin:$name", name = name, app = null, iconRes = appIconRes(screen),
-                category = builtInCategory(name),
                 open = { viewModel.openWindow(screen) },
                 pinned = pinned,
                 togglePin = {
@@ -207,10 +162,11 @@ private fun EntryTile(e: StartEntry, viewModel: LauncherViewModel, asRow: Boolea
     var menu by remember { mutableStateOf(false) }
     val color = textColor()
     val label = localizedAppName(e.name)
-    val touch = modifier
+    val touch = Modifier
         .clip(RoundedCornerShape(4.dp))
         .pointerInput(e.key, e.pinned) { detectTapGestures(onTap = { e.open() }, onLongPress = { menu = true }) }
-    Box {
+    // [modifier] carries the grid column weight, so it has to be on the Row's direct child.
+    Box(modifier) {
         if (asRow) {
             Row(touch.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 EntryIcon(e, 24.dp)
@@ -267,55 +223,13 @@ private fun recommendedBlocks(recent: List<RecentDisplay>, columns: Int, rowHeig
                 row.forEach { item ->
                     Windows11RecommendedItem(
                         item = item, isDark = LocalIsDarkTheme.current, onClick = item.open,
-                        onRemove = { onRemove(item.key) }, modifier = Modifier.weight(1f)
+                        onRemove = { onRemove(item.key) }, modifier = Modifier.weight(1f), compact = true
                     )
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
-
-/** A 155 dp category tile: three large icons, and a fourth slot that holds up to four small ones. */
-@Composable
-private fun CategoryTile(name: String, apps: List<StartEntry>, onOpenCategory: () -> Unit) {
-    val dark = LocalIsDarkTheme.current
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-            val side = minOf(maxWidth, maxHeight, 155.dp)
-            val big = side * 0.206f       // 32 dp at full size
-            val shape = RoundedCornerShape(8.dp)
-            Column(
-                Modifier
-                    .size(side)
-                    .clip(shape)
-                    .background(Color.White.copy(alpha = if (dark) 0.05f else 0.35f))
-                    .border(1.dp, if (dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.06f), shape)
-                    .padding(side * 0.1f)
-            ) {
-                for (r in 0..1) {
-                    Row(Modifier.fillMaxWidth().weight(1f)) {
-                        for (c in 0..1) {
-                            val i = r * 2 + c
-                            Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
-                                if (i == 3 && apps.size > 4) {
-                                    Column(Modifier.clickable(onClick = onOpenCategory), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        apps.drop(3).take(4).chunked(2).forEach { pair ->
-                                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { pair.forEach { EntryIcon(it, big / 2) } }
-                                        }
-                                    }
-                                } else apps.getOrNull(i)?.let { e ->
-                                    Box(Modifier.clip(RoundedCornerShape(4.dp)).clickable { e.open() }.padding(2.dp)) { EntryIcon(e, big) }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Text(ui(name), color = textColor(), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clickable(onClick = onOpenCategory).padding(vertical = 6.dp))
-    }
-}
 
 /**
  * The Windows 11 scroll indicator: a 2 dp rounded thumb, 3 dp from the edge, 45% black on light and
@@ -355,7 +269,6 @@ internal fun ModernStartMenu(
     val cards = style == StartStyle.CARDS
     var query by rememberSaveable { mutableStateOf("") }
     var showAllApps by rememberSaveable { mutableStateOf(false) }   // Cards: "All apps"
-    var openCategory by rememberSaveable { mutableStateOf<String?>(null) }
 
     val (all, pinned) = rememberEntries(uiState, viewModel)
     var removed by remember { mutableStateOf(0) }
@@ -365,7 +278,7 @@ internal fun ModernStartMenu(
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
 
     val panelShape = RoundedCornerShape(DS.cornerRadius)
-    val panel = modifier.shellPanelSize()
+    val panel = modifier.shellPanelSize(wide = true)
 
     val search: @Composable () -> Unit = {
         Win11SearchBox(
@@ -378,11 +291,12 @@ internal fun ModernStartMenu(
     // [inCards] is false for the single panel; true when each section is its own card.
     val body: @Composable (Modifier, Boolean) -> Unit = { bodyModifier, inCards ->
         BoxWithConstraints(bodyModifier) {
+            // As many columns as fit; tiles share the leftover width, so the grid always fills the panel.
             val narrow = maxWidth < 500.dp
-            val columns = ((maxWidth - 24.dp) / (if (narrow) 76.dp else 96.dp)).toInt().coerceIn(3, 8)
-            val side = if (narrow) 8.dp else ((maxWidth - 96.dp * columns) / 2).coerceIn(12.dp, 48.dp)
+            val side = if (narrow) 8.dp else 32.dp
+            val columns = ((maxWidth - side * 2) / (if (narrow) 72.dp else 88.dp)).toInt().coerceIn(3, 10)
             val rowHeight = 84.dp * fontScale
-            val recoHeight = 52.dp * fontScale
+            val recoHeight = 56.dp * fontScale
             val recoColumns = if (narrow) 1 else 2
             val onRemove: (String) -> Unit = { RecentAppsStore.remove(context, it); removed++ }
 
@@ -428,34 +342,16 @@ internal fun ModernStartMenu(
                             Block("row:${e.key}", 40.dp * fontScale) { EntryTile(e, viewModel, asRow = true) }
                         }
                     }
-                    StartAllView.CATEGORY -> {
-                        val tileColumns = ((maxWidth - side * 2) / 150.dp).toInt().coerceIn(2, 4)
-                        val byCategory = all.groupBy { it.category }
-                        categoryOrder.filter { it in byCategory }.chunked(tileColumns).mapIndexed { i, row ->
-                            Block("cat$i", 196.dp) {
-                                Row(Modifier.fillMaxSize()) {
-                                    row.forEach { name ->
-                                        Box(Modifier.weight(1f)) { CategoryTile(name, byCategory.getValue(name)) { openCategory = name } }
-                                    }
-                                    repeat(tileColumns - row.size) { Spacer(Modifier.weight(1f)) }
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
             fun backHead(title: String, onBack: () -> Unit) = sectionBlock("backHead", title) { LinkText("‹  $back", onBack) }
-            val category = openCategory
-            val single: List<Block>? = when {
-                category != null -> listOf(backHead(ui(category)) { openCategory = null }) +
-                    gridBlocks("folder", all.filter { it.category == category }, columns, rowHeight, viewModel)
-                inCards && showAllApps -> listOf(backHead(allTitle) { showAllApps = false }) + allBlocks().drop(1)
-                else -> null
-            }
+            val single: List<Block>? =
+                if (inCards && showAllApps) listOf(backHead(allTitle) { showAllApps = false }) + allBlocks().drop(1)
+                else null
 
             val listState = rememberLazyListState()
-            LaunchedEffect(openCategory, showAllApps) { listState.scrollToItem(0) }
+            LaunchedEffect(showAllApps) { listState.scrollToItem(0) }
 
             if (!inCards) {
                 val blocks = single ?: (pinnedBlocks + recoBlocks + allBlocks())
@@ -471,7 +367,8 @@ internal fun ModernStartMenu(
             } else {
                 // No scroll bar here: the cards just slide under the pinned search box.
                 val groups = if (single != null) listOf(single) else listOf(pinnedBlocks, recoBlocks)
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Wraps its cards, so there is no dead space under them; it only scrolls when they overflow.
+                LazyColumn(state = listState, modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // All apps and folders can be long, so they get one full-height card with its own lazy list.
                     if (single != null) item(key = "single") {
                         StartCard(hazeState, accent, isDark, Modifier.fillParentMaxSize()) {
@@ -516,12 +413,11 @@ internal fun ModernStartMenu(
         // Tapping a gap between the cards closes Start, like tapping the desktop.
         Column(
             panel.pointerInput(Unit) { detectTapGestures { viewModel.toggleStartMenu() } },
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom)
         ) {
             StartCard(hazeState, accent, isDark) { Box(Modifier.padding(8.dp)) { search() } }
-            val area = Modifier.fillMaxWidth().weight(1f)
-            if (searching) StartCard(hazeState, accent, isDark, area) { Box(Modifier.padding(16.dp)) { results() } }
-            else body(area, true)
+            if (searching) StartCard(hazeState, accent, isDark, Modifier.weight(1f)) { Box(Modifier.padding(16.dp)) { results() } }
+            else body(Modifier.fillMaxWidth().weight(1f, fill = false), true)
             StartCard(hazeState, accent, isDark) { footer() }
         }
     }

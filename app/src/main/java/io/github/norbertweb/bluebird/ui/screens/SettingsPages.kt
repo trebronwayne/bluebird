@@ -848,13 +848,19 @@ internal fun TaskbarPage(a: ScreenArgs) {
         val alignLeft = TaskbarAlignment.isLeft(ctx)
         TaskbarRow(
             a, ui("Taskbar alignment"), first = true,
-            description = ui("Applies in landscape and on large screens. Portrait phones keep the compact taskbar.")
+            description = ui("Where Start, Search and the apps sit")
         ) {
             SwDropdown(
                 a, listOf("Left", "Center"), if (alignLeft) "Left" else "Center",
                 onSelect = { TaskbarAlignment.setLeft(ctx, it == "Left") },
                 label = { ui(it) }
             )
+        }
+        TaskbarRow(
+            a, ui("Use alignment in portrait"),
+            description = ui("Off keeps the compact taskbar on portrait phones")
+        ) {
+            SwToggle(a, TaskbarAlignment.inPortrait(ctx), onCheckedChange = { TaskbarAlignment.setInPortrait(ctx, it) })
         }
         TaskbarRow(
             a, ui("Taskbar size"),

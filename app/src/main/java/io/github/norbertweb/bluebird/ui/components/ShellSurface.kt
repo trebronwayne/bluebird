@@ -141,7 +141,10 @@ object ShellSizePrefs {
  * Short screens (landscape phones) always use nearly the full height so nothing gets squeezed.
  */
 @Composable
-fun Modifier.shellPanelSize(): Modifier {
+fun Modifier.shellPanelSize(
+    /** The new Start layouts grow further on big screens (Windows 11's Start is 832 wide). */
+    wide: Boolean = false
+): Modifier {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val ver = ShellSizePrefs.version
     // Cached: reading SharedPreferences on every recomposition (Start/Search recompose a lot while
@@ -165,15 +168,16 @@ fun Modifier.shellPanelSize(): Modifier {
     // on top of it, on every screen size.
     val boost = if (large) 1.12f else 1f
     if (landscape && h < 500) {
-        targetW = minOf(w * 0.62f * boost, 560f * boost, w * 0.96f)
+        targetW = if (wide) minOf(w * 0.75f * boost, 720f * boost, w * 0.96f)
+                  else minOf(w * 0.62f * boost, 560f * boost, w * 0.96f)
         // a few dp of air above, so the panel's edge is visible
         targetH = minOf(h * 0.90f, 700f)
     } else {
-        val capW = 720f * boost
+        val capW = (if (wide) 832f else 720f) * boost
         val capH = 840f * boost
         // Width: ~100% of a narrow window easing down to about half of a wide one, then capped.
         val t = ((w - 450f) / 390f).coerceIn(0f, 1f)
-        val frac = (0.94f - 0.44f * t) * 1.1f * boost
+        val frac = maxOf((0.94f - 0.44f * t) * 1.1f, if (wide) 0.65f else 0f) * boost
         targetW = minOf((w * frac).coerceAtLeast(minOf(512f * boost, w * 0.96f)), capW, w * 0.96f)
         // Height: comfortable fixed height; on a short window nearly all of it, but keep a gap on top.
         targetH = minOf(capH, maxOf(h - 84f, h * 0.86f))
@@ -258,9 +262,6 @@ private fun Modifier.softHaze(
             tints = listOf(dev.chrisbanes.haze.HazeTint(color = base.copy(alpha = tintAlpha))),
             fallbackTint = dev.chrisbanes.haze.HazeTint(base)
         )
-    }
-    if (BlurPrefs.style == BlurStyle.WINDOWS11) {
-        return this.clip(shape).hazeEffect(state = hz, style = windows11Acrylic(isDark))
     }
     return this
         .clip(shape)

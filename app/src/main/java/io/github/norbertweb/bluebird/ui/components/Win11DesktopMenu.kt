@@ -59,11 +59,11 @@ import androidx.compose.ui.unit.sp
 // ─────────────────────────────────────────────────────────────────
 
 internal object Win11Ctx {
-    val MenuWidth = 292.dp
-    val SubMenuWidth = 252.dp
-    val RowHeight = 36.dp
+    val MenuWidth = 260.dp
+    val SubMenuWidth = 228.dp
+    val RowHeight = 33.dp
     val RowGap = 2.dp
-    val SubRowHeight = 31.dp
+    val SubRowHeight = 30.dp
     val Corner = RoundedCornerShape(8.dp)
     val RowCorner = RoundedCornerShape(4.dp)
 }
@@ -83,7 +83,7 @@ internal data class Win11CtxColors(
 
 internal fun win11CtxColors(isDark: Boolean): Win11CtxColors =
     if (isDark) Win11CtxColors(
-        background = Color(0xFC2C2C2C),
+        background = Color(0xFF2C2C2C),
         border = Color(0x33000000),
         divider = Color(0x1FFFFFFF),
         hover = Color(0x0FFFFFFF),
@@ -93,7 +93,7 @@ internal fun win11CtxColors(isDark: Boolean): Win11CtxColors =
         accent = Color(0xFF4CC2D6),
         danger = Color(0xFFFF99A4)
     ) else Win11CtxColors(
-        background = Color(0xFCFCFCFC),
+        background = Color(0xFFF9F9F9),
         border = Color(0x14000000),
         divider = Color(0x14000000),
         hover = Color(0x0A000000),
@@ -184,7 +184,7 @@ internal fun Win11CtxItem(
         }
         Spacer(Modifier.width(12.dp))
         Text(
-            label, color = textColor, fontSize = 14.sp,
+            label, color = textColor, fontSize = 13.sp,
             fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
         )
@@ -235,7 +235,7 @@ internal fun Win11CtxOption(
         }
         Spacer(Modifier.width(12.dp))
         Text(
-            label, color = textColor, fontSize = 14.sp, maxLines = 1,
+            label, color = textColor, fontSize = 13.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
         )
         if (shortcut != null) Text(shortcut, color = c.shortcut, fontSize = 11.5.sp, maxLines = 1)

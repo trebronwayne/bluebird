@@ -869,7 +869,9 @@ internal fun Windows11RecommendedItem(
     isDark: Boolean,
     onClick: () -> Unit,
     onRemove: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** The new Start layouts use fixed-height rows: tighter lines and a stronger time label. */
+    compact: Boolean = false
 ) {
     val textPrimary = if (isDark) bluebirdColors.TextPrimary else bluebirdColors.TextPrimaryLight
     var menu by remember { mutableStateOf(false) }
@@ -902,8 +904,9 @@ internal fun Windows11RecommendedItem(
                 )
             }
             Column(Modifier.weight(1f)) {
-                Text(item.title, color = textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, color = textPrimary.copy(alpha = 0.58f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val line = if (compact) 16.sp else androidx.compose.ui.unit.TextUnit.Unspecified
+                Text(item.title, color = textPrimary, fontSize = 12.5.sp, lineHeight = line, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = textPrimary.copy(alpha = if (compact) 0.78f else 0.58f), fontSize = if (compact) 12.sp else 11.sp, lineHeight = line, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         BluebirdDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

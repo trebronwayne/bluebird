@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Start, taskbar and menu fixes
+- Fixed the app grid in the new Start layouts showing one app per row, and the clipped time in Recommended
+- New layouts use more width on big screens; Floating cards no longer leaves empty space under the cards
+- Removed the Category view
+- Taskbar alignment follows rotation, and can apply to portrait phones too (new switch, on by default)
+- New Start search icon; a slightly smaller, fully solid desktop context menu
+- Windows 11 blur style no longer makes menus and cards see-through
+
 ## [2.5.0] - 2026-12-27
 
 ### Apps, files and media

@@ -8,10 +8,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 
-/** Windows 11 "Taskbar alignment". Only wide screens use it; portrait phones keep the compact bar. */
+/** Windows 11 "Taskbar alignment". Portrait phones follow it too unless that is switched off. */
 object TaskbarAlignment {
     private const val KEY = "alignLeft"
     private var changes by mutableStateOf(0)
@@ -25,13 +25,33 @@ object TaskbarAlignment {
         changes++
     }
 
-    /** Landscape phones, tablets and unfolded foldables. Uses the system's dp width, not Bluebird's scaling. */
+    private const val KEY_PORTRAIT = "alignInPortrait"
+
+    fun inPortrait(c: Context): Boolean { changes; return prefs(c).getBoolean(KEY_PORTRAIT, true) }
+
+    fun setInPortrait(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean(KEY_PORTRAIT, on).apply()
+        changes++
+    }
+
+    /**
+     * Landscape phones, tablets and unfolded foldables. Read from the live window size, because
+     * LocalConfiguration kept the old width after a rotation. Uses the system's density, not
+     * Bluebird's scaling.
+     */
     @Composable
-    fun isWide(): Boolean = LocalConfiguration.current.screenWidthDp >= 600
+    fun isWide(): Boolean {
+        val px = LocalWindowInfo.current.containerSize.width
+        return px / LocalContext.current.resources.displayMetrics.density >= 600f
+    }
+
+    /** True when the chosen alignment is in effect on this screen. */
+    @Composable
+    fun applies(): Boolean = isWide() || inPortrait(LocalContext.current)
 
     /** True when Start, Search and the taskbar should be on the left. */
     @Composable
-    fun leftActive(): Boolean = isWide() && isLeft(LocalContext.current)
+    fun leftActive(): Boolean = applies() && isLeft(LocalContext.current)
 }
 
 /** How Search appears on the taskbar. [label] is the Windows 11 wording. */
