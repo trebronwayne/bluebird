@@ -241,17 +241,17 @@ fun AppSystemMenuItems(
     val canUninstall = remember(packageName) { io.github.norbertweb.bluebird.AppActions.canUninstall(ctx, packageName) }
     // Always makes a new shortcut, so the same app can be added to the desktop more than once.
     BluebirdMenuItem(
-        text = { androidx.compose.material3.Text(stringResource(R.string.add_to_desktop), color = textColor) },
+        text = { io.github.norbertweb.bluebird.i18n.Text(stringResource(R.string.add_to_desktop), color = textColor) },
         onClick = { onDismiss(); DesktopShortcuts.addApp(ctx, packageName) }
     )
     BluebirdMenuDivider()
     BluebirdMenuItem(
-        text = { androidx.compose.material3.Text(stringResource(R.string.app_info), color = textColor) },
+        text = { io.github.norbertweb.bluebird.i18n.Text(stringResource(R.string.app_info), color = textColor) },
         onClick = { onDismiss(); io.github.norbertweb.bluebird.AppActions.openAppInfo(ctx, packageName) }
     )
     if (canUninstall) {
         BluebirdMenuItem(
-            text = { androidx.compose.material3.Text(stringResource(R.string.program_uninstall), color = destructiveColor) },
+            text = { io.github.norbertweb.bluebird.i18n.Text(stringResource(R.string.program_uninstall), color = destructiveColor) },
             onClick = { onDismiss(); io.github.norbertweb.bluebird.AppActions.requestUninstall(ctx, packageName) }
         )
     }

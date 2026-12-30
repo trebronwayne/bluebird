@@ -28,8 +28,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import io.github.norbertweb.bluebird.i18n.Icon
+import io.github.norbertweb.bluebird.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -587,7 +587,7 @@ private fun EmptySearchState(query: String, textColor: Color) {
             .padding(vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        androidx.compose.material3.Text(
+        io.github.norbertweb.bluebird.i18n.Text(
             stringResource(R.string.no_apps_found_for, query),
             color = textColor.copy(alpha = 0.48f),
             fontSize = 12.sp
@@ -622,7 +622,7 @@ private fun BestMatchItem(
         )
 
         Column(modifier = Modifier.weight(1f)) {
-            androidx.compose.material3.Text(
+            io.github.norbertweb.bluebird.i18n.Text(
                 app.name,
                 color = textColor,
                 fontSize = 14.sp,
@@ -630,7 +630,7 @@ private fun BestMatchItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            androidx.compose.material3.Text(
+            io.github.norbertweb.bluebird.i18n.Text(
                 stringResource(R.string.app),
                 color = textColor.copy(alpha = 0.48f),
                 fontSize = 11.sp
@@ -689,14 +689,14 @@ private fun AppResultRow(
                 }
             }
 
-            androidx.compose.material3.Text(
+            io.github.norbertweb.bluebird.i18n.Text(
                 name,
                 color = textColor,
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            androidx.compose.material3.Text(
+            io.github.norbertweb.bluebird.i18n.Text(
                 stringResource(R.string.app),
                 color = textColor.copy(alpha = 0.42f),
                 fontSize = 10.sp
@@ -731,14 +731,14 @@ private fun SuggestedAppRow(
                 .clip(RoundedCornerShape(8.dp))
         )
         Column(modifier = Modifier.weight(1f)) {
-            androidx.compose.material3.Text(
+            io.github.norbertweb.bluebird.i18n.Text(
                 app.name,
                 color = textColor,
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            androidx.compose.material3.Text(
+            io.github.norbertweb.bluebird.i18n.Text(
                 stringResource(R.string.suggested),
                 color = textColor.copy(alpha = 0.40f),
                 fontSize = 9.5.sp
@@ -763,7 +763,7 @@ private fun RecentSearchRow(
         horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Icon(FluentIcon.List, null, tint = textColor.copy(alpha = 0.42f), modifier = Modifier.size(14.dp))
-        androidx.compose.material3.Text(
+        io.github.norbertweb.bluebird.i18n.Text(
             query,
             color = textColor.copy(alpha = 0.78f),
             fontSize = 12.sp,
@@ -803,7 +803,7 @@ private fun TopAppItem(
                 .clip(RoundedCornerShape(8.dp))
         )
         Spacer(Modifier.height(5.dp))
-        androidx.compose.material3.Text(
+        io.github.norbertweb.bluebird.i18n.Text(
             app.name,
             color = textColor.copy(alpha = 0.80f),
             fontSize = 9.5.sp,
@@ -835,7 +835,7 @@ private fun QuickSearchChip(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Icon(icon, null, tint = bluebirdColors.AccentBlue, modifier = Modifier.size(13.dp))
-        androidx.compose.material3.Text(
+        io.github.norbertweb.bluebird.i18n.Text(
             label,
             color = textColor.copy(alpha = 0.82f),
             fontSize = 11.sp
@@ -861,9 +861,10 @@ private fun WebSearchRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Icon(FluentIcon.Globe, null, tint = bluebirdColors.AccentBlue, modifier = Modifier.size(16.dp))
-        androidx.compose.material3.Text(
+        val searchLabel = io.github.norbertweb.bluebird.i18n.ui("Search the web for ")
+        io.github.norbertweb.bluebird.i18n.Text(
             buildAnnotatedString {
-                append("Search the web for ")
+                append(searchLabel)
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = textColor)) {
                     append("\"$query\"")
                 }
@@ -892,7 +893,7 @@ private fun WebSuggestionRow(
         horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Icon(FluentIcon.ArrowTrendingUp, null, tint = textColor.copy(alpha = 0.30f), modifier = Modifier.size(13.dp))
-        androidx.compose.material3.Text(
+        io.github.norbertweb.bluebird.i18n.Text(
             suggestion,
             color = textColor.copy(alpha = 0.70f),
             fontSize = 11.sp,
@@ -915,7 +916,7 @@ private fun SectionHeader(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        androidx.compose.material3.Text(
+        io.github.norbertweb.bluebird.i18n.Text(
             title,
             color = textColor,
             fontSize = 13.sp,
@@ -925,7 +926,7 @@ private fun SectionHeader(
         Spacer(Modifier.weight(1f))
 
         if (action != null) {
-            androidx.compose.material3.Text(
+            io.github.norbertweb.bluebird.i18n.Text(
                 action.first,
                 color = bluebirdColors.AccentBlue,
                 fontSize = 11.sp,
@@ -965,7 +966,7 @@ private fun SearchFilterChip(
             tint = if (selected) bluebirdColors.AccentBlue else textColor.copy(alpha = 0.56f),
             modifier = Modifier.size(12.dp)
         )
-        androidx.compose.material3.Text(
+        io.github.norbertweb.bluebird.i18n.Text(
             ui(filter.label),
             color = if (selected) bluebirdColors.AccentBlue else textColor.copy(alpha = 0.68f),
             fontSize = 11.sp,
@@ -980,7 +981,7 @@ private fun TextButton(
     tint: Color,
     onClick: () -> Unit
 ) {
-    androidx.compose.material3.Text(
+    io.github.norbertweb.bluebird.i18n.Text(
         label,
         color = tint,
         fontSize = 11.sp,

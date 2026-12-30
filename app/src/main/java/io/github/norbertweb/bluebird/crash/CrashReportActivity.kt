@@ -27,8 +27,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import io.github.norbertweb.bluebird.i18n.Icon
+import io.github.norbertweb.bluebird.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -188,8 +188,7 @@ private fun CrashWindow(report: String?, onClose: () -> Unit) {
                         color = c.textSecondary, fontSize = 13.sp, lineHeight = 18.sp
                     )
                     Text(
-                        "If you email the details to the developer, the problem can be fixed in a future update. " +
-                            "Nothing is sent automatically: your email app opens, and you choose whether to send.",
+                        "If you email the details to the developer, the problem can be fixed in a future update. Nothing is sent automatically: your email app opens, and you choose whether to send.",
                         color = c.textSecondary, fontSize = 13.sp, lineHeight = 18.sp
                     )
                     Text(

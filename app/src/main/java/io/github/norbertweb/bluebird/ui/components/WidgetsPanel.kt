@@ -86,14 +86,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import io.github.norbertweb.bluebird.i18n.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
+import io.github.norbertweb.bluebird.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1143,7 +1143,7 @@ fun WidgetsPanel(
     fun editWidget(id: Int) {
         val provider = runCatching { appWidgetManager.getAppWidgetInfo(id) }.getOrNull() ?: return
         if (provider.configure != null && !launchConfigure(id, provider, editing = true)) {
-            android.widget.Toast.makeText(context, "This widget can't be edited here.", android.widget.Toast.LENGTH_SHORT).show()
+            io.github.norbertweb.bluebird.i18n.Toast.makeText(context, "This widget can't be edited here.", io.github.norbertweb.bluebird.i18n.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1169,7 +1169,7 @@ fun WidgetsPanel(
     // permission when bindAppWidgetIdIfAllowed refuses.
     fun addProviderWidget(provider: android.appwidget.AppWidgetProviderInfo) {
         val newId = try { appWidgetHost.allocateAppWidgetId() } catch (e: Exception) {
-            android.widget.Toast.makeText(context, "Couldn't add that widget.", android.widget.Toast.LENGTH_SHORT).show()
+            io.github.norbertweb.bluebird.i18n.Toast.makeText(context, "Couldn't add that widget.", io.github.norbertweb.bluebird.i18n.Toast.LENGTH_SHORT).show()
             showWidgetPicker = false
             return
         }
@@ -1190,10 +1190,10 @@ fun WidgetsPanel(
                 // Some devices/ROMs ship no widget-bind permission screen. Release the id we
                 // allocated so it does not leak, and tell the user instead of crashing.
                 runCatching { appWidgetHost.deleteAppWidgetId(newId) }
-                android.widget.Toast.makeText(
+                io.github.norbertweb.bluebird.i18n.Toast.makeText(
                     context,
                     "This device does not allow Bluebird to host that widget.",
-                    android.widget.Toast.LENGTH_LONG
+                    io.github.norbertweb.bluebird.i18n.Toast.LENGTH_LONG
                 ).show()
             }
         }
@@ -2119,7 +2119,7 @@ private fun ExternalAppWidget(
                         host.createView(ctx, widgetId, info).apply { setPadding(0, 0, 0, 0) }
                     } catch (e: Throwable) {
                         android.widget.TextView(ctx).apply {
-                            text = "This widget can't be shown."
+                            text = io.github.norbertweb.bluebird.i18n.ui(ctx, "This widget can't be shown.")
                             setTextColor(textColor.copy(alpha = 0.6f).toArgb())
                             gravity = android.view.Gravity.CENTER
                         }

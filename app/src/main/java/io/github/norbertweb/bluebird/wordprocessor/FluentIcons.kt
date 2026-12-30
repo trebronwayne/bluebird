@@ -1,6 +1,6 @@
 package io.github.norbertweb.bluebird.wordprocessor
 
-import androidx.compose.material3.Icon
+import io.github.norbertweb.bluebird.i18n.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier

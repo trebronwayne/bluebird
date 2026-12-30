@@ -2217,7 +2217,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 setDataAndType(uri, mimeType)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(Intent.createChooser(intent, "Open with").apply {
+            context.startActivity(Intent.createChooser(intent, io.github.norbertweb.bluebird.i18n.ui(context, "Open with")).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })
             val files = _uiState.value.recentFiles.toMutableList()
@@ -2293,7 +2293,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 setDataAndType(uri, mime)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(Intent.createChooser(intent, "Open with").apply {
+            context.startActivity(Intent.createChooser(intent, io.github.norbertweb.bluebird.i18n.ui(context, "Open with")).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })
         } catch (e: Exception) { e.printStackTrace() }

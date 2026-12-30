@@ -1,7 +1,7 @@
 package io.github.norbertweb.bluebird.ui.screens
 
 import android.graphics.Bitmap
-import android.widget.Toast
+import io.github.norbertweb.bluebird.i18n.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image

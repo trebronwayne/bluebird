@@ -1,24 +1,14 @@
-# Draft recipe for https://gitlab.com/fdroid/fdroiddata  (file: metadata/io.github.trebronwayne.bluebird.yml)
-# Open a merge request there with this file. See FDROID.md for the steps and what to change first.
-
+AntiFeatures:
+  NonFreeAssets:
+    en-US: Some bundled wallpapers are under non-free asset licences.
 Categories:
-  - System
+  - Launcher
 License: Apache-2.0
-AuthorName: Trebron Wayne
+AuthorName: Lamn Nobert
 AuthorEmail: trebronwayne@gmail.com
-WebSite: https://github.com/trebronwayne/bluebird
 SourceCode: https://github.com/trebronwayne/bluebird
 IssueTracker: https://github.com/trebronwayne/bluebird/issues
 Changelog: https://github.com/trebronwayne/bluebird/blob/HEAD/CHANGELOG.md
-
-# F-Droid builds the "foss" edition only. The Uptodown edition (Firebase) lives in app/src/full and in lines tagged
-# FULL-FLAVOR-ONLY; the build entry below deletes all of it before building (see FDROID.md and EDITIONS.md).
-#
-# No anti-features are declared: the foss edition makes no network request on its own. If the F-Droid reviewers
-# decide the Store catalog (fetched from GitHub when you open the Store) counts, add:
-#   AntiFeatures:
-#     NonFreeNet:
-#       en-US: The Bluebird Store downloads its catalog from GitHub.
 
 AutoName: Bluebird
 
@@ -26,21 +16,21 @@ RepoType: git
 Repo: https://github.com/trebronwayne/bluebird.git
 
 Builds:
-  - versionName: 2.4.9
-    versionCode: 22
-    commit: v2.4.9
+  - versionName: 2.5.0
+    versionCode: 23
+    commit: 031be96667411fde86c49f5e1fd74c070f0e94c8
     subdir: app
-    # Paths in rm are relative to the repository root; prebuild runs inside app/.
+    gradle:
+      - foss
     rm:
       - app/src/full
       - app/proguard-full.pro
-    prebuild:
-      - sed -i -e '/FULL-FLAVOR-ONLY-BEGIN/,/FULL-FLAVOR-ONLY-END/d' -e '/FULL-FLAVOR-ONLY/d' ../build.gradle.kts build.gradle.kts
-    gradle:
-      - foss
+      - bpk_samples
+    prebuild: sed -i -e '/FULL-FLAVOR-ONLY-BEGIN/,/FULL-FLAVOR-ONLY-END/d' -e '/FULL-FLAVOR-ONLY/d'
+      ../build.gradle.kts build.gradle.kts
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
 UpdateCheckData: version.properties|versionCode=(\d+)|.|versionName=([\d.]+)
-CurrentVersion: 2.4.9
-CurrentVersionCode: 22
+CurrentVersion: 2.5.0
+CurrentVersionCode: 23

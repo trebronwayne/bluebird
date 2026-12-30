@@ -174,8 +174,8 @@ object UpdateNotifier {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "App updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Tells you when a new version of Bluebird is available."
+                NotificationChannel(CHANNEL_ID, io.github.norbertweb.bluebird.i18n.ui(app, "App updates"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = io.github.norbertweb.bluebird.i18n.ui(app, "Tells you when a new version of Bluebird is available.")
                 }
             )
         }
@@ -189,8 +189,8 @@ object UpdateNotifier {
         val notes = UpdatePrefs.pendingNotes(app)
         val builder = NotificationCompat.Builder(app, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_update)
-            .setContentTitle(if (name.isNotBlank()) "Bluebird $name is available" else "A new version of Bluebird is available")
-            .setContentText("Tap to download the update.")
+            .setContentTitle(io.github.norbertweb.bluebird.i18n.ui(app, if (name.isNotBlank()) "Bluebird $name is available" else "A new version of Bluebird is available"))
+            .setContentText(io.github.norbertweb.bluebird.i18n.ui(app, "Tap to download the update."))
             .setContentIntent(open)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)

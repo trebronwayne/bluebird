@@ -56,6 +56,8 @@ object BluebirdLanguages {
     fun wrapContext(base: Context): Context {
         val tag = selectedTag(base) ?: return base
         val locale = Locale.forLanguageTag(tag)
+        // Dates and month names follow the chosen language too.
+        Locale.setDefault(locale)
         val configuration = Configuration(base.resources.configuration)
         configuration.setLocale(locale)
         configuration.setLayoutDirection(locale)

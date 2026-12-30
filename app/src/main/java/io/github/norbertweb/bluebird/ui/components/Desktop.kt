@@ -43,6 +43,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 // Dependency (module build.gradle.kts):
 //     implementation("io.github.niyajali:fluentui-system-icons:1.0.1")
 import androidx.compose.material3.*
+import io.github.norbertweb.bluebird.i18n.Text
+import io.github.norbertweb.bluebird.i18n.Icon
 import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -3230,7 +3232,7 @@ fun Desktop(
                                         setDataAndType(uri, mime)
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                         addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                                    }, "Open with"
+                                    }, io.github.norbertweb.bluebird.i18n.ui(context, "Open with")
                                 ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                             )
                         } catch (_: Exception) {}
@@ -3286,7 +3288,7 @@ fun Desktop(
                                         type = "*/*"
                                         putExtra(Intent.EXTRA_STREAM, uri)
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }, "Share"
+                                    }, io.github.norbertweb.bluebird.i18n.ui(context, "Share")
                                 ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                             )
                         } catch (_: Exception) {}

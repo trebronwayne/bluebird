@@ -229,11 +229,11 @@ internal object CalendarReminders {
                 val mins = Duration.between(now, start).toMinutes()
                 val message = buildString {
                     if (mins > 0) {
-                        append("Starts at ${fmt.format(start)}, in $mins ${if (mins == 1L) "minute" else "minutes"}.")
+                        append(io.github.norbertweb.bluebird.i18n.ui(ctx, "Starts at ${fmt.format(start)}, in $mins ${if (mins == 1L) "minute" else "minutes"}."))
                     } else {
-                        append("Scheduled to start at ${fmt.format(start)}.")
+                        append(io.github.norbertweb.bluebird.i18n.ui(ctx, "Scheduled to start at ${fmt.format(start)}."))
                     }
-                    if (ev.location.isNotBlank()) append(" Location: ${ev.location}.")
+                    if (ev.location.isNotBlank()) append(io.github.norbertweb.bluebird.i18n.ui(ctx, " Location: ${ev.location}."))
                 }
                 val meeting = normalizeUrl(ev.meetingUrl)
                 NotificationCenter.post(

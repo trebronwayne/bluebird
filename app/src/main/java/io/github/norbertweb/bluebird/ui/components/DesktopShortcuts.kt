@@ -2,7 +2,7 @@ package io.github.norbertweb.bluebird.ui.components
 
 import android.content.Context
 import android.os.Environment
-import android.widget.Toast
+import io.github.norbertweb.bluebird.i18n.Toast
 import java.io.File
 
 /**
@@ -64,7 +64,7 @@ object DesktopShortcuts {
         }.getOrDefault(false)
         Toast.makeText(
             context,
-            if (created) "Added $label to desktop" else "Could not add to desktop. Check Bluebird's file access.",
+            io.github.norbertweb.bluebird.i18n.ui(context, if (created) "Added $label to desktop" else "Could not add to desktop. Check Bluebird's file access."),
             Toast.LENGTH_SHORT
         ).show()
         return created

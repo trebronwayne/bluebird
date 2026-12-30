@@ -28,8 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 // the io.github.niyajali:fluentui-system-icons Compose Multiplatform library.
 // Dependency (module build.gradle.kts):
 //     implementation("io.github.niyajali:fluentui-system-icons:1.0.1")
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import io.github.norbertweb.bluebird.i18n.Icon
+import io.github.norbertweb.bluebird.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue

@@ -91,6 +91,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 // place to look if a future icon addition needs the same treatment.
 
 import androidx.compose.material3.*
+import io.github.norbertweb.bluebird.i18n.Text
+import io.github.norbertweb.bluebird.i18n.Icon
 import androidx.compose.runtime.*
 import io.github.norbertweb.bluebird.ui.components.LocalWindowRuntime
 import androidx.compose.ui.*
@@ -3390,7 +3392,7 @@ private fun shareTrack(ctx: Context, track: MediaTrack) {
             putExtra(Intent.EXTRA_SUBJECT, track.displayTitle)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        ctx.startActivity(Intent.createChooser(intent, "Share ${track.displayTitle}"))
+        ctx.startActivity(Intent.createChooser(intent, io.github.norbertweb.bluebird.i18n.ui(ctx, "Share ${track.displayTitle}")))
     } catch (_: Exception) {}
 }
 

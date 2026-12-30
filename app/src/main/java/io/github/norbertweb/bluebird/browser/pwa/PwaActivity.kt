@@ -64,7 +64,7 @@ class PwaActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // A broken icon, theme or WebView must never take the whole app down - say so and close instead.
         try { setUp() } catch (t: Throwable) {
-            android.widget.Toast.makeText(this, "Couldn't open this app (${t.javaClass.simpleName})", android.widget.Toast.LENGTH_LONG).show()
+            io.github.norbertweb.bluebird.i18n.Toast.makeText(this, "Couldn't open this app (${t.javaClass.simpleName})", io.github.norbertweb.bluebird.i18n.Toast.LENGTH_LONG).show()
             finish()
         }
     }

@@ -31,7 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import io.github.norbertweb.bluebird.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -612,8 +612,15 @@ private fun MonthGrid(
     }
 
     // Dark screenshot uses two-letter labels (Su Mo …), light uses one letter (S M …).
-    val sundayFirst = if (t.isDark) listOf("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa")
-    else listOf("S", "M", "T", "W", "T", "F", "S")
+    val english = java.util.Locale.getDefault().language == "en"
+    val sundayFirst = if (english) {
+        if (t.isDark) listOf("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa")
+        else listOf("S", "M", "T", "W", "T", "F", "S")
+    } else {
+        // Day letters come from the language in use, Sunday first.
+        (listOf(java.time.DayOfWeek.SUNDAY) + java.time.DayOfWeek.values().take(6))
+            .map { it.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()) }
+    }
     val weekDays = if (mondayFirst) sundayFirst.drop(1) + sundayFirst.first() else sundayFirst
 
     val isCurrentMonth = year == today.get(Calendar.YEAR) && month == today.get(Calendar.MONTH)

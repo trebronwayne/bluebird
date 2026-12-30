@@ -35,7 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import io.github.norbertweb.bluebird.i18n.ui
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import io.github.norbertweb.bluebird.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect

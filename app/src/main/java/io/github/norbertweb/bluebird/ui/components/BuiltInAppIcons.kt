@@ -1,7 +1,7 @@
 package io.github.norbertweb.bluebird.ui.components
 
 import androidx.compose.foundation.Image
-import androidx.compose.material3.Icon
+import io.github.norbertweb.bluebird.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier

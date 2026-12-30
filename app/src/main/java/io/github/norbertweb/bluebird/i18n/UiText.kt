@@ -1,7 +1,7 @@
 package io.github.norbertweb.bluebird.i18n
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import android.content.Context
 import io.github.norbertweb.bluebird.R
 
@@ -836,11 +836,12 @@ object UiText {
         "Play a short sound when a notification appears" to R.string.notification_sound_desc,
     )
     fun resId(english: String): Int? = map[english] ?: builtInAppNameRes(english)
-    fun get(context: Context, english: String): String = resId(english)?.let { context.getString(it) } ?: english
+    fun get(context: Context, english: String): String =
+        AutoText.translate(BluebirdLanguages.wrapContext(context), english)
 }
 
 @Composable
-fun ui(english: String): String = UiText.resId(english)?.let { stringResource(it) } ?: english
+fun ui(english: String): String = AutoText.translate(LocalContext.current, english)
 
 /** For non-composable code (toasts, notifications): ui(context, "Saved"). */
 fun ui(context: Context, english: String): String = UiText.get(context, english)

@@ -47,6 +47,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import io.github.norbertweb.bluebird.i18n.Text
+import io.github.norbertweb.bluebird.i18n.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -929,7 +931,7 @@ private fun ExplorerBody(
     var selectionAnchor by remember { mutableStateOf<String?>(null) }
     var galleryRefresh by remember { mutableIntStateOf(0) }
 
-    fun toast(msg: String) = android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+    fun toast(msg: String) = io.github.norbertweb.bluebird.i18n.Toast.makeText(context, msg, io.github.norbertweb.bluebird.i18n.Toast.LENGTH_SHORT).show()
 
     val quickAccess = remember {
         listOf(
@@ -1992,7 +1994,7 @@ private fun FileListArea(
                 onReload()
                 return true
             }
-            android.widget.Toast.makeText(context, ui(context, "A file with that name already exists"), android.widget.Toast.LENGTH_SHORT).show()
+            io.github.norbertweb.bluebird.i18n.Toast.makeText(context, ui(context, "A file with that name already exists"), io.github.norbertweb.bluebird.i18n.Toast.LENGTH_SHORT).show()
             return false
         }
         return commitInlineRename(target, newName, context) { dest ->
@@ -2873,16 +2875,16 @@ private fun commitInlineRename(
     }
     if (cleanName.isBlank() || cleanName == "." || cleanName == ".." ||
         cleanName.contains('/') || cleanName.contains('\\') || cleanName.any { it.code < 32 }) {
-        android.widget.Toast.makeText(context, ui(context, "Invalid file name"), android.widget.Toast.LENGTH_SHORT).show()
+        io.github.norbertweb.bluebird.i18n.Toast.makeText(context, ui(context, "Invalid file name"), io.github.norbertweb.bluebird.i18n.Toast.LENGTH_SHORT).show()
         return false
     }
     val dest = File(target.parentFile, cleanName)
     if (dest.exists() && !dest.absolutePath.equals(target.absolutePath, ignoreCase = true)) {
-        android.widget.Toast.makeText(context, ui(context, "A file with that name already exists"), android.widget.Toast.LENGTH_SHORT).show()
+        io.github.norbertweb.bluebird.i18n.Toast.makeText(context, ui(context, "A file with that name already exists"), io.github.norbertweb.bluebird.i18n.Toast.LENGTH_SHORT).show()
         return false
     }
     if (!target.renameTo(dest)) {
-        android.widget.Toast.makeText(context, ui(context, "Rename failed"), android.widget.Toast.LENGTH_SHORT).show()
+        io.github.norbertweb.bluebird.i18n.Toast.makeText(context, ui(context, "Rename failed"), io.github.norbertweb.bluebird.i18n.Toast.LENGTH_SHORT).show()
         return false
     }
     onSuccess(dest)
@@ -2952,7 +2954,7 @@ private fun openFileFromExplorer(
             }
             context.startActivity(Intent.createChooser(intent, ui(context, "Open with")))
         } catch (_: Exception) {
-            android.widget.Toast.makeText(context, context.getString(R.string.no_app_can_open, item.name), android.widget.Toast.LENGTH_SHORT).show()
+            io.github.norbertweb.bluebird.i18n.Toast.makeText(context, context.getString(R.string.no_app_can_open, item.name), io.github.norbertweb.bluebird.i18n.Toast.LENGTH_SHORT).show()
         }
     }
 }

@@ -59,9 +59,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import io.github.norbertweb.bluebird.i18n.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import io.github.norbertweb.bluebird.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1150,8 +1150,8 @@ private fun PinnedView(
         var n = 2
         while (file.exists()) { file = File(dir, "$label ($n).desktop"); n++ }
         val ok = runCatching { file.writeText("type=app\nlabel=$label\nbluebirdScreen=${screen.name}\n") }.isSuccess
-        if (!ok) android.widget.Toast.makeText(
-            context, "Could not add to desktop. Check Bluebird's file access.", android.widget.Toast.LENGTH_SHORT
+        if (!ok) io.github.norbertweb.bluebird.i18n.Toast.makeText(
+            context, "Could not add to desktop. Check Bluebird's file access.", io.github.norbertweb.bluebird.i18n.Toast.LENGTH_SHORT
         ).show()
     }
 
@@ -1274,8 +1274,8 @@ private fun AllAppsView(
         var n = 2
         while (file.exists()) { file = File(dir, "$label ($n).desktop"); n++ }
         val ok = runCatching { file.writeText("type=app\nlabel=$label\nbluebirdScreen=${screen.name}\n") }.isSuccess
-        if (!ok) android.widget.Toast.makeText(
-            context, "Could not add to desktop. Check Bluebird's file access.", android.widget.Toast.LENGTH_SHORT
+        if (!ok) io.github.norbertweb.bluebird.i18n.Toast.makeText(
+            context, "Could not add to desktop. Check Bluebird's file access.", io.github.norbertweb.bluebird.i18n.Toast.LENGTH_SHORT
         ).show()
     }
 

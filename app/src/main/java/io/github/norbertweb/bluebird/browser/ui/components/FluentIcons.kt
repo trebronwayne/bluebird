@@ -11,7 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
+import io.github.norbertweb.bluebird.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -155,7 +155,7 @@ fun BrowserTextField(
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (value.isBlank()) {
-                    androidx.compose.material3.Text(
+                    io.github.norbertweb.bluebird.i18n.Text(
                         placeholder,
                         color = textColor.copy(alpha = 0.48f),
                         fontSize = fontSize,

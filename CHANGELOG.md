@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Translation
+- Text that was written directly in the code is now translatable, including screens, menus, pop-up messages, the Store and the BPK installer
+- Hindi, Spanish, Portuguese (Brazilian), French and Chinese (Simplified) cover the new and previously missing text
+- Calendar day letters follow the chosen language
+
 ### Start, taskbar and menu fixes
 - Fixed the app grid in the new Start layouts showing one app per row, and the clipped time in Recommended
 - New layouts use more width on big screens; Floating cards no longer leaves empty space under the cards

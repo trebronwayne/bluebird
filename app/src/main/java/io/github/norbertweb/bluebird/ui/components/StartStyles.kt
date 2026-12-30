@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import io.github.norbertweb.bluebird.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -151,7 +151,7 @@ private fun EntryIcon(e: StartEntry, size: Dp) {
         val bmp = e.app?.let { rememberAppIconBitmap(it) }
         if (bmp != null) Image(bitmap = bmp, contentDescription = e.name, modifier = Modifier.size(size))
         else Box(Modifier.size(size)) {
-            androidx.compose.material3.Icon(FluentIcon.Apps, e.name, tint = textColor(), modifier = Modifier.fillMaxSize())
+            io.github.norbertweb.bluebird.i18n.Icon(FluentIcon.Apps, e.name, tint = textColor(), modifier = Modifier.fillMaxSize())
         }
     }
 }

@@ -49,7 +49,7 @@ object AppLinks {
             putExtra(Intent.EXTRA_SUBJECT, "Bluebird")
             putExtra(Intent.EXTRA_TEXT, STORE_URL)
         }
-        startSafely(context, Intent.createChooser(send, chooserTitle))
+        startSafely(context, Intent.createChooser(send, io.github.norbertweb.bluebird.i18n.ui(context, chooserTitle)))
     }
 
     /**
