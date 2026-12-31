@@ -214,7 +214,7 @@ private fun ThemeDef.isSelected(appTheme: AppTheme?, dark: Boolean, wallpaper: I
 
 private fun currentThemeName(a: ScreenArgs, wallpaper: Int): String {
     val theme = a.uiState?.appTheme
-    val dark = a.uiState?.isDarkTheme ?: a.isDark
+    val dark = a.isDark
     val wp = wallpaper.coerceIn(0, DEFAULT_WALLPAPERS.lastIndex)
     bluebirdThemes.firstOrNull { it.isSelected(theme, dark, wp) }?.let { return it.name }
     if (theme == AppTheme.SYSTEM) return "System"
@@ -234,7 +234,7 @@ private fun ThemeStrip(a: ScreenArgs, onApplied: () -> Unit = {}) {
         onDispose { shared.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     val appTheme = a.uiState?.appTheme
-    val dark = a.uiState?.isDarkTheme ?: a.isDark
+    val dark = a.isDark
     val systemDark = isSystemInDarkTheme()
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),

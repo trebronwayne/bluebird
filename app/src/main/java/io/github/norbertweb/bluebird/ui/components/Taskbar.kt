@@ -449,55 +449,15 @@ private fun StartButton(isActive: Boolean, isDark: Boolean, onClick: () -> Unit)
     }
 }
 
-/**
- * The four-square Start logo, DRAWN instead of scaled from a 250 px picture. The old picture has
- * gaps only 6 px wide (2.4 % of the logo); shrunk to 28-36 dp the gaps came out about one screen
- * pixel wide and uneven, so the squares looked squeezed together. Here the gap is at least two
- * whole pixels and every square sits on a whole pixel, so the logo stays crisp at every taskbar size.
- */
+/** Bluebird's own Start logo: a bluebird in flight (see THIRD_PARTY_ASSETS.md). */
 @Composable
 private fun StartLogo(description: String, modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Canvas(
-        modifier = modifier.semantics { contentDescription = description }
-    ) {
-        val side = kotlin.math.floor(minOf(size.width, size.height))
-        val gap = maxOf(2f, kotlin.math.round(side * 0.05f))
-        val tile = kotlin.math.floor((side - gap) / 2f)
-        val total = tile * 2f + gap
-        val left = kotlin.math.round((size.width - total) / 2f)
-        val top = kotlin.math.round((size.height - total) / 2f)
-        val radius = androidx.compose.ui.geometry.CornerRadius(tile * 0.16f)
-        val none = androidx.compose.ui.geometry.CornerRadius.Zero
-        val brush = androidx.compose.ui.graphics.Brush.linearGradient(
-            colors = listOf(Color(0xFF4ACFFD), Color(0xFF0179D4)),
-            start = androidx.compose.ui.geometry.Offset(left, top),
-            end = androidx.compose.ui.geometry.Offset(left + total, top + total)
-        )
-        fun square(x: Float, y: Float, tl: androidx.compose.ui.geometry.CornerRadius,
-                   tr: androidx.compose.ui.geometry.CornerRadius,
-                   br: androidx.compose.ui.geometry.CornerRadius,
-                   bl: androidx.compose.ui.geometry.CornerRadius) {
-            val path = androidx.compose.ui.graphics.Path().apply {
-                addRoundRect(
-                    androidx.compose.ui.geometry.RoundRect(
-                        left = x, top = y, right = x + tile, bottom = y + tile,
-                        topLeftCornerRadius = tl, topRightCornerRadius = tr,
-                        bottomRightCornerRadius = br, bottomLeftCornerRadius = bl
-                    )
-                )
-            }
-            drawPath(path, brush)
-        }
-        // Only the outer corner of each square is rounded, like the Windows 11 logo.
-        square(left, top, radius, none, none, none)
-        square(left + tile + gap, top, none, radius, none, none)
-        square(left, top + tile + gap, none, none, none, radius)
-        square(left + tile + gap, top + tile + gap, none, none, radius, none)
-    }
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(io.github.norbertweb.bluebird.R.drawable.ic_taskbar_start_logo),
+        contentDescription = description,
+        modifier = modifier
+    )
 }
-
-// (WindowsLogo Canvas glyph removed — StartButton now renders the custom
-// ic_taskbar_start_logo.xml gradient logo via painterResource instead.)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Search Pill

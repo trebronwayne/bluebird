@@ -8,12 +8,13 @@ Bluebird is a home screen launcher that turns your phone into a Windows 11 style
 
 <b>Built-in apps</b>
 • File Explorer backed by the real Android filesystem, with a recycle bin
-• Terminal, rich-text word processor, media player and browser
+• Rich-text word processor, text editor, media player and browser
 • Install your own HTML, CSS and JavaScript apps as desktop programs with the BPK format
 
 <b>Privacy</b>
 • No ads, no analytics, no trackers and no Google services
-• Nothing is sent anywhere automatically. If Bluebird crashes, it shows a window where you can choose to email the report to the developer
+• No usage data or crash reports are sent automatically. The browser, web apps and Bluebird Store use the network when you use them
+• If Bluebird crashes, it shows a window where you can choose to email the report to the developer
 • Open source under the Apache 2.0 licence
 
 Requires Android 8.0 or newer. Set Bluebird as your home app to use it.

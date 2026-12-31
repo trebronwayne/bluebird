@@ -239,6 +239,15 @@ fun BrowserScreen(isDark1: Boolean) {
                     { p, b -> downloads = downloads.map { if (it.url == url) it.copy(progress = p, bytesDownloaded = b) else it } },
                     { s -> downloads = downloads.map { if (it.url == url) it.copy(status = s, progress = if (s == DownloadStatus.COMPLETED) 1f else it.progress) else it } })
                 downloads = (downloads + item).takeLast(MAX_DOWNLOAD_ENTRIES)
+                // A download address is not a page. Keep the tab on the page it was showing, or reopening
+                // the browser would load the address again and download the file a second time.
+                tabs.filter { it.url == url || it.loadRequest == url || (it.id == activeId && it.isLoading) }.forEach { t ->
+                    val page = store.get(t.id)?.copyBackForwardList()?.currentItem?.url
+                        ?.takeIf { UrlUtils.isWebUrl(it) && it != url } ?: NEWTAB_URL
+                    updateTab(t.id) { copy(url = page, displayUrl = UrlUtils.displayUrl(page), loadRequest = null, isLoading = false) }
+                    if (t.id == activeId) address = UrlUtils.displayUrl(page)
+                }
+                persist()
                 panel = BrowserPanel.DOWNLOADS
             }
             override fun onNewWindow(): String? {

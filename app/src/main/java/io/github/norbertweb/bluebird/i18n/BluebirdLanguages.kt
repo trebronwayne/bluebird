@@ -58,7 +58,11 @@ object BluebirdLanguages {
         val locale = Locale.forLanguageTag(tag)
         // Dates and month names follow the chosen language too.
         Locale.setDefault(locale)
-        val configuration = Configuration(base.resources.configuration)
+        // Override only what we change (language, and the density set by buildDesktopContext), so the
+        // system's light/dark setting still updates while Bluebird is running.
+        val configuration = Configuration()
+        configuration.fontScale = 0f // 0 = not overridden
+        configuration.densityDpi = base.resources.configuration.densityDpi
         configuration.setLocale(locale)
         configuration.setLayoutDirection(locale)
         return base.createConfigurationContext(configuration)

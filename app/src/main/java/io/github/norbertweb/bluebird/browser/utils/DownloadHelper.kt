@@ -35,7 +35,7 @@ class DownloadHelper(private val context: Context) {
 
     init {
         if (Build.VERSION.SDK_INT >= 33) {
-            context.registerReceiver(completionReceiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), Context.RECEIVER_NOT_EXPORTED)
+            context.registerReceiver(completionReceiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), Context.RECEIVER_EXPORTED) // sent by the system's download app, not by us
         } else {
             @Suppress("DEPRECATION")
             context.registerReceiver(completionReceiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE))
@@ -88,7 +88,15 @@ class DownloadHelper(private val context: Context) {
         scope.launch {
             while (activeJobs.containsKey(dmId)) {
                 val (progress, bytes) = queryProgress(dmId)
-                withContext(Dispatchers.Main) { onProgress(progress, bytes) }
+                val status = queryFinalStatus(dmId)
+                withContext(Dispatchers.Main) {
+                    onProgress(progress, bytes)
+                    // Also finish from here, in case the completion broadcast never arrives.
+                    if (status == DownloadStatus.COMPLETED || status == DownloadStatus.FAILED) {
+                        activeJobs.remove(dmId)
+                        onCompletionCallbacks.remove(item.id)?.invoke(status)
+                    }
+                }
                 delay(700)
             }
         }

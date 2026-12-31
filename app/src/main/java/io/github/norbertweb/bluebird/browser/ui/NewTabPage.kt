@@ -49,21 +49,22 @@ data class QuickLink(val title: String, val url: String, val faviconUrl: String?
 /** Favorites first, then your most-visited sites, then Edge-style defaults. */
 fun buildQuickLinks(bookmarks: List<Bookmark>, history: List<HistoryEntry>, max: Int = 10): List<QuickLink> {
     val out = LinkedHashMap<String, QuickLink>()
-    fun add(title: String, url: String) {
+    fun add(title: String, url: String, icon: String? = UrlUtils.faviconUrl(url)) {
         val host = UrlUtils.host(url)?.removePrefix("www.") ?: return
-        if (out.size < max && host !in out) out[host] = QuickLink(title.ifBlank { host }, url, UrlUtils.faviconUrl(url), UrlUtils.colorForUrl(url))
+        if (out.size < max && host !in out) out[host] = QuickLink(title.ifBlank { host }, url, icon, UrlUtils.colorForUrl(url))
     }
     bookmarks.forEach { add(it.title, it.url) }
     history.groupBy { UrlUtils.host(it.url)?.removePrefix("www.") }.entries
         .filter { it.key != null }.sortedByDescending { it.value.size }
         .forEach { (_, v) -> add(v.first().title.substringBefore(" - ").substringBefore(" | "), v.first().url) }
+    // Built-in suggestions show a letter: nothing is fetched from a site you have not opened.
     listOf(
         "Microsoft 365" to "https://www.microsoft365.com", "YouTube" to "https://www.youtube.com",
         "Bing" to "https://www.bing.com", "Outlook" to "https://outlook.live.com",
         "GitHub" to "https://github.com", "Wikipedia" to "https://www.wikipedia.org",
         "WhatsApp" to "https://web.whatsapp.com", "Google" to "https://www.google.com",
         "LinkedIn" to "https://www.linkedin.com", "X" to "https://x.com"
-    ).forEach { add(it.first, it.second) }
+    ).forEach { add(it.first, it.second, icon = null) }
     return out.values.toList()
 }
 

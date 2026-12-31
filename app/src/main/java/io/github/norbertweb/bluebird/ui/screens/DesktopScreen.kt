@@ -264,7 +264,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
         WindowManager(
             windows = uiState.openWindows,
             activeWindowId = uiState.activeWindowId,
-            isDark = uiState.isDarkTheme,
+            isDark = isDarkNow,
             viewModel = viewModel,
             hazeState = windowHazeState,
             accent = wallpaperAccent,
@@ -351,7 +351,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
                     .pointerInput(Unit) { detectTapGestures { /* consume */ } }
             ) {
                 PowerMenu(
-                    isDark = uiState.isDarkTheme,
+                    isDark = isDarkNow,
                     hazeState = hazeState,
                     accent = wallpaperAccent,
                     onAction = { action ->
@@ -444,7 +444,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
             WallpaperPickerDialog(
                 target = uiState.wallpaperPickerTarget,
                 currentWallpaper = uiState.wallpaper,
-                isDark = uiState.isDarkTheme,
+                isDark = isDarkNow,
                 onSelectBuiltIn = { index -> viewModel.setBuiltInWallpaper(index, uiState.wallpaperPickerTarget) },
                 onBrowse = { wallpaperPicker.launch("image/*") },
                 onDismiss = { viewModel.closeWallpaperPicker() }
@@ -465,7 +465,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
             uiState.undoAction?.let { action ->
                 UndoToast(
                     label   = action.label,
-                    isDark  = uiState.isDarkTheme,
+                    isDark  = isDarkNow,
                     onUndo  = { viewModel.performUndo() },
                     onClose = { viewModel.dismissUndo() }
                 )

@@ -1332,7 +1332,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val trashFile = File(recycleBinDir, id)
             val metaFile  = File(recycleBinDir, "$id.meta")
             try {
-                file.renameTo(trashFile)
+                // Read the size first: after the move, `file` no longer points at anything.
+                val size = if (file.isDirectory) file.walkTopDown().filter { it.isFile }.sumOf { it.length() } else file.length()
+                if (!file.renameTo(trashFile)) return@launch
                 metaFile.writeText(
                     gson.toJson(
                         RecycleBinItemSaved(
@@ -1340,7 +1342,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             originalPath = filePath,
                             name         = file.name,
                             deletedAt    = System.currentTimeMillis(),
-                            sizeBytes    = file.length()
+                            sizeBytes    = size
                         )
                     )
                 )
@@ -1349,7 +1351,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         id           = id,
                         originalPath = filePath,
                         name         = file.name,
-                        sizeBytes    = file.length()
+                        sizeBytes    = size
                     )
                     _uiState.value = _uiState.value.copy(
                         recycleBinItems = _uiState.value.recycleBinItems + item
@@ -1381,12 +1383,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             } catch (e: Exception) { null }
 
             val originalPath = meta?.originalPath ?: return@launch
-            val destFile     = File(originalPath)
-            try {
+            // Never restore over a file that has since taken the old name: restore next to it as "name (1)".
+            val destFile = freeName(File(originalPath))
+            val restored = try {
                 destFile.parentFile?.mkdirs()
                 trashFile.renameTo(destFile)
-                metaFile.delete()
-            } catch (e: Exception) { e.printStackTrace() }
+            } catch (e: Exception) { e.printStackTrace(); false }
+            // A failed restore keeps the item in the bin.
+            if (!restored) return@launch
+            metaFile.delete()
 
             withContext(Dispatchers.Main) {
                 _uiState.value = _uiState.value.copy(
@@ -1398,11 +1403,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private fun freeName(wanted: File): File {
+        if (!wanted.exists()) return wanted
+        val name = wanted.name
+        val dot = name.lastIndexOf('.').takeIf { it > 0 && !wanted.isDirectory } ?: name.length
+        var n = 1
+        while (true) {
+            val candidate = File(wanted.parentFile, "${name.substring(0, dot)} ($n)${name.substring(dot)}")
+            if (!candidate.exists()) return candidate
+            n++
+        }
+    }
+
     fun permanentlyDelete(itemId: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val trashFile = File(recycleBinDir, itemId)
             val metaFile  = File(recycleBinDir, "$itemId.meta")
-            trashFile.delete()
+            trashFile.deleteRecursively()
             metaFile.delete()
             withContext(Dispatchers.Main) {
                 _uiState.value = _uiState.value.copy(
@@ -1415,7 +1432,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun emptyRecycleBin() {
         viewModelScope.launch(Dispatchers.IO) {
-            recycleBinDir.listFiles()?.forEach { it.delete() }
+            recycleBinDir.listFiles()?.forEach { it.deleteRecursively() }
             withContext(Dispatchers.Main) {
                 _uiState.value = _uiState.value.copy(recycleBinItems = emptyList())
                 saveAll()
@@ -1683,6 +1700,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         isStartMenuOpen = false, isActionCenterOpen = false, isCalendarOpen = false, isSearchOpen = false,
         isWidgetsOpen = false, isPowerMenuOpen = false, isDesktopContextMenuOpen = false
     )
+
+    /** The Home button or gesture: close Start, search, flyouts and menus. Open windows stay. */
+    fun closeOverlays() { _uiState.value = _uiState.value.withOverlaysClosed() }
 
     fun toggleStartMenu() {
         val s = _uiState.value

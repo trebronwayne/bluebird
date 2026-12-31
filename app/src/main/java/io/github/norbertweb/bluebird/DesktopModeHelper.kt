@@ -110,7 +110,10 @@ object DesktopModeHelper {
         if (targetDensity >= native) return base // already as large as it can be
 
         val targetDpi = (targetDensity * DisplayMetrics.DENSITY_DEFAULT).toInt()
-        val config = Configuration(base.resources.configuration)
+        // Override only the density. Copying the whole Configuration would also pin the system's
+        // light/dark setting until the next start.
+        val config = Configuration()
+        config.fontScale = 0f // 0 = not overridden
         config.densityDpi = targetDpi
         return base.createConfigurationContext(config)
     }

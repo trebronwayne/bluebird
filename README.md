@@ -61,7 +61,7 @@ Desktop-style launchers are usually designed for tablets and landscape orientati
 | Area | Description |
 |---|---|
 | **Window management** | Floating, draggable and resizable windows, a taskbar that tracks running apps, a Start menu and system search. |
-| **Built-in applications** | File Explorer on the real Android filesystem with a recycle bin, a terminal, a rich-text word processor (Notebook), a text editor, a media player, an image viewer and a web browser. |
+| **Built-in applications** | File Explorer on the real Android filesystem with a recycle bin, a rich-text word processor (Notebook), a text editor, a media player, an image viewer and a web browser. |
 | **BPK packages** | Install your own HTML, CSS and JavaScript applications as first-class desktop programs. |
 | **Appearance** | Mica and Acrylic materials tinted by your wallpaper, live wallpapers, desktop effects, light and dark themes. |
 | **Notifications** | Windows 11 style notification pop-ups (off by default) and an Action Center for Bluebird's own notifications. |

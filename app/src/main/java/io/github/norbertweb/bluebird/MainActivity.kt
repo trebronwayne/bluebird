@@ -103,6 +103,11 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // Pressing Home while Bluebird is already in front arrives here.
+        addOnNewIntentListener { intent ->
+            if (intent.hasCategory(android.content.Intent.CATEGORY_HOME)) viewModel.closeOverlays()
+        }
+
         setContent {
             val uiState by viewModel.uiState.collectAsState()
             val context = LocalContext.current

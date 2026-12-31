@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## Unreleased
+
+### Fixed
+- Restoring from the Recycle Bin no longer overwrites a newer file with the same name.
+- Deleting a folder permanently, or emptying the Recycle Bin, now removes the folder's contents.
+- Downloads finish correctly, and reopening the browser no longer downloads a file again.
+- The text editor keeps a file's encoding instead of replacing accented letters.
+- The Home button closes the Start menu and other flyouts.
+- Switching the system between light and dark applies without a restart.
+- Setup asks for a permission only after you tap Allow.
+- Tighter checks on .bpk packages and their installers.
+
+### Changed
+- New original icons and Start logo.
+- The browser's built-in quick links show a letter instead of loading each site's icon.
+
 ## [Unreleased]
 
 ### Translation

@@ -1004,7 +1004,8 @@ private fun CustomInstallerHost(
                         settings.domStorageEnabled = true
                         settings.allowFileAccess = true
                         settings.allowContentAccess = false
-                        settings.allowFileAccessFromFileURLs = true
+                        // A package's installer page is untrusted: it must not be able to read other files.
+                        settings.allowFileAccessFromFileURLs = false
                         settings.allowUniversalAccessFromFileURLs = false
                         settings.blockNetworkLoads = true
                         settings.setSupportZoom(false)
@@ -1033,8 +1034,19 @@ private fun CustomInstallerHost(
                                 )
                             }
                         }
+                        // The page may only start an install right after the person has tapped, clicked or pressed a key.
+                        var lastInput = 0L
+                        setOnTouchListener { _, event ->
+                            if (event.actionMasked == android.view.MotionEvent.ACTION_UP) lastInput = SystemClock.elapsedRealtime()
+                            false
+                        }
+                        setOnKeyListener { _, _, event ->
+                            if (event.action == android.view.KeyEvent.ACTION_UP) lastInput = SystemClock.elapsedRealtime()
+                            false
+                        }
                         addJavascriptInterface(
                             BpkInstallerJavascriptBridge(
+                                userActed = { lastInput > 0L && SystemClock.elapsedRealtime() - lastInput < 3_000L },
                                 controller = c,
                                 isDark = isDark,
                                 onFinish = { main.post { onFinish() } },
@@ -1070,6 +1082,7 @@ private fun CustomInstallerHost(
  * window event carrying {type:"state", phase, progress, stage, label, error}.
  */
 private class BpkInstallerJavascriptBridge(
+    private val userActed: () -> Boolean,
     private val controller: BpkInstallerController,
     private val isDark: Boolean,
     private val onFinish: () -> Unit,
@@ -1136,12 +1149,12 @@ private class BpkInstallerJavascriptBridge(
     @JavascriptInterface fun getProgress(): String = c.stateJson()
 
     /** v1 behaviour: install, then Bluebird shows its own "installed" page. */
-    @JavascriptInterface fun install() { main.post { c.install(false) } }
+    @JavascriptInterface fun install() { main.post { if (userActed()) c.install(false) } }
 
     /** v2: install, then wait for the page to call finish() — the page owns the whole experience. */
-    @JavascriptInterface fun installSelfManaged() { main.post { c.install(true) } }
+    @JavascriptInterface fun installSelfManaged() { main.post { if (userActed()) c.install(true) } }
 
-    @JavascriptInterface fun retry() { main.post { c.install(c.selfManaged) } }
+    @JavascriptInterface fun retry() { main.post { if (userActed()) c.install(c.selfManaged) } }
 
     /** Apply the chosen shortcuts and close the installer. Only valid after a successful install. */
     @JavascriptInterface fun finish() { if (c.phase == InstallPhase.DONE) onFinish() }

@@ -15,6 +15,9 @@ These are original works. They are covered by the same licence as the rest of th
 |---|---|
 | Wallpapers: Bluebird Bloom, Bloom Night, Ocean, Forest, Sunset, Violet | `app/src/main/res/drawable/desktop_wp_3.webp` to `desktop_wp_8.webp` |
 | App icons: Bluebird Store, Browser, Notebook | `app/src/main/res/drawable-nodpi/ic_app_bluebird_store.png`, `ic_app_browser.png`, `ic_app_word_impress.png` |
+| Start logo | `app/src/main/res/drawable-nodpi/ic_taskbar_start_logo.png` |
+| App icons: File Explorer, Recycle Bin, Settings, Text Editor, This PC, Calculator, Calendar, Image Viewer, Media Player | `drawable-nodpi/ic_app_file_explorer.png`, `ic_app_recycle_bin_*.png`, `ic_app_settings.png`, `ic_app_text_editor.png`, `ic_app_this_pc.png`, `ic_app_calculator.png`, `ic_app_calendar.png`, `ic_app_image_viewer.png`, `ic_app_media_player.png` |
+| Folder and location icons | `drawable-nodpi/ic_folder*.png`, `ic_file_zip.png`, `ic_explorer_*.png` except `ic_explorer_sd_card.png` |
 | File icon: PDF | `app/src/main/res/drawable-nodpi/ic_file_pdf.png` |
 | App icons: Disclaimer (shield), Add apps wizard (wand) | `app/src/main/res/drawable/ic_app_disclaimer.xml`, `ic_app_wizard.xml` |
 

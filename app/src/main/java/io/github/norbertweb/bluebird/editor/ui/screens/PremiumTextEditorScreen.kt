@@ -36,6 +36,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontFamily
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.charset.Charset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -77,9 +79,9 @@ fun PremiumTextEditorScreen(
                 runCatching {
                     if (filePath.startsWith("content://") || filePath.startsWith("file://")) {
                         context.contentResolver.openInputStream(android.net.Uri.parse(filePath))
-                            ?.bufferedReader()?.use { it.readText() }
+                            ?.use { decodeText(it.readBytes()).first }
                     } else {
-                        File(filePath).readText()
+                        decodeText(File(filePath).readBytes()).first
                     }
                 }.getOrNull()
             }
@@ -113,7 +115,7 @@ fun PremiumTextEditorScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: "" }
+                runCatching { context.contentResolver.openInputStream(uri)?.use { decodeText(it.readBytes()).first } ?: "" }
             }
             result.onSuccess { text ->
                 val name = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':').orEmpty().ifBlank { "Untitled.txt" }
@@ -208,20 +210,55 @@ fun PremiumTextEditorScreen(
     UnsavedChangesDialog(state, c, onSave = { confirmSaveAndClose() }, onDiscard = ::discardAndClose, onCancel = { state.showUnsavedDialog = false })
 }
 
+/** Text plus the encoding it was stored in: UTF-8, UTF-16 with a byte-order mark, or a Western 8-bit one. */
+private fun decodeText(bytes: ByteArray): Pair<String, Charset> {
+    if (bytes.size >= 2) {
+        val bom = when {
+            bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> Charsets.UTF_16LE
+            bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> Charsets.UTF_16BE
+            else -> null
+        }
+        if (bom != null) return String(bytes, 2, bytes.size - 2, bom) to bom
+    }
+    // newDecoder() reports bad input instead of replacing it.
+    runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString() }
+        .onSuccess { return it to Charsets.UTF_8 }
+    // windows-1252 leaves five bytes undefined; ISO-8859-1 maps every byte, so nothing is lost.
+    val undefined = bytes.any { (it.toInt() and 0xFF) in listOf(0x81, 0x8D, 0x8F, 0x90, 0x9D) }
+    val charset = if (undefined) Charsets.ISO_8859_1 else Charset.forName("windows-1252")
+    return String(bytes, charset) to charset
+}
+
+/** Encodes [text] the way the existing file [old] was encoded; UTF-8 if it has characters that can't be. */
+private fun encodeText(text: String, old: ByteArray?): ByteArray {
+    val charset = old?.let { decodeText(it).second } ?: Charsets.UTF_8
+    if (charset == Charsets.UTF_8 || !charset.newEncoder().canEncode(text)) return text.toByteArray(Charsets.UTF_8)
+    val bytes = text.toByteArray(charset)
+    return when (charset) {
+        Charsets.UTF_16LE -> byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + bytes
+        Charsets.UTF_16BE -> byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + bytes
+        else -> bytes
+    }
+}
+
+private fun writeToUri(context: Context, uri: android.net.Uri, text: String) {
+    val old = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+    val bytes = encodeText(text, old)
+    context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
+        ?: throw IllegalStateException("No output stream")
+}
+
 private suspend fun writeUri(context: Context, uriString: String, text: String): Boolean = withContext(Dispatchers.IO) {
     runCatching {
-        context.contentResolver.openOutputStream(android.net.Uri.parse(uriString), "wt")?.bufferedWriter()?.use { it.write(text) }
-            ?: throw IllegalStateException("No output stream")
+        writeToUri(context, android.net.Uri.parse(uriString), text)
         true
     }.getOrDefault(false)
 }
 
 private suspend fun writeUriOrFile(context: Context, path: String, text: String): Boolean = withContext(Dispatchers.IO) {
     runCatching {
-        if (path.startsWith("content://")) {
-            context.contentResolver.openOutputStream(android.net.Uri.parse(path), "wt")?.bufferedWriter()?.use { it.write(text) }
-                ?: throw IllegalStateException("No output stream")
-        } else File(path).writeText(text)
+        if (path.startsWith("content://")) writeToUri(context, android.net.Uri.parse(path), text)
+        else File(path).let { it.writeBytes(encodeText(text, if (it.isFile) it.readBytes() else null)) }
         true
     }.getOrDefault(false)
 }

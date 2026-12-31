@@ -67,7 +67,6 @@ import io.github.norbertweb.bluebird.PopupSchedule
 import io.github.norbertweb.bluebird.R
 import io.github.norbertweb.bluebird.i18n.BluebirdLanguages
 import io.github.norbertweb.bluebird.i18n.ui
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -203,7 +202,6 @@ fun SetupScreen(
     }
 
     var requestedItem by remember { mutableStateOf<PermissionItem?>(null) }
-    var autoRequestDeferred by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
 
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -215,13 +213,7 @@ fun SetupScreen(
                 item.permissions.all { results[it] == true }
             }
             grantedStates[item.title] = granted
-            val deferred = autoRequestDeferred
-            if (deferred != null) {
-                autoRequestDeferred = null
-                deferred.complete(granted)
-            } else if (!granted && item.permissions.isNotEmpty()) {
-                showPermissionRationale = item
-            }
+            if (!granted && item.permissions.isNotEmpty()) showPermissionRationale = item
         }
         requestedItem = null
     }
@@ -241,30 +233,6 @@ fun SetupScreen(
         }
         permissionLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { permissionLifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    var autoRequestingItem by remember { mutableStateOf<PermissionItem?>(null) }
-
-    // Auto-drives runtime permission requests one at a time, only while the user is on the
-    // permissions step. "All files access" opens a Settings page, so it stays a manual tap.
-    LaunchedEffect(step, permissionItems) {
-        if (step != PERMISSIONS_STEP) {
-            autoRequestingItem = null
-            return@LaunchedEffect
-        }
-        val queue = permissionItems.filter { !it.isManageAllFiles && it.permissions.isNotEmpty() }
-        for (item in queue) {
-            if (grantedStates[item.title] == true) continue
-            autoRequestingItem = item
-            delay(1000)
-            if (grantedStates[item.title] == true) continue
-            val deferred = CompletableDeferred<Boolean>()
-            autoRequestDeferred = deferred
-            requestedItem = item
-            permLauncher.launch(item.permissions.toTypedArray())
-            deferred.await()
-        }
-        autoRequestingItem = null
     }
 
     val onRequestPermission: (PermissionItem) -> Unit = { item ->
@@ -308,7 +276,6 @@ fun SetupScreen(
                     userName = uiState.userProfile.userName,
                     permissionItems = permissionItems,
                     grantedStates = grantedStates,
-                    autoRequestingItem = autoRequestingItem,
                     onRequestPermission = onRequestPermission,
                     onBack = { viewModel.decrementSetupStep() },
                     onSetupCompleted = { setupCompleted = true }
@@ -368,7 +335,6 @@ private fun StepContent(
     userName: String,
     permissionItems: List<PermissionItem>,
     grantedStates: Map<String, Boolean>,
-    autoRequestingItem: PermissionItem?,
     onRequestPermission: (PermissionItem) -> Unit,
     onBack: () -> Unit,
     onSetupCompleted: () -> Unit
@@ -381,7 +347,6 @@ private fun StepContent(
         3 -> PermissionsStep(
             permissionItems = permissionItems,
             grantedStates = grantedStates,
-            autoRequestingItem = autoRequestingItem,
             onRequestPermission = onRequestPermission,
             onNext = { viewModel.advanceSetupStep() },
             onBack = onBack
@@ -799,7 +764,6 @@ private fun PermissionCard(
     desc: String,
     isGranted: Boolean,
     isOptional: Boolean,
-    isRequesting: Boolean,
     grantLabel: String,
     onGrant: () -> Unit
 ) {
@@ -832,14 +796,7 @@ private fun PermissionCard(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = w.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Text(desc, color = w.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
-            if (isRequesting) {
-                Text(
-                    stringResource(R.string.setup_requesting),
-                    color = w.accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            } else if (isOptional) {
+            if (isOptional) {
                 Text(stringResource(R.string.setup_optional), color = w.textTertiary, fontSize = 11.sp)
             }
         }
@@ -850,11 +807,6 @@ private fun PermissionCard(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
-            isRequesting -> CircularProgressIndicator(
-                modifier = Modifier.size(22.dp),
-                strokeWidth = 2.dp,
-                color = w.accent
-            )
             else -> OobeStandardButton(grantLabel, onGrant)
         }
     }
@@ -864,7 +816,6 @@ private fun PermissionCard(
 private fun PermissionsStep(
     permissionItems: List<PermissionItem>,
     grantedStates: Map<String, Boolean>,
-    autoRequestingItem: PermissionItem?,
     onRequestPermission: (PermissionItem) -> Unit,
     onNext: () -> Unit,
     onBack: () -> Unit
@@ -883,17 +834,12 @@ private fun PermissionsStep(
                 desc = item.description,
                 isGranted = grantedStates[item.title] == true,
                 isOptional = item.optional,
-                isRequesting = autoRequestingItem?.title == item.title,
                 grantLabel = when {
                     grantedStates[item.title] == true -> stringResource(R.string.setup_granted)
                     item.isManageAllFiles -> stringResource(R.string.setup_open_settings_short)
                     else -> stringResource(R.string.setup_allow)
                 },
-                onGrant = {
-                    if (item.isManageAllFiles || autoRequestingItem == null) {
-                        onRequestPermission(item)
-                    }
-                }
+                onGrant = { onRequestPermission(item) }
             )
         }
     }

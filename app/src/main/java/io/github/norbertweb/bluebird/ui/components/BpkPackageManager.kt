@@ -204,7 +204,8 @@ class BpkPackageManager(private val context: Context) {
             permissions = permissionList,
             permissionsDeclared = declared != null
         )
-        require(manifest.id.matches(Regex("[A-Za-z0-9._-]{2,128}"))) { "Invalid manifest id" }
+        // "." and ".." would point the app's data folder somewhere else.
+        require(manifest.id.matches(Regex("[A-Za-z0-9._-]{2,128}")) && manifest.id.any { it != '.' }) { "Invalid manifest id" }
         require(manifest.name.isNotBlank()) { "Manifest name is required" }
         require(manifest.version.isNotBlank()) { "Manifest version is required" }
         require(manifest.publisher.isNotBlank()) { "Manifest publisher is required" }

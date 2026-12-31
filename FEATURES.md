@@ -96,12 +96,7 @@ Bluebird's installer mimics a real Windows-style software install instead of jus
 |---------|-------------|
 | **Rich text editing** | Full rich-text engine (`RichTextEngine`) with block-based document model |
 | **Pagination** | Real page-based layout with automatic pagination as you type |
-| **PDF export** | Export any document directly to PDF |
 | **Native `.wdoc` format** | Saved/loaded through a dedicated `WdocIO` / `WdocModel` pipeline |
-
-## Terminal
-
-A real command surface, not a decorative black box — commands run through Bluebird's own shell bridge, in a standard floating window like any other app.
 
 ## Text Editor
 
@@ -191,9 +186,8 @@ Every app below runs as its own floating window inside Bluebird's window manager
 | **Calculator / Calendar** | Standard utility apps |
 | **Task Manager** | Running processes viewer |
 | **Text Editor** | Syntax-highlighted in-launcher editor |
-| **Notebook** | Rich-text word processor with pagination and PDF export (formerly Word Impress) |
+| **Notebook** | Rich-text word processor with pagination (formerly Word Impress) |
 | **Bluebird Store** | Built-in app store for custom web apps |
-| **Terminal** | On-device shell access |
 | **Web App Manager / Viewer** | Manage and run installed web apps |
 
 ## Privacy, crashes and updates
