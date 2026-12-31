@@ -153,7 +153,7 @@ fun WebAppViewerScreen(
         if (validEntry) {
             KeepWebViewOutOfBlur()
             AndroidView(
-                modifier = Modifier.clipToBounds(),
+                modifier = Modifier.fillMaxSize().clipToBounds(),
                 factory = { ctx ->
                     val logger = BpkAppLogger(ctx)
                     val permissions = BpkPermissionManager(ctx)
@@ -269,8 +269,7 @@ fun WebAppViewerScreen(
                         logger.log(app.id, "INFO", "Application runtime started: ${app.name} (${app.version})")
                         loadUrl(entryFile.toURI().toString())
                     }
-                },
-                modifier = Modifier.fillMaxSize()
+                }
             )
             val pendingPrompt = promptQueue.firstOrNull()
             if (pendingPrompt != null) {
