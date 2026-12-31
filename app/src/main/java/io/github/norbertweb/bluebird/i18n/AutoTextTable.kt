@@ -1385,7 +1385,6 @@ internal object AutoTextTable {
         m["Original artwork"] = R.string.ui_original_artwork
         m["Apache License 2.0"] = R.string.ui_apache_license_2_0
         m["Unsplash License"] = R.string.ui_unsplash_license
-        m["Some icons by Icons8"] = R.string.ui_some_icons_by_icons8
         m["Red soil"] = R.string.ui_red_soil
         m["Bluebird developer"] = R.string.ui_bluebird_developer
         m["Own work, shared with Bluebird"] = R.string.ui_own_work_shared_with_bluebird
@@ -1515,8 +1514,6 @@ internal object AutoTextTable {
         m["Remove a shortcut"] = R.string.ui_remove_a_shortcut
         m["Press and hold it and choose Delete. The app itself stays installed."] = R.string.ui_press_and_hold_it_and_choose_delete_the
         m["Backspace"] = R.string.ui_backspace
-    }
-    private fun exact6(m: MutableMap<String, Int>) {
         m["Error"] = R.string.ui_error_2
         m["Scientific"] = R.string.ui_scientific
         m["Navigation"] = R.string.ui_navigation
@@ -1534,6 +1531,8 @@ internal object AutoTextTable {
         m["My calendars"] = R.string.ui_my_calendars
         m["Add an event or reminder"] = R.string.ui_add_an_event_or_reminder
         m["Delete event"] = R.string.ui_delete_event
+    }
+    private fun exact6(m: MutableMap<String, Int>) {
         m["Add a title"] = R.string.ui_add_a_title
         m["Use HH:mm — the end must be after the start"] = R.string.ui_use_hh_mm_the_end_must_be_after_the_star
         m["Add a location"] = R.string.ui_add_a_location
@@ -1767,8 +1766,6 @@ internal object AutoTextTable {
         m["Background effects"] = R.string.ui_background_effects
         m["Colors"] = R.string.ui_colors
         m["Themes"] = R.string.ui_themes
-    }
-    private fun exact7(m: MutableMap<String, Int>) {
         m["Taskbar"] = R.string.ui_taskbar
         m["Bluebird (light)"] = R.string.ui_bluebird_light
         m["Bluebird (dark)"] = R.string.ui_bluebird_dark
@@ -1786,6 +1783,8 @@ internal object AutoTextTable {
         m["Choose a combination of wallpaper and colors to give your desktop more personality"] = R.string.ui_choose_a_combination_of_wallpaper_and_co
         m["Pick your own wallpaper or picture"] = R.string.ui_pick_your_own_wallpaper_or_picture
         m["Browse"] = R.string.ui_browse
+    }
+    private fun exact7(m: MutableMap<String, Int>) {
         m["Related settings"] = R.string.ui_related_settings
         m["Accent color, transparency effects"] = R.string.ui_accent_color_transparency_effects
         m["Wallpaper, effects"] = R.string.ui_wallpaper_effects
@@ -2019,8 +2018,6 @@ internal object AutoTextTable {
         m["Single-click to open an item (point to select)"] = R.string.ui_single_click_to_open_an_item_point_to_se
         m["Underline icon titles consistent with my browser"] = R.string.ui_underline_icon_titles_consistent_with_my
         m["Underline icon titles only when I point at them"] = R.string.ui_underline_icon_titles_only_when_i_point
-    }
-    private fun exact8(m: MutableMap<String, Int>) {
         m["Double-click to open an item (single-click to select)"] = R.string.ui_double_click_to_open_an_item_single_clic
         m["Show recently used files in Quick access"] = R.string.ui_show_recently_used_files_in_quick_access
         m["Show frequently used folders in Quick access"] = R.string.ui_show_frequently_used_folders_in_quick_ac
@@ -2038,6 +2035,8 @@ internal object AutoTextTable {
         m["Always show icons, never thumbnails"] = R.string.ui_always_show_icons_never_thumbnails
         m["Always show menus"] = R.string.ui_always_show_menus
         m["Display file icon on thumbnails"] = R.string.ui_display_file_icon_on_thumbnails
+    }
+    private fun exact8(m: MutableMap<String, Int>) {
         m["Display file size information in folder tips"] = R.string.ui_display_file_size_information_in_folder
         m["Display the full path in the title bar"] = R.string.ui_display_the_full_path_in_the_title_bar
         m["Hidden files and folders"] = R.string.ui_hidden_files_and_folders
@@ -2221,12 +2220,21 @@ internal object AutoTextTable {
         m["BPK Internet permission is disabled"] = R.string.ui_w_bpk_internet_permission_is_disabled
         m["installer must be a directory"] = R.string.ui_w_installer_must_be_a_directory
         m["cannot open"] = R.string.ui_w_cannot_open
+        m["Some icons by Icons8"] = R.string.ui_some_icons_by_icons8
+        m["This page couldn’t load"] = R.string.ui_web_failed
+        m["Go back"] = R.string.ui_web_go_back
+        m["You’re offline"] = R.string.ui_web_offline
+        m["Check your Wi-Fi or mobile data, then try again."] = R.string.ui_web_offline_hint
+        m["Your connection isn’t private"] = R.string.ui_web_ssl
+        m["The connection timed out"] = R.string.ui_web_timeout
+        m["Can’t reach this page"] = R.string.ui_web_unreachable
     }
     private fun templates0(m: MutableMap<String, Int>) {
         m["Your last scan was {0} days ago. Files change, so rescan to keep your library accurate."] = R.string.ui_your_last_scan_was_0_days_ago_files_chan
         m["No email app was found. The details were copied. Please send them to {0}."] = R.string.ui_no_email_app_was_found_the_details_were
         m["Signs out of {0} and removes its saved data and offline files."] = R.string.ui_signs_out_of_0_and_removes_its_saved_dat
         m["Blocked network request without Internet permission: {0}"] = R.string.ui_blocked_network_request_without_internet
+        m["Bluebird couldn’t verify a secure connection to {0}."] = R.string.ui_web_ssl_hint
         m["This catalog needs a newer Bluebird (schema {0})."] = R.string.ui_this_catalog_needs_a_newer_bluebird_sche
         m["Automatic picks the best fit (now {0}, {1} dp)"] = R.string.ui_automatic_picks_the_best_fit_now_0_1_dp
         m["{0} feedback items are waiting to be sent"] = R.string.ui_0_feedback_items_are_waiting_to_be_sent
@@ -2237,6 +2245,8 @@ internal object AutoTextTable {
         m["The download failed (server error {0})."] = R.string.ui_the_download_failed_server_error_0
         m["Blocked navigation outside package: {0}"] = R.string.ui_blocked_navigation_outside_package_0
         m["{0} shortcut was added to your desktop."] = R.string.ui_0_shortcut_was_added_to_your_desktop
+        m["Something went wrong while loading {0}."] = R.string.ui_web_failed_hint
+        m["{0} can’t be found or isn’t responding."] = R.string.ui_web_unreachable_hint
         m["Add {0} from {1} to your widgets panel."] = R.string.ui_add_0_from_1_to_your_widgets_panel
         m["Application runtime started: {0} ({1})"] = R.string.ui_application_runtime_started_0_1
         m["Blocked unsafe path in archive: {0}"] = R.string.ui_blocked_unsafe_path_in_archive_0
@@ -2244,6 +2254,7 @@ internal object AutoTextTable {
         m["Manifest icon does not exist: {0}"] = R.string.ui_manifest_icon_does_not_exist_0
         m["Unsupported top-level entry: {0}"] = R.string.ui_unsupported_top_level_entry_0
         m["{0}\n\nTap to download the update."] = R.string.ui_w_0_n_ntap_to_download_the_update
+        m["{0} took too long to respond."] = R.string.ui_web_timeout_hint
         m["Couldn't open this app ({0})"] = R.string.ui_couldn_t_open_this_app_0
         m["{0} used by Bluebird · {1} free"] = R.string.ui_0_used_by_bluebird_1_free_2
         m["Bluebird crash report ({0})"] = R.string.ui_bluebird_crash_report_0

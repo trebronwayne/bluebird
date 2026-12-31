@@ -1,5 +1,7 @@
 package io.github.norbertweb.bluebird.ui.screens
 
+import io.github.norbertweb.bluebird.ui.components.AppDirection
+import io.github.norbertweb.bluebird.ui.components.PhysicalCoordinates
 import io.github.norbertweb.bluebird.edition.Edition
 import androidx.compose.ui.res.stringResource
 import io.github.norbertweb.bluebird.R
@@ -244,7 +246,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
         // ── 1. Desktop ──
         // .hazeSource marks this (wallpaper + icons) as content that glass
         // panels drawn later (Taskbar, Start Menu, …) should blur through.
-        Desktop(
+        PhysicalCoordinates { Desktop(
             wallpaper = uiState.wallpaper,
             viewModel = viewModel,
             modifier = Modifier
@@ -256,12 +258,12 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
                 ),
             bottomSafeAreaPx = if (uiState.isTaskbarVisible) taskbarHeightPx else 0f,
             onWallpaperAccent = { wallpaperAccent = it }
-        )
+        ) }
 
         // ── 2. Windows ──
         // Also a haze source — a panel opened over a maximized app window
         // should blur that window's content too, not just the wallpaper.
-        WindowManager(
+        PhysicalCoordinates { WindowManager(
             windows = uiState.openWindows,
             activeWindowId = uiState.activeWindowId,
             isDark = isDarkNow,
@@ -277,7 +279,7 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
                         Modifier.hazeSource(state = hazeState)
                     else Modifier
                 )
-        )
+        ) }
 
         // ── 3. Scrim ──
         val anyOverlay = uiState.isStartMenuOpen || uiState.isActionCenterOpen ||
@@ -304,8 +306,8 @@ fun DesktopScreen(viewModel: LauncherViewModel) {
         AnimatedVisibility(
             visible = uiState.isWidgetsOpen,
             modifier = Modifier.align(if (leftShell) Alignment.CenterEnd else Alignment.CenterStart),
-            enter = slideInHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMediumLow), initialOffsetX = { if (leftShell) it else -it }),
-            exit = slideOutHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMediumLow), targetOffsetX = { if (leftShell) it else -it })
+            enter = slideInHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMediumLow), initialOffsetX = { AppDirection.sign * if (leftShell) it else -it }),
+            exit = slideOutHorizontally(animationSpec = spring(stiffness = Spring.StiffnessMediumLow), targetOffsetX = { AppDirection.sign * if (leftShell) it else -it })
         ) {
             Box(
                 modifier = Modifier

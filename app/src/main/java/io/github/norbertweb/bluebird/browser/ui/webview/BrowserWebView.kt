@@ -1,5 +1,10 @@
 package io.github.norbertweb.bluebird.browser.ui.webview
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.draw.clipToBounds
+import io.github.norbertweb.bluebird.browser.ui.WebLoading
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
@@ -19,7 +24,7 @@ interface WebTabEvents {
     fun onPageStarted(tabId: String, url: String)
     fun onProgress(tabId: String, percent: Int)
     fun onPageFinished(tabId: String, url: String, title: String?)
-    fun onError(tabId: String, url: String, message: String)
+    fun onError(tabId: String, url: String, errorCode: Int)
     fun onTitle(tabId: String, title: String)
     fun onUrl(tabId: String, url: String)
     fun onFavicon(tabId: String, icon: Bitmap?)
@@ -56,6 +61,8 @@ class WebViewStore {
     internal val started = HashSet<String>()
     internal val lastNonce = HashMap<String, Int>()
     internal val desktop = HashMap<String, Boolean>()
+    /** Tabs whose WebView has drawn a page at least once. */
+    internal val painted = mutableStateMapOf<String, Boolean>()
     fun get(id: String): WebView? = views[id]
     fun has(id: String) = views.containsKey(id)
     fun markStarted(id: String) { started.add(id) }
@@ -87,18 +94,21 @@ class WebViewStore {
                 }
                 CookieManager.getInstance().apply { setAcceptCookie(true); setAcceptThirdPartyCookies(self, true) }
                 webViewClient = object : WebViewClient() {
+                    private var pageUrl: String? = null
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         val scheme = request.url.scheme?.lowercase()
                         return scheme != "http" && scheme != "https"
                     }
                     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                        events().onPageStarted(tabId, url); events().onNavState(tabId, view.canGoBack(), view.canGoForward())
+                        pageUrl = url; events().onPageStarted(tabId, url); events().onNavState(tabId, view.canGoBack(), view.canGoForward())
                         if (desktop[tabId] == true) view.evaluateJavascript(DESKTOP_JS, null)
                     }
                     override fun onPageCommitVisible(view: WebView, url: String) {
+                        painted[tabId] = true
                         if (desktop[tabId] == true) view.evaluateJavascript(DESKTOP_JS, null)
                     }
                     override fun onPageFinished(view: WebView, url: String) {
+                        painted[tabId] = true
                         events().onPageFinished(tabId, url, view.title); events().onNavState(tabId, view.canGoBack(), view.canGoForward())
                         if (desktop[tabId] == true) view.evaluateJavascript(DESKTOP_JS, null)
                     }
@@ -106,11 +116,12 @@ class WebViewStore {
                         events().onUrl(tabId, url); events().onNavState(tabId, view.canGoBack(), view.canGoForward())
                     }
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                        if (request.isForMainFrame) events().onError(tabId, request.url.toString(), error.description?.toString() ?: "Unable to load page")
+                        if (request.isForMainFrame) events().onError(tabId, request.url.toString(), error.errorCode)
                     }
                     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                         handler.cancel()                // never bypass certificate errors
-                        events().onError(tabId, view.url.orEmpty(), "Secure connection could not be verified")
+                        // A blocked picture or script must not replace the whole page with an error.
+                        if (error.url == pageUrl || error.url == view.url) events().onError(tabId, error.url, ERROR_FAILED_SSL_HANDSHAKE)
                     }
                 }
                 webChromeClient = object : WebChromeClient() {
@@ -138,7 +149,7 @@ class WebViewStore {
             }
         }
 
-    fun destroy(id: String) { views.remove(id)?.let { runCatching { (it.parent as? ViewGroup)?.removeView(it); it.stopLoading(); it.destroy() } } }
+    fun destroy(id: String) { painted.remove(id); views.remove(id)?.let { runCatching { (it.parent as? ViewGroup)?.removeView(it); it.stopLoading(); it.destroy() } } }
     fun destroyAll() { views.keys.toList().forEach(::destroy) }
 }
 
@@ -160,6 +171,7 @@ fun BrowserWebView(
     store: WebViewStore,
     events: WebTabEvents,
     modifier: Modifier = Modifier,
+    isDark: Boolean = false,
     onReady: (WebView) -> Unit
 ) {
     val context = LocalContext.current
@@ -184,8 +196,13 @@ fun BrowserWebView(
         onDispose { webView.onPause() }
     }
     KeepWebViewOutOfBlur()
-    AndroidView(
-        factory = { (webView.parent as? ViewGroup)?.removeView(webView); webView },
-        modifier = modifier, update = {}
-    )
+    // clipToBounds: before its first frame a WebView can paint outside its own area and darken the
+    // whole browser. The loading layer then keeps the unfinished page hidden.
+    Box(modifier.clipToBounds()) {
+        AndroidView(
+            factory = { (webView.parent as? ViewGroup)?.removeView(webView); webView },
+            modifier = Modifier.fillMaxSize().clipToBounds(), update = {}
+        )
+        if (store.painted[tabId] != true) WebLoading(isDark)
+    }
 }

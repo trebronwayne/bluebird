@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.ui.components
 
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.ui.res.stringResource
 import io.github.norbertweb.bluebird.R
 import androidx.compose.animation.core.Spring
@@ -203,7 +204,7 @@ private fun bluebirdToast(
     AcrylicSurface(
         modifier = Modifier
             .alpha(alpha)
-            .offset { IntOffset(totalOffset.toInt(), 0) }
+            .absoluteOffset { IntOffset(totalOffset.toInt(), 0) }
             .width(ToastWidth)
             .shadow(
                 elevation = 8.dp,

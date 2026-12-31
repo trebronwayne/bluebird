@@ -176,7 +176,7 @@ private class ScreenPointMenuPosition(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize
     ): IntOffset {
-        var x = pointPx.x
+        var x = if (layoutDirection == LayoutDirection.Rtl) pointPx.x - popupContentSize.width else pointPx.x
         var y = pointPx.y
         if (x + popupContentSize.width > windowSize.width - margin) x = windowSize.width - popupContentSize.width - margin
         if (y + popupContentSize.height > windowSize.height - margin) y = windowSize.height - popupContentSize.height - margin
@@ -201,7 +201,7 @@ private class AnchoredMenuPositionProvider(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize
     ): IntOffset {
-        var x = if (alignEnd) anchorBounds.right - popupContentSize.width + offset.x
+        var x = if (alignEnd != (layoutDirection == LayoutDirection.Rtl)) anchorBounds.right - popupContentSize.width + offset.x
                 else anchorBounds.left + offset.x
         val below = anchorBounds.bottom + offset.y
         val above = anchorBounds.top - popupContentSize.height - offset.y

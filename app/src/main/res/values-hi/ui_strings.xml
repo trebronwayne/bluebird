@@ -1400,4 +1400,16 @@
     <string name="ui_w_installer_must_be_a_directory">installer एक फ़ोल्डर होना चाहिए</string>
     <string name="ui_w_cannot_open">नहीं खुल सका</string>
     <string name="ui_some_icons_by_icons8">कुछ आइकन Icons8 के हैं</string>
+    <string name="ui_try_again">"फिर कोशिश करें"</string>
+    <string name="ui_web_failed">"यह पेज लोड नहीं हो सका"</string>
+    <string name="ui_web_failed_hint">"{0} लोड करते समय कुछ गड़बड़ हुई।"</string>
+    <string name="ui_web_go_back">"वापस जाएँ"</string>
+    <string name="ui_web_offline">"आप ऑफ़लाइन हैं"</string>
+    <string name="ui_web_offline_hint">"अपना Wi-Fi या मोबाइल डेटा जाँचें, फिर दोबारा कोशिश करें।"</string>
+    <string name="ui_web_ssl">"आपका कनेक्शन निजी नहीं है"</string>
+    <string name="ui_web_ssl_hint">"Bluebird {0} से सुरक्षित कनेक्शन की पुष्टि नहीं कर सका।"</string>
+    <string name="ui_web_timeout">"कनेक्शन का समय समाप्त हो गया"</string>
+    <string name="ui_web_timeout_hint">"{0} ने जवाब देने में बहुत समय लिया।"</string>
+    <string name="ui_web_unreachable">"इस पेज तक नहीं पहुँचा जा सकता"</string>
+    <string name="ui_web_unreachable_hint">"{0} नहीं मिला या जवाब नहीं दे रहा।"</string>
 </resources>

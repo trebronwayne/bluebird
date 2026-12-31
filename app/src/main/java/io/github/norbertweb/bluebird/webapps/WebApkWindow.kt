@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.webapps
 
+import androidx.compose.ui.draw.clipToBounds
 import io.github.norbertweb.bluebird.ui.components.KeepWebViewOutOfBlur
 import android.annotation.SuppressLint
 import android.content.Context
@@ -90,6 +91,7 @@ fun WebAppWindowScreen(isDark: Boolean, windowId: String) {
     var customCb by remember(windowId) { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     var fileCb by remember(windowId) { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     var pendingExternal by remember(windowId) { mutableStateOf<Uri?>(null) }
+    var failed by remember(windowId) { mutableStateOf<Pair<Int, String>?>(null) }
     var splash by remember(windowId) { mutableStateOf(!WebAppSession.wasJustClosed(entry.key)) }
     val downloader = remember { DownloadHelper(context.applicationContext) }
 
@@ -140,7 +142,11 @@ fun WebAppWindowScreen(isDark: Boolean, windowId: String) {
                 routeExternal(request.url, WebAppSettings.externalLinks(context))
                 return true
             }
+            override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+                if (!isPopup && request.isForMainFrame) { failed = error.errorCode to request.url.toString(); splash = false }
+            }
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                if (!isPopup) failed = null
                 if (!isPopup) progress = 5
                 if (appliedDesktop[0]) view.evaluateJavascript(WebDesktop.JS, null)
             }
@@ -217,9 +223,12 @@ fun WebAppWindowScreen(isDark: Boolean, windowId: String) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 KeepWebViewOutOfBlur()
                 AndroidView(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().clipToBounds(),
                     factory = { ctx -> WebView(ctx).also { w -> configure(w, false); web = w; w.loadUrl(entry.startUrl) } }
                 )
+                failed?.let { (code, url) ->
+                    io.github.norbertweb.bluebird.browser.ui.WebErrorPage(code, url, isDark, onRetry = { failed = null; web?.reload() })
+                }
                 popup?.let { p -> AndroidView(modifier = Modifier.fillMaxSize(), factory = { (p.parent as? ViewGroup)?.removeView(p); p }) }
                 customView?.let { v ->
                     Box(Modifier.fillMaxSize().background(Color.Black)) {

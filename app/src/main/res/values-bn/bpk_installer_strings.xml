@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bpk2_customize">কাস্টমাইজ</string>
+    <string name="bpk2_back">ফিরে যান</string>
+    <string name="bpk2_try_again">আবার চেষ্টা</string>
+    <string name="bpk2_detail_name">নাম</string>
+    <string name="bpk2_detail_size">আকার</string>
+    <string name="bpk2_detail_location">ইনস্টল অবস্থান</string>
+    <string name="bpk2_perm_allow">অনুমতি দিন</string>
+    <string name="bpk2_install_title" formatted="false">%1$s ইনস্টল করবেন?</string>
+    <string name="bpk2_kind">Bluebird অ্যাপ</string>
+    <string name="bpk2_publisher" formatted="false">প্রকাশক: %1$s</string>
+    <string name="bpk2_version" formatted="false">সংস্করণ: %1$s</string>
+    <string name="bpk2_capabilities">সক্ষমতা:</string>
+    <string name="bpk2_no_capabilities">অতিরিক্ত অনুমতি ছাড়াই Bluebird-এর স্যান্ডবক্সে চলে</string>
+    <string name="bpk2_trust_warning">Bluebird অ্যাপ স্যান্ডবক্সে চলে, তবু শুধু বিশ্বস্ত উৎসের প্যাকেজ ইনস্টল করুন।</string>
+    <string name="bpk2_learn_more">আরও জানুন</string>
+    <string name="bpk2_customize_title">ইনস্টলেশন কাস্টমাইজ করুন</string>
+    <string name="bpk2_customize_sub" formatted="false">%1$s কোথায় ইনস্টল হবে ও কোথায় দেখাবে তা বেছে নিন।</string>
+    <string name="bpk2_installing_title" formatted="false">%1$s ইনস্টল হচ্ছে</string>
+    <string name="bpk2_busy" formatted="false">সেটআপ %1$s-এর জন্য ব্যস্ত…</string>
+    <string name="bpk2_ready_title" formatted="false">%1$s প্রস্তুত</string>
+    <string name="bpk2_ready_sub">অ্যাপটি সফলভাবে ইনস্টল হয়েছে।</string>
+    <string name="bpk2_failed_title" formatted="false">%1$s ইনস্টল করা যায়নি</string>
+    <string name="bpk2_details_title">প্যাকেজের বিবরণ</string>
+    <string name="bpk2_detail_id">শনাক্তকারী</string>
+    <string name="bpk2_detail_file">প্যাকেজ ফাইল</string>
+    <string name="bpk2_detail_sha">SHA-256</string>
+    <string name="bpk2_path_empty">ইনস্টলের অবস্থান লিখুন।</string>
+    <string name="bpk2_path_outside">ইনস্টলের অবস্থান অবশ্যই Bluebird স্টোরেজের ভেতরে হতে হবে।</string>
+    <string name="bpk2_path_root">Bluebird স্টোরেজের মূল ফোল্ডারে ইনস্টল করা যাবে না।</string>
+    <string name="bpk2_path_invalid">ইনস্টলের অবস্থানটি বৈধ নয়।</string>
+    <string name="bpk2_cap_logs">ডায়াগনস্টিক লগ লেখা</string>
+    <string name="bpk2_cap_app_storage">নিজের ডেটা Bluebird স্টোরেজে সংরক্ষণ</string>
+    <string name="bpk2_cap_internet">ইন্টারনেটে সংযোগ</string>
+    <string name="bpk2_cap_media_picker">আপনার বাছাই করা ছবি, ভিডিও ও সঙ্গীত খোলা</string>
+    <string name="bpk2_cap_file_picker">আপনার বাছাই করা ফাইল খোলা</string>
+    <string name="bpk2_cap_video_playback">ভিডিও চালানো</string>
+    <string name="bpk2_cap_audio_playback">অডিও চালানো</string>
+    <string name="bpk2_cap_brightness_control">স্ক্রিনের উজ্জ্বলতা পরিবর্তন</string>
+    <string name="bpk2_perm_title" formatted="false">%1$s-এর আপনার অনুমতি প্রয়োজন</string>
+    <string name="bpk2_perm_q_logs" formatted="false">%1$s-কে ডায়াগনস্টিক লগ লিখতে দেবেন?</string>
+    <string name="bpk2_perm_q_app_storage" formatted="false">%1$s-কে Bluebird স্টোরেজে ডেটা সংরক্ষণ করতে দেবেন?</string>
+    <string name="bpk2_perm_q_internet" formatted="false">%1$s-কে ইন্টারনেটে সংযোগ করতে দেবেন?</string>
+    <string name="bpk2_perm_q_media_picker" formatted="false">%1$s-কে আপনার বাছাই করা ছবি, ভিডিও ও সঙ্গীত খুলতে দেবেন?</string>
+    <string name="bpk2_perm_q_file_picker" formatted="false">%1$s-কে আপনার বাছাই করা ফাইল খুলতে দেবেন?</string>
+    <string name="bpk2_perm_q_video_playback" formatted="false">%1$s-কে ভিডিও চালাতে দেবেন?</string>
+    <string name="bpk2_perm_q_audio_playback" formatted="false">%1$s-কে অডিও চালাতে দেবেন?</string>
+    <string name="bpk2_perm_q_brightness_control" formatted="false">%1$s-কে স্ক্রিনের উজ্জ্বলতা পরিবর্তন করতে দেবেন?</string>
+    <string name="bpk2_perm_hint">পরে সেটিংস → BPK অ্যাপ থেকে এটি বদলাতে পারবেন।</string>
+    <string name="bpk2_perm_deny">অনুমতি দেবেন না</string>
+    <string name="bpk2_perm_blocked">এই অ্যাপের অনুমতি বন্ধ আছে। সেটিংস → BPK অ্যাপ থেকে চালু করুন।</string>
+</resources>

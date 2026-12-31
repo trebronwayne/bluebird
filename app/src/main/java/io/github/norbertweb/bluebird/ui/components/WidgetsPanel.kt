@@ -4,6 +4,7 @@ package io.github.norbertweb.bluebird.ui.components
 // the io.github.niyajali:fluentui-system-icons Compose Multiplatform library.
 // Dependency (module build.gradle.kts):
 //     implementation("io.github.niyajali:fluentui-system-icons:1.0.1")
+import androidx.compose.foundation.layout.absoluteOffset
 import io.github.norbertweb.bluebird.i18n.ui
 import androidx.compose.ui.res.stringResource
 import io.github.norbertweb.bluebird.R
@@ -3095,12 +3096,12 @@ private fun TodoWidget(isDark: Boolean, context: Context, textScale: Float) {
                 Box(
                     modifier = Modifier.matchParentSize().clip(rowShape)
                         .background(bluebirdColors.Error.copy(alpha = (-offsetX / 200f).coerceIn(0f, 1f))),
-                    contentAlignment = Alignment.CenterEnd
+                    contentAlignment = androidx.compose.ui.AbsoluteAlignment.CenterRight
                 ) { Icon(FluentIcon.Delete, null, tint = Color.White, modifier = Modifier.padding(end = 14.dp).size(16.dp)) }
             }
             Row(
                 modifier = Modifier
-                    .offset { IntOffset(offsetX.toInt(), 0) }
+                    .absoluteOffset { IntOffset(offsetX.toInt(), 0) }
                     .fillMaxWidth()
                     .clip(rowShape)
                     .background(W11.tileFill(isDark))

@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.ui.screens
 
+import io.github.norbertweb.bluebird.ui.components.AppDirection
 import io.github.norbertweb.bluebird.i18n.ui
 import io.github.norbertweb.bluebird.i18n.pluralText
 import io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily
@@ -1409,8 +1410,8 @@ private fun PhotosShell(
 
         AnimatedVisibility(
             visible = state.overlayPaneOpen && mode != PaneMode.EXPANDED,
-            enter = slideInHorizontally(tween(200)) { -it },
-            exit = slideOutHorizontally(tween(160)) { -it },
+            enter = slideInHorizontally(tween(200)) { AppDirection.sign * -it },
+            exit = slideOutHorizontally(tween(160)) { AppDirection.sign * -it },
             modifier = Modifier.align(Alignment.CenterStart)
         ) {
             NavPane(
@@ -2914,8 +2915,8 @@ private fun PhotoViewer(
         // Info pane: docked on wide windows, slides over the photo on narrow ones.
         AnimatedVisibility(
             visible = state.showInfo,
-            enter = slideInHorizontally(tween(200)) { it } + fadeIn(),
-            exit = slideOutHorizontally(tween(160)) { it } + fadeOut(),
+            enter = slideInHorizontally(tween(200)) { AppDirection.sign * it } + fadeIn(),
+            exit = slideOutHorizontally(tween(160)) { AppDirection.sign * it } + fadeOut(),
             modifier = Modifier.align(Alignment.CenterEnd)
         ) {
             PhotoInfoPane(

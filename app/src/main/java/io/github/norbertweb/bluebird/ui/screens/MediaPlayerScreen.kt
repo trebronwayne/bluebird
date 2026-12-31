@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.ui.screens
 
+import io.github.norbertweb.bluebird.ui.components.AppDirection
 import io.github.norbertweb.bluebird.ui.components.BluebirdDropdownMenu
 import io.github.norbertweb.bluebird.i18n.ui
 import io.github.norbertweb.bluebird.i18n.pluralText
@@ -1258,8 +1259,8 @@ fun MediaPlayerScreen(
             onDismissed = { state.showSettings = false },
             contentAlignment = Alignment.CenterEnd,
             scrimAlpha = 0.4f,
-            contentEnter = slideInHorizontally(tween(220)) { it } + fadeIn(tween(180)),
-            contentExit  = slideOutHorizontally(tween(200)) { it } + fadeOut(tween(150))
+            contentEnter = slideInHorizontally(tween(220)) { AppDirection.sign * it } + fadeIn(tween(180)),
+            contentExit  = slideOutHorizontally(tween(200)) { AppDirection.sign * it } + fadeOut(tween(150))
         ) { dismiss -> SettingsSheet(state, isDark, tc, tcs, tcm, surface, border, ctx, onDismiss = dismiss) }
     }
 
@@ -2813,6 +2814,7 @@ private fun FluentSeekBar(
     onPreview: (Float) -> Unit,
     onCommit: (Float) -> Unit
 ) {
+    io.github.norbertweb.bluebird.ui.components.PhysicalCoordinates {
     var widthPx by remember { mutableStateOf(0) }
     var dragging by remember { mutableStateOf(false) }
     var lastFraction by remember { mutableStateOf(0f) }
@@ -2859,6 +2861,7 @@ private fun FluentSeekBar(
                     .border(2.dp, accent, CircleShape)
             )
         }
+    }
     }
 }
 
@@ -3715,6 +3718,7 @@ private fun W11Slider(
     progress: Float, accent: Color, pal: W11Pal, modifier: Modifier = Modifier,
     onPreview: (Float) -> Unit, onCommit: (Float) -> Unit
 ) {
+    io.github.norbertweb.bluebird.ui.components.PhysicalCoordinates {
     var widthPx by remember { mutableStateOf(0) }
     var dragging by remember { mutableStateOf(false) }
     var lastFraction by remember { mutableStateOf(0f) }
@@ -3747,6 +3751,7 @@ private fun W11Slider(
                 .size(16.dp).background(pal.thumbRing, CircleShape),
             contentAlignment = Alignment.Center
         ) { Box(Modifier.size(inner).background(accent, CircleShape)) }
+    }
     }
 }
 
@@ -3953,8 +3958,8 @@ private fun W11Library(
         }
         AnimatedVisibility(
             visible = state.navOverlayOpen && !pinned,
-            enter = slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it },
-            exit = slideOutHorizontally(tween(180)) { -it }
+            enter = slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { AppDirection.sign * -it },
+            exit = slideOutHorizontally(tween(180)) { AppDirection.sign * -it }
         ) {
             W11NavPane(
                 state, pal, expanded = true,

@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
             if (intent.hasCategory(android.content.Intent.CATEGORY_HOME)) viewModel.closeOverlays()
         }
 
-        setContent {
+        setContent { io.github.norbertweb.bluebird.ui.components.BluebirdDirection {
             val uiState by viewModel.uiState.collectAsState()
             val context = LocalContext.current
             val systemDarkTheme = isSystemInDarkTheme()
@@ -204,7 +204,7 @@ class MainActivity : ComponentActivity() {
                     }
                     else -> viewModel.dismissAllOverlays()
                 }
-            }
+            } }
         }
     }
 

@@ -64,7 +64,8 @@ class CrashReportActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadReport()
-        setContent { CrashWindow(report = report, onClose = { finish() }) }
+        setContent { io.github.norbertweb.bluebird.ui.components.BluebirdDirection { CrashWindow(report = report, onClose = { finish() }) }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

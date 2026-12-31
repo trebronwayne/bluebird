@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.browser.pwa
 
+import android.content.Context
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Intent
@@ -41,6 +42,10 @@ import java.net.URL
  * in the real browser. Pure Views so it starts instantly and works at any window size.
  */
 class PwaActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(io.github.norbertweb.bluebird.i18n.BluebirdLanguages.wrapContext(newBase))
+    }
+
     private lateinit var app: PwaApp
     private lateinit var root: LinearLayout
     private lateinit var holder: FrameLayout
@@ -151,6 +156,24 @@ class PwaActivity : ComponentActivity() {
         cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }.getOrDefault(true)
 
+    private var errorPage: View? = null
+
+    private fun hideError() { errorPage?.let { holder.removeView(it) }; errorPage = null }
+
+    private fun showError(code: Int, url: String) {
+        hideError(); hideSplash()
+        val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        errorPage = androidx.compose.ui.platform.ComposeView(this).apply {
+            setContent {
+                io.github.norbertweb.bluebird.ui.components.BluebirdDirection {
+                    io.github.norbertweb.bluebird.browser.ui.WebErrorPage(code, url, dark, onRetry = { hideError(); web.reload() })
+                }
+            }
+        }
+        holder.addView(errorPage, FrameLayout.LayoutParams(-1, -1))
+    }
+
     private fun hideSplash() {
         val v = splash ?: return
         splash = null
@@ -206,8 +229,11 @@ class PwaActivity : ComponentActivity() {
                 else openExternal(request.url)
                 return true
             }
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                if (view === web && request.isForMainFrame) showError(error.errorCode, request.url.toString())
+            }
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                if (view === web) progress.visibility = View.VISIBLE
+                if (view === web) { hideError(); progress.visibility = View.VISIBLE }
                 if (desktop) view.evaluateJavascript(WebDesktop.JS, null)
             }
             override fun onPageCommitVisible(view: WebView, url: String) { if (view === web) hideSplash(); if (desktop) view.evaluateJavascript(WebDesktop.JS, null) }

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.5.1] - 2026-12-31
 
+### Arabic, right-to-left and browser
+- Bengali is complete, and more Spanish and French text is translated
+- Arabic is complete, and follows Bluebird's language setting rather than Android's
+- Right-to-left: dragging windows and icons, sliders, swipes and menus now follow the finger
+- Web pages show a clean loading state instead of darkening the browser, and a Bluebird error page replaces Android's
+
 ### Fixed
 - Restoring from the Recycle Bin no longer overwrites a newer file with the same name.
 - Deleting a folder permanently, or emptying the Recycle Bin, now removes the folder's contents.

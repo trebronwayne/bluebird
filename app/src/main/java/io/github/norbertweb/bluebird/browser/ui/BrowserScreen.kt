@@ -71,7 +71,7 @@ fun BrowserScreen(isDark1: Boolean) {
     var panel by remember { mutableStateOf(BrowserPanel.NONE) }
     var address by remember { mutableStateOf("") }
     var addressFocused by remember { mutableStateOf(false) }
-    var errorFor by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var errorFor by remember { mutableStateOf<Triple<String, Int, String>?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var tabMenuFor by remember { mutableStateOf<BrowserTab?>(null) }
     var findOpen by remember { mutableStateOf(false) }
@@ -225,7 +225,7 @@ fun BrowserScreen(isDark1: Boolean) {
                     repo.saveHistory(history); repo.saveTabs(tabs, activeId)
                 }
             }
-            override fun onError(tabId: String, url: String, message: String) { updateTab(tabId) { copy(isLoading = false) }; errorFor = tabId to message }
+            override fun onError(tabId: String, url: String, errorCode: Int) { updateTab(tabId) { copy(isLoading = false) }; errorFor = Triple(tabId, errorCode, url) }
             override fun onTitle(tabId: String, title: String) { updateTab(tabId) { copy(title = title.ifBlank { "Web page" }) } }
             override fun onUrl(tabId: String, url: String) {
                 if (UrlUtils.isWebUrl(url)) { updateTab(tabId) { copy(url = url, displayUrl = UrlUtils.displayUrl(url)) }; if (tabId == activeId && !addressFocused) address = UrlUtils.displayUrl(url) }
@@ -360,22 +360,16 @@ fun BrowserScreen(isDark1: Boolean) {
                         key(activeTab.id) {
                             BrowserWebView(
                                 tabId = activeTab.id, initialUrl = activeTab.url, loadRequest = activeTab.loadRequest, loadNonce = activeTab.loadNonce,
-                                desktopMode = activeTab.desktopMode, store = store, events = events, modifier = Modifier.fillMaxSize(), onReady = {}
+                                desktopMode = activeTab.desktopMode, store = store, events = events, modifier = Modifier.fillMaxSize(), isDark = colors.isDark, onReady = {}
                             )
                         }
                     }
-                    errorFor?.takeIf { it.first == activeTab.id }?.let { (_, msg) ->
-                        val shape = RoundedCornerShape(10.dp)
-                        Column(
-                            Modifier.align(Alignment.Center).padding(24.dp).shadow(8.dp, shape).background(colors.flyout, shape).border(1.dp, colors.flyoutBorder, shape).padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            FluentIcon(FluentIcons.Warning, null, tint = colors.icon, modifier = Modifier.size(28.dp))
-                            Spacer(Modifier.height(8.dp))
-                            EdgeText(msg, colors.text, size = 13.sp, maxLines = 4)
-                            Spacer(Modifier.height(10.dp))
-                            EdgeText(stringResource(R.string.common_dismiss), colors.accent, Modifier.clickableNoRipple { errorFor = null }.padding(8.dp), 13.sp)
-                        }
+                    errorFor?.takeIf { it.first == activeTab.id && !isNtp }?.let { (_, code, failedUrl) ->
+                        WebErrorPage(
+                            errorCode = code, url = failedUrl, isDark = colors.isDark,
+                            onRetry = { errorFor = null; wv()?.reload() },
+                            onBack = if (wv()?.canGoBack() == true) ({ errorFor = null; wv()?.goBack() }) else null
+                        )
                     }
                     // overlay panel on narrower windows
                     if (!docked && panel != BrowserPanel.NONE) {

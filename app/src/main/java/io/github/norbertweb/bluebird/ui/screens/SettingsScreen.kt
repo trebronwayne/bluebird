@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.ui.screens
 
+import io.github.norbertweb.bluebird.ui.components.AppDirection
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -331,8 +332,8 @@ fun SettingsScreen(
                 }
                 AnimatedVisibility(
                     visible = drawerOpen,
-                    enter = slideInHorizontally(initialOffsetX = { -it }),
-                    exit = slideOutHorizontally(targetOffsetX = { -it })
+                    enter = slideInHorizontally(initialOffsetX = { AppDirection.sign * -it }),
+                    exit = slideOutHorizontally(targetOffsetX = { AppDirection.sign * -it })
                 ) {
                     Box(
                         Modifier

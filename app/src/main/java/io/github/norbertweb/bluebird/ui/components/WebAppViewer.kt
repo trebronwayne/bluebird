@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.ui.components
 
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.stringResource
 import io.github.norbertweb.bluebird.R
 import android.graphics.Bitmap
@@ -152,6 +153,7 @@ fun WebAppViewerScreen(
         if (validEntry) {
             KeepWebViewOutOfBlur()
             AndroidView(
+                modifier = Modifier.clipToBounds(),
                 factory = { ctx ->
                     val logger = BpkAppLogger(ctx)
                     val permissions = BpkPermissionManager(ctx)

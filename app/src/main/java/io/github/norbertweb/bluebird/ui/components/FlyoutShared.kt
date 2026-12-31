@@ -581,6 +581,7 @@ fun FlyoutSlider(
     t: FlyoutTokens,
     modifier: Modifier = Modifier
 ) {
+    io.github.norbertweb.bluebird.ui.components.PhysicalCoordinates {
     var widthPx by remember { mutableStateOf(1f) }
     val density = LocalDensity.current
     val thumbR = with(density) { 10.dp.toPx() }
@@ -619,6 +620,7 @@ fun FlyoutSlider(
             )
             drawCircle(t.accent, radius = coreR, center = Offset(cx, cy))
         }
+    }
     }
 }
 

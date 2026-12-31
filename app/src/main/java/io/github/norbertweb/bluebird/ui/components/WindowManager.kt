@@ -639,7 +639,7 @@ fun FloatingWindow(
                     ),
                     LocalMicaBackdrop provides micaOn
                 ) {
-                    WindowContent(
+                    ReadingDirection { WindowContent(
                         windowState     = windowState,
                     windowSize      = winSize,
                     isDark          = isDark,
@@ -676,7 +676,7 @@ fun FloatingWindow(
                         }
                     },
                         onDragEnd = { isSnapping = false }
-                    )
+                    ) }
                 }
 
                 if (!windowState.isMaximized && !isFixedBpkInstaller) {
@@ -812,6 +812,7 @@ private fun SnapLayoutPicker(
             .padding(10.dp)
             .pointerInput(Unit) { detectTapGestures { /* absorb */ } }
     ) {
+        ReadingDirection {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 text       = stringResource(R.string.snap_layout),
@@ -841,6 +842,7 @@ private fun SnapLayoutPicker(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { onLayoutSelected(SnapLayout.CENTER_TWO_THIRDS) })
             }
+        }
         }
     }
 }

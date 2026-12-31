@@ -1,5 +1,6 @@
 package io.github.norbertweb.bluebird.ui.screens
 
+import io.github.norbertweb.bluebird.ui.components.AppDirection
 import io.github.norbertweb.bluebird.i18n.ui
 import io.github.norbertweb.bluebird.ui.theme.LocalBluebirdFontFamily
 import android.text.format.DateFormat
@@ -1401,8 +1402,8 @@ fun CalculatorScreen(isDark: Boolean) {
 
         AnimatedVisibility(
             visible = navOpen,
-            enter = slideInHorizontally(tween(200)) { -it },
-            exit = slideOutHorizontally(tween(160)) { -it },
+            enter = slideInHorizontally(tween(200)) { AppDirection.sign * -it },
+            exit = slideOutHorizontally(tween(160)) { AppDirection.sign * -it },
             modifier = Modifier.align(Alignment.CenterStart)
         ) {
             CalcNavPane(
@@ -2428,8 +2429,8 @@ fun CalendarScreen(isDark: Boolean) {
 
         AnimatedVisibility(
             visible = state.overlayOpen && w < 900.dp,
-            enter = slideInHorizontally(tween(200)) { -it },
-            exit = slideOutHorizontally(tween(160)) { -it },
+            enter = slideInHorizontally(tween(200)) { AppDirection.sign * -it },
+            exit = slideOutHorizontally(tween(160)) { AppDirection.sign * -it },
             modifier = Modifier.align(Alignment.CenterStart)
         ) {
             Column(

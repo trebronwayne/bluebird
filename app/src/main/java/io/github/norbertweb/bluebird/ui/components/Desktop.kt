@@ -3320,7 +3320,7 @@ fun Desktop(
 
             // ── Modals ──
             if (showShortcutDialog) {
-                Windows11ShortcutDialog(
+                ReadingDirection { Windows11ShortcutDialog(
                     isDark = isDark,
                     initialTarget = shortcutPickedUri ?: "",
                     initialIsFolder = shortcutPickedIsFolder,
@@ -3418,11 +3418,11 @@ fun Desktop(
                         shortcutPickedIsFolder = false
                         showShortcutDialog = false
                     }
-                )
+                ) }
             }
 
             if (showAppPickerDialog) {
-                AppPickerDialog(
+                ReadingDirection { AppPickerDialog(
                     isDark       = isDark,
                     onAppSelected = { pkg, label ->
                         // FIX: this used to write straight to disk with no permission check
@@ -3451,7 +3451,7 @@ fun Desktop(
                         }
                     },
                     onDismiss = { showAppPickerDialog = false }
-                )
+                ) }
             }
 
             if (showPropsDialog && propsTarget != null) {
@@ -3775,7 +3775,7 @@ private class ClickAnchoredMenuPosition(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize
     ): IntOffset {
-        var x = clickWindowPos.x
+        var x = if (layoutDirection == LayoutDirection.Rtl) clickWindowPos.x - popupContentSize.width else clickWindowPos.x
         var y = clickWindowPos.y
         if (x + popupContentSize.width > windowSize.width - marginPx) {
             x = windowSize.width - popupContentSize.width - marginPx
@@ -3803,7 +3803,9 @@ private class FlyoutMenuPosition(
         popupContentSize: IntSize
     ): IntOffset {
         // Windows overlaps a submenu onto its parent by a few pixels.
-        var x = parentRowWindowBounds.right - overlapPx
+        val left = parentRowWindowBounds.left - popupContentSize.width + overlapPx
+        val rtl = layoutDirection == LayoutDirection.Rtl && left >= marginPx
+        var x = if (rtl) left else parentRowWindowBounds.right - overlapPx
         if (x + popupContentSize.width > windowSize.width - marginPx) {
             x = (parentRowWindowBounds.left - popupContentSize.width + overlapPx).coerceAtLeast(marginPx)
         }
