@@ -251,6 +251,19 @@ private fun AboutPage(a: ScreenArgs) {
                 )
             }
         )
+        // Credit required by Icons8's free licence: a visible, clickable link.
+        SwCard(
+            a, ui("Some icons by Icons8"), description = "icons8.com",
+            icon = FluentIcons.Regular.Open, external = true,
+            onClick = {
+                runCatching {
+                    ctx.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("https://icons8.com"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+        )
         // A one-line privacy statement, not a link, so it does not look clickable.
         SwCard(a, stringResource(R.string.all_data_local), icon = FluentIcons.Regular.Shield)
     }

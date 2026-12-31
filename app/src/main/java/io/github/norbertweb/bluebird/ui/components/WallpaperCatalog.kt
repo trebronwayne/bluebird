@@ -63,15 +63,18 @@ private const val ORIGINAL = "Original artwork"
 private const val APACHE = "Apache License 2.0"
 private const val UNSPLASH_LICENCE = "Unsplash License"
 private const val UNSPLASH_URL = "https://unsplash.com/license"
-private const val PEXELS_LICENCE = "Pexels License"
-private const val PEXELS_URL = "https://www.pexels.com/license/"
 
 val WALLPAPER_CATALOG: List<WallpaperInfo> = listOf(
-    // 0
+    // 0: the main wallpaper (the default, and the Bluebird themes use it)
     WallpaperInfo(
-        R.drawable.desktop_wp_2, "Milky Way over a river", "Pixabay contributor", "Pixabay",
-        "Pixabay Content Licence", "https://pixabay.com", "https://pixabay.com/service/license-summary/",
-        "A night-sky photograph of the Milky Way above a river.", 1920, 1345
+        R.drawable.midnight_bloom, "Midnight Bloom", "Tiago Wolf", "Unsplash", UNSPLASH_LICENCE,
+        "https://unsplash.com/photos/a-computer-generated-image-of-a-blue-object-W4CTDtL2LQo",
+        UNSPLASH_URL,
+        "A blue 3D bloom of curled petals on deep navy.", 2160, 3840,
+        // Turned clockwise, the bloom rises from the taskbar side of a landscape desktop. (Counter-
+        // clockwise would hang it from the top edge.) The turn is made in the desktop's own frame, which
+        // Android already re-rotates when the phone is turned either way, so it faces the taskbar in both.
+        WallpaperFit.SMART_STRETCH, mayRotate = true, preferredTurn = WallpaperTurn.CLOCKWISE
     ),
     // 1
     WallpaperInfo(
@@ -105,8 +108,7 @@ val WALLPAPER_CATALOG: List<WallpaperInfo> = listOf(
         "Petals in purple and lilac, drawn for Bluebird. The Violet theme uses it.", 2800, 2800
     ),
 
-    // 8 .. 16: pictures by other creators. They are stretched to fill the screen (see wallpaperTurn).
-    // The two scenery photographs are stretched but never turned.
+    // 8: a scenery photograph, stretched to fill the screen but never turned
     WallpaperInfo(
         R.drawable.vestrahorn_twilight, "Vestrahorn Twilight", "Luca Micheli", "Unsplash",
         UNSPLASH_LICENCE,
@@ -114,58 +116,6 @@ val WALLPAPER_CATALOG: List<WallpaperInfo> = listOf(
         UNSPLASH_URL,
         "The Vestrahorn mountain reflected on a wet Icelandic beach at dusk.", 3840, 2560,
         WallpaperFit.SMART_STRETCH, mayRotate = false
-    ),
-    WallpaperInfo(
-        R.drawable.boulder_lake, "Boulder Lake", "Valeriia Miller", "Pexels", PEXELS_LICENCE,
-        "https://www.pexels.com/photo/photo-of-boulders-on-lake-2527560/", PEXELS_URL,
-        "Large boulders on the shore of a clear mountain lake.", 3840, 2880,
-        WallpaperFit.SMART_STRETCH, mayRotate = false
-    ),
-    WallpaperInfo(
-        R.drawable.ivory_ribs, "Ivory Ribs", "gdtography (Amanda Ropiak)", "Pexels", PEXELS_LICENCE,
-        "https://www.pexels.com/photo/white-textile-911738/", PEXELS_URL,
-        "The curved white ribs of a modern building, photographed from inside.", 3840, 2563,
-        WallpaperFit.SMART_STRETCH, mayRotate = true
-    ),
-    WallpaperInfo(
-        R.drawable.crimson_ribbon, "Crimson Ribbon", "Steve A Johnson", "Pexels", PEXELS_LICENCE,
-        "https://www.pexels.com/photo/vibrant-abstract-3d-wave-in-purple-and-red-29612111/", PEXELS_URL,
-        "A red and purple 3D ribbon floating on a lilac background.", 3840, 2160,
-        WallpaperFit.SMART_STRETCH, mayRotate = true
-    ),
-    WallpaperInfo(
-        R.drawable.pastel_tides, "Pastel Tides", "Ace Visuals Co", "Pexels", PEXELS_LICENCE,
-        "https://www.pexels.com/photo/win-11-wallpaper-19931186/", PEXELS_URL,
-        "Soft layered waves in pink and blue on white.", 3840, 2160,
-        WallpaperFit.SMART_STRETCH, mayRotate = true
-    ),
-    WallpaperInfo(
-        R.drawable.dusk_folds, "Dusk Folds", "Mahmoud Ramadan", "Pexels", PEXELS_LICENCE,
-        "https://www.pexels.com/photo/abstract-layered-waves-in-soft-colors-31622984/", PEXELS_URL,
-        "Layered paper-like folds in warm peach and dark plum.", 3840, 2160,
-        WallpaperFit.SMART_STRETCH, mayRotate = true
-    ),
-    WallpaperInfo(
-        R.drawable.rose_folds, "Rose Folds", "Mahmoud Ramadan", "Pexels", PEXELS_LICENCE,
-        "https://www.pexels.com/@mahmoudramadan/", PEXELS_URL,
-        "Layered folds in rose and red.", 3840, 2160,
-        WallpaperFit.SMART_STRETCH, mayRotate = true
-    ),
-    WallpaperInfo(
-        R.drawable.jade_folds, "Jade Folds", "Mahmoud Ramadan", "Pexels", PEXELS_LICENCE,
-        "https://www.pexels.com/@mahmoudramadan/", PEXELS_URL,
-        "Layered folds in jade green.", 3840, 2160,
-        WallpaperFit.SMART_STRETCH, mayRotate = true
-    ),
-    WallpaperInfo(
-        R.drawable.midnight_bloom, "Midnight Bloom", "Tiago Wolf", "Unsplash", UNSPLASH_LICENCE,
-        "https://unsplash.com/photos/a-computer-generated-image-of-a-blue-object-W4CTDtL2LQo",
-        UNSPLASH_URL,
-        "A blue 3D bloom of curled petals on deep navy.", 2160, 3840,
-        // Turned clockwise, the bloom rises from the taskbar side of a landscape desktop. (Counter-
-        // clockwise would hang it from the top edge.) The turn is made in the desktop's own frame, which
-        // Android already re-rotates when the phone is turned either way, so it faces the taskbar in both.
-        WallpaperFit.SMART_STRETCH, mayRotate = true, preferredTurn = WallpaperTurn.CLOCKWISE
     )
 )
 

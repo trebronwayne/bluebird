@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## Unreleased
+## [2.5.1] - 2026-12-31
 
 ### Fixed
 - Restoring from the Recycle Bin no longer overwrites a newer file with the same name.
@@ -19,16 +19,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Setup asks for a permission only after you tap Allow.
 - Tighter checks on .bpk packages and their installers.
 
-### Changed
-- New original icons and Start logo.
-- The browser's built-in quick links show a letter instead of loading each site's icon.
-
-## [Unreleased]
-
-### Translation
+### Added
+- Spanish, French, Hindi, Portuguese and Simplified Chinese translations.
+- A credit link to Icons8 in Settings → System → About.
 - Text that was written directly in the code is now translatable, including screens, menus, pop-up messages, the Store and the BPK installer
-- Hindi, Spanish, Portuguese (Brazilian), French and Chinese (Simplified) cover the new and previously missing text
 - Calendar day letters follow the chosen language
+
+### Changed
+- New Start logo: the Bluebird bird.
+- New original icons for File Explorer, Recycle Bin, Settings, Text Editor, several locations, and APK and HTML files.
+- Icons from Icons8 are bundled at up to 100×100 pixels.
+- Midnight Bloom is now the default wallpaper.
+- The browser's built-in quick links show a letter instead of loading each site's icon.
+- The store text and documents no longer list a terminal or PDF export.
+
+### Removed
+- Several stock photo wallpapers.
 
 ### Start, taskbar and menu fixes
 - Fixed the app grid in the new Start layouts showing one app per row, and the clipped time in Recommended
@@ -37,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Taskbar alignment follows rotation, and can apply to portrait phones too (new switch, on by default)
 - New Start search icon; a slightly smaller, fully solid desktop context menu
 - Windows 11 blur style no longer makes menus and cards see-through
+
+---
 
 ## [2.5.0] - 2026-12-27
 
@@ -107,8 +115,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Original artwork, Notebook and a new disclaimer
 - **New original wallpapers.** The blue ribbon wallpaper (`desktop_wp_3`), which looked too much like a Windows 11 wallpaper, is replaced by **Bluebird Bloom**, and five more are added: **Bloom Night, Ocean, Forest, Sunset and Violet** (`desktop_wp_4` to `desktop_wp_8`). All six are square, centred artwork, so the picture stays well composed when it is cropped for a portrait phone, a landscape tablet or a desktop display. Windows 11 (light) uses Bloom, Windows 11 (dark) uses Bloom Night, and Ocean, Forest, Sunset and Violet each use their own. Each is about 90 to 125 KB
 - **New original icons** for Bluebird Store (a bluebird on a shopping bag), Browser (a globe), Notebook (a ring-bound notebook) and PDF files. They replace icons that looked too much like the Microsoft Store, Microsoft Edge, Microsoft Word and Adobe Acrobat icons. The Store icon is also much lighter, 60 KB instead of 228 KB
-- **Nine more wallpapers from other creators**: Vestrahorn Twilight, Boulder Lake, Ivory Ribs, Crimson Ribbon, Pastel Tides, Dusk Folds, Rose Folds, Jade Folds and Midnight Bloom. Each is credited to its author, with its source and licence, in `THIRD_PARTY_ASSETS.md` and in the app
-- **Smart stretch to fill.** These nine are stretched to fill the whole desktop. When stretching a picture upright would distort it by more than 1.5 times, and turning it a quarter turn would distort it less, Bluebird turns it (landscape pictures counter-clockwise, portrait pictures clockwise). The two scenery photographs are never turned. The decision uses the desktop's current width and height, so it follows the screen when the phone is turned. Midnight Bloom turns clockwise, so it rests on the taskbar side on a landscape desktop. The other wallpapers are still cropped
+- **Wallpapers from other creators**: Vestrahorn Twilight and Midnight Bloom, credited to their authors in `THIRD_PARTY_ASSETS.md` and in the app
+- **Smart stretch to fill.** These are stretched to fill the whole desktop. When stretching a picture upright would distort it by more than 1.5 times, and turning it a quarter turn would distort it less, Bluebird turns it (landscape pictures counter-clockwise, portrait pictures clockwise). Scenery photographs are never turned. The decision uses the desktop's current width and height, so it follows the screen when the phone is turned. Midnight Bloom turns clockwise, so it rests on the taskbar side on a landscape desktop. The other wallpapers are still cropped
 - **About this wallpaper.** While the desktop icons are hidden, a small picture button appears in the top-right corner. It fades out after 5 seconds without a touch on the desktop and comes back with the next touch. Tapping it opens a card with the picture's title, author, source and licence, and links to the original and to the licence
 - **Display size is now part of setup**, as the second page, straight after Language. The choice applies at once, so the page itself grows or shrinks, and it says the size can be changed later in Settings → Accessibility → Display size. Setup now has 8 pages
 - **Word Impress is now called Notebook** in Start, the desktop, the taskbar, search and the add-apps picker. Shortcuts already on the desktop under the old name keep working and show the new name

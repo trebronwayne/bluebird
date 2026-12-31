@@ -492,10 +492,6 @@
     <string name="ui_original_artwork">मूल कलाकृति</string>
     <string name="ui_apache_license_2_0">अपाचे लाइसेंस 2.0</string>
     <string name="ui_unsplash_license">अनस्प्लैश लाइसेंस</string>
-    <string name="ui_pexels_license">पेक्सेल्स लाइसेंस</string>
-    <string name="ui_milky_way_over_a_river">नदी के ऊपर आकाशगंगा</string>
-    <string name="ui_pixabay_contributor">पिक्साबे योगदानकर्ता</string>
-    <string name="ui_pixabay_content_licence">पिक्साबे कंटेंट लाइसेंस</string>
     <string name="ui_red_soil">लाल मिट्टी</string>
     <string name="ui_bluebird_developer">ब्लूबर्ड डेवलपर</string>
     <string name="ui_own_work_shared_with_bluebird">स्वयं की कृति, ब्लूबर्ड के साथ साझा की गई</string>
@@ -512,19 +508,6 @@
     <string name="ui_petals_in_purple_and_lilac_drawn_for_blu">बैंगनी और हल्के जामुनी रंग की पंखुड़ियाँ, ब्लूबर्ड के लिए बनाई गईं। बैंगनी थीम इसका उपयोग करती है।</string>
     <string name="ui_vestrahorn_twilight">वेस्ट्राहॉर्न गोधूलि</string>
     <string name="ui_the_vestrahorn_mountain_reflected_on_a_w">शाम के समय आइसलैंड के गीले समुद्र तट पर झलकता वेस्ट्राहॉर्न पर्वत।</string>
-    <string name="ui_boulder_lake">बोल्डर झील</string>
-    <string name="ui_large_boulders_on_the_shore_of_a_clear_m">साफ़ पानी वाली पहाड़ी झील के किनारे बड़ी चट्टानें।</string>
-    <string name="ui_ivory_ribs">हाथीदाँत पसलियाँ</string>
-    <string name="ui_the_curved_white_ribs_of_a_modern_buildi">अंदर से खींचा गया, एक आधुनिक इमारत की घुमावदार सफ़ेद पसलीनुमा संरचना का फ़ोटो।</string>
-    <string name="ui_crimson_ribbon">गहरा लाल रिबन</string>
-    <string name="ui_pastel_tides">पेस्टल लहरें</string>
-    <string name="ui_soft_layered_waves_in_pink_and_blue_on_w">सफ़ेद पर गुलाबी और नीले रंग की कोमल परतदार लहरें।</string>
-    <string name="ui_dusk_folds">गोधूलि की तहें</string>
-    <string name="ui_layered_paper_like_folds_in_warm_peach_a">गर्म आड़ू और गहरे आलूबुखारा रंग में काग़ज़ जैसी परतदार तहें।</string>
-    <string name="ui_rose_folds">गुलाबी तहें</string>
-    <string name="ui_layered_folds_in_rose_and_red">गुलाबी और लाल रंग की परतदार तहें।</string>
-    <string name="ui_jade_folds">जेड तहें</string>
-    <string name="ui_layered_folds_in_jade_green">जेड हरे रंग की परतदार तहें।</string>
     <string name="ui_midnight_bloom">आधी रात का फूल</string>
     <string name="ui_live_wallpaper">"लाइव वॉलपेपर: "</string>
     <string name="ui_original_animation">मूल एनिमेशन</string>
@@ -1314,9 +1297,7 @@
     <string name="ui_bpk_packages_run_in_their_own_bluebird_w_2">बीपीके पैकेज अपनी अलग ब्लूबर्ड विंडो में चलते हैं।</string>
     <string name="ui_a_file_or_folder_with_that_name_already_2">इस नाम की फ़ाइल या फ़ोल्डर पहले से मौजूद है।</string>
     <string name="ui_a_slow_colour_gradient_made_by_bluebird_2">ब्लूबर्ड द्वारा बनाया गया धीमा रंग ग्रेडिएंट। इसके बदले सेटिंग्स, वैयक्तिकरण, पृष्ठभूमि में कोई चित्र चुनें।</string>
-    <string name="ui_a_night_sky_photograph_of_the_milky_way_2">नदी के ऊपर आकाशगंगा का रात के आसमान वाला फ़ोटो।</string>
     <string name="ui_a_textured_red_soil_picture_made_by_the_2">लाल मिट्टी का बनावटदार चित्र, जिसे ब्लूबर्ड के डेवलपर ने बनाया है।</string>
-    <string name="ui_a_red_and_purple_3d_ribbon_floating_on_a_2">हल्के जामुनी रंग की पृष्ठभूमि पर तैरता लाल और बैंगनी 3डी रिबन।</string>
     <string name="ui_a_blue_3d_bloom_of_curled_petals_on_deep_2">गहरे नेवी रंग पर मुड़ी पंखुड़ियों वाला नीला 3डी फूल।</string>
     <string name="ui_a_z_2">अ - ज्ञ</string>
     <string name="ui_enter_2">Enter</string>
@@ -1343,15 +1324,8 @@
     <string name="ui_kb_2">" केबी"</string>
     <string name="ui_windows_11_2">विंडोज़ 11</string>
     <string name="ui_kb_s_2">— केबी/से</string>
-    <string name="ui_pixabay_2">पिक्साबे</string>
     <string name="ui_luca_micheli_2">लूका मिकेली</string>
     <string name="ui_unsplash_2">अनस्प्लैश</string>
-    <string name="ui_valeriia_miller_2">वालेरिया मिलर</string>
-    <string name="ui_pexels_2">पेक्सेल्स</string>
-    <string name="ui_gdtography_amanda_ropiak_2">जीडीटोग्राफ़ी (अमांडा रोपियाक)</string>
-    <string name="ui_steve_a_johnson_2">स्टीव ए जॉनसन</string>
-    <string name="ui_ace_visuals_co_2">एस विज़ुअल्स कंपनी</string>
-    <string name="ui_mahmoud_ramadan_2">महमूद रमज़ान</string>
     <string name="ui_tiago_wolf_2">टियागो वुल्फ़</string>
     <string name="ui_chrome_2">क्रोम</string>
     <string name="ui_check_2">सही का निशान</string>
@@ -1425,4 +1399,5 @@
     <string name="ui_w_bpk_internet_permission_is_disabled">BPK की इंटरनेट अनुमति बंद है</string>
     <string name="ui_w_installer_must_be_a_directory">installer एक फ़ोल्डर होना चाहिए</string>
     <string name="ui_w_cannot_open">नहीं खुल सका</string>
+    <string name="ui_some_icons_by_icons8">कुछ आइकन Icons8 के हैं</string>
 </resources>

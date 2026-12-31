@@ -19,7 +19,7 @@ Full feature list, grouped by the part of the shell each one lives in. Where use
 | **Live wallpapers** | Aurora, Nebula, Waves, and Bokeh animated wallpapers |
 | **Desktop particle animations** | Snow, Bubbles, Stars, Rain, Hearts, Confetti, Fireflies, Leaves, Matrix, and Sakura |
 | **Original wallpapers** | Bluebird Bloom, Bloom Night, Ocean, Forest, Sunset and Violet, drawn for Bluebird as square, centred artwork that stays well composed on portrait phones, landscape tablets and desktop displays. Each style in Settings → Personalization → Themes comes with a matching wallpaper |
-| **Wallpapers from other creators** | Vestrahorn Twilight, Boulder Lake, Ivory Ribs, Crimson Ribbon, Pastel Tides, Dusk Folds, Rose Folds, Jade Folds and Midnight Bloom, credited in the app and in THIRD_PARTY_ASSETS.md |
+| **Wallpapers from other creators** | Midnight Bloom (the default) and Vestrahorn Twilight, from Unsplash, credited in the app and in THIRD_PARTY_ASSETS.md |
 | **Smart stretch to fill** | Those wallpapers fill the whole desktop, and are turned a quarter turn when that distorts them less (scenery photographs are never turned) |
 | **About this wallpaper** | With desktop icons hidden, a small picture button shows the title, author, source and licence of the current wallpaper, and fades away after 5 seconds of no touch |
 | **Built-in gradient wallpapers** | Blue Bloom, Sunset Purple, Forest Green, Deep Space, Aurora, and more |

@@ -455,7 +455,8 @@ private fun StartLogo(description: String, modifier: Modifier = Modifier) {
     androidx.compose.foundation.Image(
         painter = androidx.compose.ui.res.painterResource(io.github.norbertweb.bluebird.R.drawable.ic_taskbar_start_logo),
         contentDescription = description,
-        modifier = modifier
+        // A little smaller than its slot, so an icon drawn to the edges does not look oversized.
+        modifier = modifier.scale(0.82f)
     )
 }
 

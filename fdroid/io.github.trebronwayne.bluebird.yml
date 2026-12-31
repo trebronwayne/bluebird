@@ -1,6 +1,6 @@
 AntiFeatures:
   NonFreeAssets:
-    en-US: Some bundled wallpapers are under non-free asset licences.
+    en-US: Some bundled icons (Icons8) and wallpapers (Unsplash License) are not under free licences.
 Categories:
   - Launcher
 License: Apache-2.0

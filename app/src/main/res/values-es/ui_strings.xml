@@ -488,10 +488,6 @@
     <string name="ui_original_artwork">Obra original</string>
     <string name="ui_apache_license_2_0">Licencia Apache 2.0</string>
     <string name="ui_unsplash_license">Licencia de Unsplash</string>
-    <string name="ui_pexels_license">Licencia de Pexels</string>
-    <string name="ui_milky_way_over_a_river">Vía Láctea sobre un río</string>
-    <string name="ui_pixabay_contributor">Colaborador de Pixabay</string>
-    <string name="ui_pixabay_content_licence">Licencia de contenido de Pixabay</string>
     <string name="ui_red_soil">Tierra roja</string>
     <string name="ui_bluebird_developer">Desarrollador de Bluebird</string>
     <string name="ui_own_work_shared_with_bluebird">Obra propia, compartida con Bluebird</string>
@@ -505,12 +501,6 @@
     <string name="ui_violet">Violeta</string>
     <string name="ui_petals_in_purple_and_lilac_drawn_for_blu">Pétalos en púrpura y lila, dibujados para Bluebird. Los usa el tema Violeta.</string>
     <string name="ui_the_vestrahorn_mountain_reflected_on_a_w">La montaña Vestrahorn reflejada en una playa islandesa al anochecer.</string>
-    <string name="ui_large_boulders_on_the_shore_of_a_clear_m">Grandes rocas a la orilla de un lago de montaña.</string>
-    <string name="ui_the_curved_white_ribs_of_a_modern_buildi">Costillas blancas curvas de un edificio moderno, vistas desde dentro.</string>
-    <string name="ui_soft_layered_waves_in_pink_and_blue_on_w">Suaves ondas en rosa y azul sobre blanco.</string>
-    <string name="ui_layered_paper_like_folds_in_warm_peach_a">Pliegues como de papel en melocotón y ciruela oscuro.</string>
-    <string name="ui_layered_folds_in_rose_and_red">Pliegues en capas rosa y rojo.</string>
-    <string name="ui_layered_folds_in_jade_green">Pliegues en capas verde jade.</string>
     <string name="ui_live_wallpaper">"Fondo animado: "</string>
     <string name="ui_original_animation">Animación original</string>
     <string name="ui_an_animated_wallpaper_drawn_by_bluebird">Un fondo animado dibujado por Bluebird. Desactívalo en Configuración, Personalización, Fondo.</string>
@@ -1297,9 +1287,7 @@
     <string name="ui_bpk_packages_run_in_their_own_bluebird_w_2">Los paquetes BPK se ejecutan en su propia ventana de Bluebird.</string>
     <string name="ui_a_file_or_folder_with_that_name_already_2">Ya existe un archivo o carpeta con ese nombre.</string>
     <string name="ui_a_slow_colour_gradient_made_by_bluebird_2">Un degradado lento creado por Bluebird. Elige una imagen en Configuración, Personalización.</string>
-    <string name="ui_a_night_sky_photograph_of_the_milky_way_2">Fotografía nocturna de la Vía Láctea sobre un río.</string>
     <string name="ui_a_textured_red_soil_picture_made_by_the_2">Imagen de tierra roja con textura, del desarrollador de Bluebird.</string>
-    <string name="ui_a_red_and_purple_3d_ribbon_floating_on_a_2">Cinta 3D roja y púrpura flotando sobre fondo lila.</string>
     <string name="ui_a_blue_3d_bloom_of_curled_petals_on_deep_2">Flor 3D azul de pétalos rizados sobre azul marino.</string>
     <string name="ui_a_z_2">A - Z</string>
     <string name="ui_enter_2">Entrar</string>
@@ -1351,4 +1339,5 @@
     <string name="ui_w_bpk_internet_permission_is_disabled">El permiso de Internet de BPK está desactivado</string>
     <string name="ui_w_installer_must_be_a_directory">installer debe ser una carpeta</string>
     <string name="ui_w_cannot_open">no se puede abrir</string>
+    <string name="ui_some_icons_by_icons8">Algunos iconos de Icons8</string>
 </resources>

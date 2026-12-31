@@ -493,10 +493,6 @@
     <string name="ui_original_artwork">原创作品</string>
     <string name="ui_apache_license_2_0">Apache 许可证 2.0</string>
     <string name="ui_unsplash_license">Unsplash 许可证</string>
-    <string name="ui_pexels_license">Pexels 许可证</string>
-    <string name="ui_milky_way_over_a_river">河上的银河</string>
-    <string name="ui_pixabay_contributor">Pixabay 贡献者</string>
-    <string name="ui_pixabay_content_licence">Pixabay 内容许可证</string>
     <string name="ui_red_soil">红土</string>
     <string name="ui_bluebird_developer">Bluebird 开发者</string>
     <string name="ui_own_work_shared_with_bluebird">原创作品，与 Bluebird 共享</string>
@@ -513,19 +509,6 @@
     <string name="ui_petals_in_purple_and_lilac_drawn_for_blu">为 Bluebird 绘制的紫色与丁香色花瓣。“紫罗兰”主题使用此图。</string>
     <string name="ui_vestrahorn_twilight">西角山暮色</string>
     <string name="ui_the_vestrahorn_mountain_reflected_on_a_w">黄昏时分，西角山倒映在湿润的冰岛海滩上。</string>
-    <string name="ui_boulder_lake">巨石湖</string>
-    <string name="ui_large_boulders_on_the_shore_of_a_clear_m">清澈山湖岸边的巨大岩石。</string>
-    <string name="ui_ivory_ribs">象牙肋拱</string>
-    <string name="ui_the_curved_white_ribs_of_a_modern_buildi">现代建筑的白色弧形肋拱，摄于内部。</string>
-    <string name="ui_crimson_ribbon">绯红丝带</string>
-    <string name="ui_pastel_tides">柔彩潮汐</string>
-    <string name="ui_soft_layered_waves_in_pink_and_blue_on_w">白底上粉蓝相间的柔和层叠波浪。</string>
-    <string name="ui_dusk_folds">暮色褶层</string>
-    <string name="ui_layered_paper_like_folds_in_warm_peach_a">暖桃色与深梅色的纸质层叠褶皱。</string>
-    <string name="ui_rose_folds">玫瑰褶层</string>
-    <string name="ui_layered_folds_in_rose_and_red">玫红色层叠褶皱。</string>
-    <string name="ui_jade_folds">翡翠褶层</string>
-    <string name="ui_layered_folds_in_jade_green">翡翠绿层叠褶皱。</string>
     <string name="ui_midnight_bloom">午夜之花</string>
     <string name="ui_live_wallpaper">"动态壁纸： "</string>
     <string name="ui_original_animation">原创动画</string>
@@ -1315,9 +1298,7 @@
     <string name="ui_bpk_packages_run_in_their_own_bluebird_w_2">BPK 安装包在各自的 Bluebird 窗口中运行。</string>
     <string name="ui_a_file_or_folder_with_that_name_already_2">已存在同名的文件或文件夹。</string>
     <string name="ui_a_slow_colour_gradient_made_by_bluebird_2">由 Bluebird 制作的缓动渐变色。如需使用图片，请前往“设置、个性化、背景”。</string>
-    <string name="ui_a_night_sky_photograph_of_the_milky_way_2">河流上空银河的夜景照片。</string>
     <string name="ui_a_textured_red_soil_picture_made_by_the_2">红土纹理图片，由 Bluebird 开发者制作。</string>
-    <string name="ui_a_red_and_purple_3d_ribbon_floating_on_a_2">淡紫色背景上漂浮的红紫色 3D 丝带。</string>
     <string name="ui_a_blue_3d_bloom_of_curled_petals_on_deep_2">深藏青色上卷曲花瓣组成的蓝色 3D 花朵。</string>
     <string name="ui_a_z_2">A - Z</string>
     <string name="ui_enter_2">回车</string>
@@ -1369,4 +1350,5 @@
     <string name="ui_w_bpk_internet_permission_is_disabled">BPK 互联网权限已停用</string>
     <string name="ui_w_installer_must_be_a_directory">安装程序必须是目录</string>
     <string name="ui_w_cannot_open">无法打开</string>
+    <string name="ui_some_icons_by_icons8">部分图标来自 Icons8</string>
 </resources>

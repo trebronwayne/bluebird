@@ -493,10 +493,6 @@
     <string name="ui_original_artwork">Arte original</string>
     <string name="ui_apache_license_2_0">Licença Apache 2.0</string>
     <string name="ui_unsplash_license">Licença Unsplash</string>
-    <string name="ui_pexels_license">Licença Pexels</string>
-    <string name="ui_milky_way_over_a_river">Via Láctea sobre um rio</string>
-    <string name="ui_pixabay_contributor">Colaborador do Pixabay</string>
-    <string name="ui_pixabay_content_licence">Licença de Conteúdo Pixabay</string>
     <string name="ui_red_soil">Solo vermelho</string>
     <string name="ui_bluebird_developer">Desenvolvedor do Bluebird</string>
     <string name="ui_own_work_shared_with_bluebird">Trabalho próprio, compartilhado com o Bluebird</string>
@@ -513,19 +509,6 @@
     <string name="ui_petals_in_purple_and_lilac_drawn_for_blu">Pétalas em roxo e lilás, desenhadas para o Bluebird. Usadas pelo tema Violeta.</string>
     <string name="ui_vestrahorn_twilight">Crepúsculo em Vestrahorn</string>
     <string name="ui_the_vestrahorn_mountain_reflected_on_a_w">A montanha Vestrahorn refletida em uma praia islandesa molhada ao anoitecer.</string>
-    <string name="ui_boulder_lake">Lago de rochedos</string>
-    <string name="ui_large_boulders_on_the_shore_of_a_clear_m">Grandes rochedos na margem de um lago de montanha cristalino.</string>
-    <string name="ui_ivory_ribs">Costelas de marfim</string>
-    <string name="ui_the_curved_white_ribs_of_a_modern_buildi">As costelas brancas curvas de um edifício moderno, fotografadas do interior.</string>
-    <string name="ui_crimson_ribbon">Fita carmim</string>
-    <string name="ui_pastel_tides">Marés pastel</string>
-    <string name="ui_soft_layered_waves_in_pink_and_blue_on_w">Ondas suaves em rosa e azul sobre branco.</string>
-    <string name="ui_dusk_folds">Dobras do crepúsculo</string>
-    <string name="ui_layered_paper_like_folds_in_warm_peach_a">Dobras como papel em pêssego quente e ameixa escuro.</string>
-    <string name="ui_rose_folds">Dobras rosa</string>
-    <string name="ui_layered_folds_in_rose_and_red">Dobras em rosa e vermelho.</string>
-    <string name="ui_jade_folds">Dobras de jade</string>
-    <string name="ui_layered_folds_in_jade_green">Dobras em verde-jade.</string>
     <string name="ui_midnight_bloom">Flor da meia-noite</string>
     <string name="ui_live_wallpaper">"Fundo animado: "</string>
     <string name="ui_original_animation">Animação original</string>
@@ -1315,9 +1298,7 @@
     <string name="ui_bpk_packages_run_in_their_own_bluebird_w_2">Pacotes BPK são executados em sua própria janela do Bluebird.</string>
     <string name="ui_a_file_or_folder_with_that_name_already_2">Já existe um arquivo ou pasta com esse nome.</string>
     <string name="ui_a_slow_colour_gradient_made_by_bluebird_2">Um degradê lento de cores feito pelo Bluebird. Escolha uma imagem em Configurações, Personalização, Tela de fundo.</string>
-    <string name="ui_a_night_sky_photograph_of_the_milky_way_2">Uma foto noturna da Via Láctea sobre um rio.</string>
     <string name="ui_a_textured_red_soil_picture_made_by_the_2">Uma imagem texturizada de terra vermelha, feita pelo desenvolvedor do Bluebird.</string>
-    <string name="ui_a_red_and_purple_3d_ribbon_floating_on_a_2">Uma fita 3D vermelha e roxa flutuando sobre um fundo lilás.</string>
     <string name="ui_a_blue_3d_bloom_of_curled_petals_on_deep_2">Uma flor 3D azul de pétalas curvadas sobre azul-marinho profundo.</string>
     <string name="ui_a_z_2">A - Z</string>
     <string name="ui_enter_2">Enter</string>
@@ -1369,4 +1350,5 @@
     <string name="ui_w_bpk_internet_permission_is_disabled">A permissão de Internet do BPK está desativada</string>
     <string name="ui_w_installer_must_be_a_directory">o instalador deve ser uma pasta</string>
     <string name="ui_w_cannot_open">não foi possível abrir</string>
+    <string name="ui_some_icons_by_icons8">Alguns ícones por Icons8</string>
 </resources>

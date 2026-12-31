@@ -116,7 +116,8 @@ class DesktopPreferences(context: Context) {
         set(v) = prefs.edit().putInt("wallpaper_gradient_index", v).apply()
 
     var wallpaperImageIndex: Int
-        get() = prefs.getInt("wallpaper_image_index", 0)
+        // A choice saved for a wallpaper that no longer exists falls back to the main one (0).
+        get() = prefs.getInt("wallpaper_image_index", 0).takeIf { it in WALLPAPER_CATALOG.indices } ?: 0
         set(v) = prefs.edit().putInt("wallpaper_image_index", v).apply()
 
     // ── Default wallpaper selection ──────────────────────────────────
@@ -127,7 +128,7 @@ class DesktopPreferences(context: Context) {
     var defaultWallpaperSelection: Set<Int>
         get() {
             val raw = prefs.getStringSet("wallpaper_default_selection", null)
-            return raw?.mapNotNull { it.toIntOrNull() }?.toSet()
+            return raw?.mapNotNull { it.toIntOrNull() }?.map { if (it in WALLPAPER_CATALOG.indices) it else 0 }?.toSet()
                 ?: setOf(wallpaperImageIndex) // migrate from the old single-index prefs
         }
         set(v) {

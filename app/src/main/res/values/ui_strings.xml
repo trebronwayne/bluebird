@@ -493,10 +493,6 @@
     <string name="ui_original_artwork">Original artwork</string>
     <string name="ui_apache_license_2_0">Apache License 2.0</string>
     <string name="ui_unsplash_license">Unsplash License</string>
-    <string name="ui_pexels_license">Pexels License</string>
-    <string name="ui_milky_way_over_a_river">Milky Way over a river</string>
-    <string name="ui_pixabay_contributor">Pixabay contributor</string>
-    <string name="ui_pixabay_content_licence">Pixabay Content Licence</string>
     <string name="ui_red_soil">Red soil</string>
     <string name="ui_bluebird_developer">Bluebird developer</string>
     <string name="ui_own_work_shared_with_bluebird">Own work, shared with Bluebird</string>
@@ -513,19 +509,6 @@
     <string name="ui_petals_in_purple_and_lilac_drawn_for_blu">Petals in purple and lilac, drawn for Bluebird. The Violet theme uses it.</string>
     <string name="ui_vestrahorn_twilight">Vestrahorn Twilight</string>
     <string name="ui_the_vestrahorn_mountain_reflected_on_a_w">The Vestrahorn mountain reflected on a wet Icelandic beach at dusk.</string>
-    <string name="ui_boulder_lake">Boulder Lake</string>
-    <string name="ui_large_boulders_on_the_shore_of_a_clear_m">Large boulders on the shore of a clear mountain lake.</string>
-    <string name="ui_ivory_ribs">Ivory Ribs</string>
-    <string name="ui_the_curved_white_ribs_of_a_modern_buildi">The curved white ribs of a modern building, photographed from inside.</string>
-    <string name="ui_crimson_ribbon">Crimson Ribbon</string>
-    <string name="ui_pastel_tides">Pastel Tides</string>
-    <string name="ui_soft_layered_waves_in_pink_and_blue_on_w">Soft layered waves in pink and blue on white.</string>
-    <string name="ui_dusk_folds">Dusk Folds</string>
-    <string name="ui_layered_paper_like_folds_in_warm_peach_a">Layered paper-like folds in warm peach and dark plum.</string>
-    <string name="ui_rose_folds">Rose Folds</string>
-    <string name="ui_layered_folds_in_rose_and_red">Layered folds in rose and red.</string>
-    <string name="ui_jade_folds">Jade Folds</string>
-    <string name="ui_layered_folds_in_jade_green">Layered folds in jade green.</string>
     <string name="ui_midnight_bloom">Midnight Bloom</string>
     <string name="ui_live_wallpaper">"Live wallpaper: "</string>
     <string name="ui_original_animation">Original animation</string>
@@ -1315,9 +1298,7 @@
     <string name="ui_bpk_packages_run_in_their_own_bluebird_w_2">BPK packages run in their own Bluebird window.</string>
     <string name="ui_a_file_or_folder_with_that_name_already_2">A file or folder with that name already exists.</string>
     <string name="ui_a_slow_colour_gradient_made_by_bluebird_2">A slow colour gradient made by Bluebird. Pick a picture instead in Settings, Personalization, Background.</string>
-    <string name="ui_a_night_sky_photograph_of_the_milky_way_2">A night-sky photograph of the Milky Way above a river.</string>
     <string name="ui_a_textured_red_soil_picture_made_by_the_2">A textured red-soil picture, made by the developer of Bluebird.</string>
-    <string name="ui_a_red_and_purple_3d_ribbon_floating_on_a_2">A red and purple 3D ribbon floating on a lilac background.</string>
     <string name="ui_a_blue_3d_bloom_of_curled_petals_on_deep_2">A blue 3D bloom of curled petals on deep navy.</string>
     <string name="ui_a_z_2">A - Z</string>
     <string name="ui_enter_2">Enter</string>
@@ -1344,15 +1325,8 @@
     <string name="ui_kb_2">" KB"</string>
     <string name="ui_windows_11_2">Windows 11</string>
     <string name="ui_kb_s_2">— KB/s</string>
-    <string name="ui_pixabay_2">Pixabay</string>
     <string name="ui_luca_micheli_2">Luca Micheli</string>
     <string name="ui_unsplash_2">Unsplash</string>
-    <string name="ui_valeriia_miller_2">Valeriia Miller</string>
-    <string name="ui_pexels_2">Pexels</string>
-    <string name="ui_gdtography_amanda_ropiak_2">gdtography (Amanda Ropiak)</string>
-    <string name="ui_steve_a_johnson_2">Steve A Johnson</string>
-    <string name="ui_ace_visuals_co_2">Ace Visuals Co</string>
-    <string name="ui_mahmoud_ramadan_2">Mahmoud Ramadan</string>
     <string name="ui_tiago_wolf_2">Tiago Wolf</string>
     <string name="ui_chrome_2">Chrome</string>
     <string name="ui_check_2">Check</string>
@@ -1426,4 +1400,5 @@
     <string name="ui_w_bpk_internet_permission_is_disabled">BPK Internet permission is disabled</string>
     <string name="ui_w_installer_must_be_a_directory">installer must be a directory</string>
     <string name="ui_w_cannot_open">cannot open</string>
+    <string name="ui_some_icons_by_icons8">Some icons by Icons8</string>
 </resources>

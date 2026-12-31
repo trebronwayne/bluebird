@@ -1,0 +1,6 @@
+- Recycle Bin no longer overwrites files and empties folders properly
+- Downloads, text encoding, Home button and dark mode fixes
+- Safer .bpk installers; permissions asked only when you tap Allow
+- Spanish, French, Hindi, Portuguese and Chinese
+- New Start logo and icons; Midnight Bloom is the default wallpaper
+- Some stock wallpapers removed
