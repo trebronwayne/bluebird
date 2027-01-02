@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fluent UI System Icons "Apps" (MIT, Microsoft), recoloured blue. See THIRD_PARTY_ASSETS.md. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp" android:viewportWidth="40" android:viewportHeight="40">
+    <group android:translateX="-4" android:translateY="-4">
+        <path android:pathData="M6 10a4 4 0 0 1 4-4h11a4 4 0 0 1 4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="6.0" android:startY="6.18" android:endX="23.97" android:endY="25.16">
+                    <item android:offset="0" android:color="#FF4CC2FF" />
+                    <item android:offset="1" android:color="#FF0A84E0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M38 23a4 4 0 0 1 4 4v11a4 4 0 0 1-4 4H24a1 1 0 0 1-1-1V24a1 1 0 0 1 1-1z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="42.0" android:startY="40.64" android:endX="24.36" android:endY="23.0">
+                    <item android:offset="0" android:color="#FF0A6FD0" />
+                    <item android:offset="1" android:color="#FF0A84E0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M25 41a1 1 0 0 1-1 1H10a4 4 0 0 1-4-4V24a1 1 0 0 1 1-1h17a1 1 0 0 1 1 1z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="6.0" android:startY="23.0" android:endX="25.0" android:endY="35.21">
+                    <item android:offset="0" android:color="#FF005FB8" />
+                    <item android:offset="1" android:color="#FF003E92" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M30.25 5.24a4.25 4.25 0 0 1 6.01.03l6.47 6.5a4.25 4.25 0 0 1-.02 6.01l-6.5 6.45a4.25 4.25 0 0 1-6-.02l-6.47-6.5a4.25 4.25 0 0 1 .02-6.02z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="40.13" android:startY="20.59" android:endX="28.18" android:endY="5.75">
+                    <item android:offset="0" android:color="#FF1B6FE8" />
+                    <item android:offset="1" android:color="#FF50E6FF" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

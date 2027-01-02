@@ -1008,27 +1008,10 @@ fun openDesktopItem(
     viewModel: LauncherViewModel
 ) {
     if (item.file.extension.equals("exe", ignoreCase = true)) {
-        val descriptor = BluebirdExecutable.read(item.file)
-        if (descriptor != null) {
-            val root = runCatching { BluebirdExecutable.resolveSourceRoot(item.file, descriptor) }.getOrNull()
-            val entry = runCatching { BluebirdExecutable.resolveEntry(item.file, descriptor) }.getOrNull()
-            if (root != null && entry != null &&
-                (entry.path == root.path || entry.path.startsWith(root.path + File.separator)) &&
-                entry.isFile
-            ) {
-                val iconFile = BluebirdExecutable.resolveIcon(item.file, descriptor)
-                viewModel.openWindow(
-                    screen = LauncherScreen.WEB_APP_VIEWER,
-                    extras = mapOf(
-                        "bpkAppId" to descriptor.appId,
-                        "bpkAppName" to descriptor.name,
-                        "bpkAppLocalDir" to root.absolutePath,
-                        "bpkAppEntry" to entry.relativeTo(root).path
-                    ),
-                    customIconPath = iconFile.takeIf { it.isFile }?.absolutePath
-                )
-                return
-            }
+        val installed = BpkPackageManager(context).installedAppFor(item.file)
+        if (installed != null) {
+            viewModel.launchBpkApp(installed.id)
+            return
         }
     }
     if (item.file.extension.equals("bpk", ignoreCase = true)) {

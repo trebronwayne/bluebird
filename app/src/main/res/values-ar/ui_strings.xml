@@ -1425,4 +1425,6 @@
     <string name="ui_web_unreachable">"تعذر الوصول إلى هذه الصفحة"</string>
     <string name="ui_web_unreachable_hint">"تعذر العثور على {0} أو أنه لا يستجيب."</string>
     <string name="ui_some_icons_by_icons8">بعض الأيقونات من Icons8</string>
+    <string name="ui_taskbar_icons">أيقونات ابدأ والبحث</string>
+    <string name="ui_taskbar_icons_fluent">Fluent ملوّن</string>
 </resources>

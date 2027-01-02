@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Security
+- Hardened how `.bpk` apps are installed, opened and run.
+
+### Added
+- Settings → Personalization → Taskbar → Start and search icons: Bluebird or Fluent color.
+
+### Changed
+- A larger Start bird and a new search magnifier.
+- A package's own installer page now needs your answer in Bluebird's "Install?" dialog.
+- `.bpk` apps can no longer show remote pages in frames or send forms to web addresses.
+- Uninstalling a `.bpk` app also removes its permissions, saved data and log.
+- Only the launcher file Bluebird created for an installed app can open it; copies of `.exe` files no longer run.
+
 ## [2.5.1] - 2026-12-31
 
 ### Arabic, right-to-left and browser

@@ -75,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.norbertweb.bluebird.R
+import androidx.compose.ui.res.stringResource
+import io.github.norbertweb.bluebird.i18n.ui
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -246,6 +248,7 @@ internal class BpkInstallerController(
             ?: return appContext.getString(R.string.bpk2_path_invalid)
         if (chosen.path == root.path) return appContext.getString(R.string.bpk2_path_root)
         if (!chosen.path.startsWith(root.path + File.separator)) return appContext.getString(R.string.bpk2_path_outside)
+        if (BpkPackageManager.isSystemFolder(root, chosen)) return appContext.getString(R.string.bpk2_path_invalid)
         return null
     }
 
@@ -255,7 +258,7 @@ internal class BpkInstallerController(
         val part = sanitizePathPart(manifest?.name ?: "App")
         val dirs = buildList {
             add(root)
-            root.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }
+            root.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") && !BpkPackageManager.isSystemFolder(root, it) }
                 ?.sortedBy { it.name.lowercase() }?.forEach { add(it) }
         }.distinctBy { it.absolutePath }
         return dirs.map { folder ->
@@ -281,6 +284,22 @@ internal class BpkInstallerController(
         val megabytes = installedBytes / 1_048_576.0
         val seconds = 6.0 + (m?.permissions?.size ?: 0) * 1.5 + (megabytes * 2.0).coerceAtMost(4.0)
         return (seconds.coerceIn(5.0, 15.0) * 1000).toLong()
+    }
+
+    /** Set while Bluebird's own "Install?" question is on screen; the value is the self-managed flag. */
+    var confirmSelfManaged by mutableStateOf<Boolean?>(null)
+        private set
+
+    /** A package's own installer page may only ask. The person answers in a dialog the page cannot draw. */
+    fun askToInstall(selfManagedMode: Boolean) {
+        if (phase == InstallPhase.INSTALLING || phase == InstallPhase.DONE || staged == null) return
+        confirmSelfManaged = selfManagedMode
+    }
+
+    fun answerInstall(yes: Boolean) {
+        val mode = confirmSelfManaged ?: return
+        confirmSelfManaged = null
+        if (yes) install(mode) else emitState()
     }
 
     fun install(selfManagedMode: Boolean = false) {
@@ -972,6 +991,7 @@ private fun CustomInstallerHost(
     onDismiss: () -> Unit,
     onFinish: () -> Unit
 ) {
+    val context = LocalContext.current
     var webView by remember(c) { mutableStateOf<WebView?>(null) }
 
     DisposableEffect(c) {
@@ -991,6 +1011,25 @@ private fun CustomInstallerHost(
     // Legacy installers (install() only) get the native result pages; self-managed ones draw their own.
     val legacyDone = c.phase == InstallPhase.DONE && !c.selfManaged
     val legacyFailed = c.phase == InstallPhase.FAILED && !c.selfManaged
+
+    val asked = c.manifest
+    if (c.confirmSelfManaged != null && asked != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { c.answerInstall(false) },
+            title = { Text(stringResource(R.string.bpk2_install_title, asked.name)) },
+            text = {
+                val capabilities = asked.permissions.joinToString("\n") { "• " + bpkCapabilityLabel(context, it) }
+                Text(
+                    stringResource(R.string.bpk2_publisher, asked.publisher) + "\n" +
+                        stringResource(R.string.bpk2_version, asked.version) + "\n\n" +
+                        if (capabilities.isEmpty()) stringResource(R.string.bpk2_no_capabilities)
+                        else stringResource(R.string.bpk2_capabilities) + "\n" + capabilities
+                )
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { c.answerInstall(true) }) { Text(ui("Install")) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { c.answerInstall(false) }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
 
     Box(Modifier.fillMaxSize()) {
         val stage = c.staged
@@ -1017,6 +1056,16 @@ private fun CustomInstallerHost(
                         overScrollMode = View.OVER_SCROLL_NEVER
                         webChromeClient = WebChromeClient()
                         webViewClient = object : WebViewClient() {
+                            override fun shouldInterceptRequest(view: WebView?, request: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? {
+                                val uri = request?.url ?: return null
+                                return when (uri.scheme?.lowercase()) {
+                                    "file" -> if (BpkContentPolicy.isInside(uri, stage.stageDir)) BpkContentPolicy.serve(uri, false)
+                                        else BpkContentPolicy.forbidden()
+                                    "data", "blob" -> null
+                                    else -> BpkContentPolicy.forbidden()
+                                }
+                            }
+
                             override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
                                 val requested = request?.url ?: return true
                                 val stageRoot = runCatching { stage.stageDir.canonicalFile }.getOrNull() ?: return true
@@ -1149,12 +1198,12 @@ private class BpkInstallerJavascriptBridge(
     @JavascriptInterface fun getProgress(): String = c.stateJson()
 
     /** v1 behaviour: install, then Bluebird shows its own "installed" page. */
-    @JavascriptInterface fun install() { main.post { if (userActed()) c.install(false) } }
+    @JavascriptInterface fun install() { main.post { if (userActed()) c.askToInstall(false) } }
 
     /** v2: install, then wait for the page to call finish() — the page owns the whole experience. */
-    @JavascriptInterface fun installSelfManaged() { main.post { if (userActed()) c.install(true) } }
+    @JavascriptInterface fun installSelfManaged() { main.post { if (userActed()) c.askToInstall(true) } }
 
-    @JavascriptInterface fun retry() { main.post { if (userActed()) c.install(c.selfManaged) } }
+    @JavascriptInterface fun retry() { main.post { if (userActed()) c.askToInstall(c.selfManaged) } }
 
     /** Apply the chosen shortcuts and close the installer. Only valid after a successful install. */
     @JavascriptInterface fun finish() { if (c.phase == InstallPhase.DONE) onFinish() }

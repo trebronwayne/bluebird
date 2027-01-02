@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bluebird's own search magnifier. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <group android:translateX="0" android:translateY="0">
+        <path android:pathData="M28.5 25.2l14.1 14.1a3.2 3.2 0 0 1-4.5 4.5L24 29.7z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="26" android:startY="27" android:endX="42" android:endY="43">
+                    <item android:offset="0" android:color="#FF1C8CE0" />
+                    <item android:offset="1" android:color="#FF0062AD" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M20 7a13 13 0 1 1 0 26a13 13 0 1 1 0-26z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="11" android:startY="9" android:endX="29" android:endY="31">
+                    <item android:offset="0" android:color="#FFF3FBFF" />
+                    <item android:offset="1" android:color="#FF8FD3FF" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M20 4a16 16 0 1 1 0 32a16 16 0 1 1 0-32zM20 9a11 11 0 1 0 0 22a11 11 0 1 0 0-22z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="8" android:startY="6" android:endX="32" android:endY="34">
+                    <item android:offset="0" android:color="#FF2AA8F2" />
+                    <item android:offset="1" android:color="#FF0067C0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

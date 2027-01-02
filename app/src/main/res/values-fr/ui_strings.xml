@@ -1365,4 +1365,6 @@
     <string name="ui_update">Mise à jour</string>
     <string name="ui_use_default">Valeur par défaut</string>
     <string name="ui_view">Affichage</string>
+    <string name="ui_taskbar_icons">Icônes Démarrer et Recherche</string>
+    <string name="ui_taskbar_icons_fluent">Fluent en couleur</string>
 </resources>

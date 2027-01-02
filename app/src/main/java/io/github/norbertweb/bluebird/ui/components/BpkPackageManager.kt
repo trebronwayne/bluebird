@@ -65,6 +65,13 @@ class BpkPackageManager(private val context: Context) {
         onProgress: ((BpkInstallStage, Float) -> Unit)? = null
     ): InstalledBpkApp {
         val manifest = staged.manifest
+        // Permissions and saved data belong to an app id, so another publisher must not take that id over.
+        val previous = registry.find(manifest.id)
+        require(previous == null || previous.publisher == manifest.publisher) {
+            "An app with this ID from another publisher is installed. Uninstall it first."
+        }
+        // Nothing granted to an earlier, removed app carries over.
+        if (previous == null) BpkPermissionManager(context).reset(manifest.id)
         val finalDir = chooseInstallDirectory(manifest, installDirOverride)
         val parentDir = finalDir.parentFile ?: throw IllegalArgumentException("Invalid installation directory")
         parentDir.mkdirs()
@@ -157,11 +164,25 @@ class BpkPackageManager(private val context: Context) {
     fun uninstall(appId: String): Boolean {
         val installed = registry.find(appId) ?: return false
         val deleted = File(installed.installDir).deleteRecursively()
-        if (deleted || !File(installed.installDir).exists()) registry.remove(appId)
+        if (deleted || !File(installed.installDir).exists()) {
+            registry.remove(appId)
+            BpkPermissionManager(context).reset(appId)
+            BluebirdStorage.appData(context, appId).deleteRecursively()
+            BluebirdStorage.appLog(context, appId).delete()
+        }
         return deleted
     }
 
     fun apps(): List<InstalledBpkApp> = registry.all()
+
+    /**
+     * The installed app that owns [executable]. An .exe file is plain text that anyone can write, so only
+     * the launcher file Bluebird itself created for a registered app may start one.
+     */
+    fun installedAppFor(executable: File): InstalledBpkApp? {
+        val wanted = runCatching { executable.canonicalPath }.getOrNull() ?: return null
+        return registry.all().firstOrNull { runCatching { File(it.executablePath).canonicalPath }.getOrNull() == wanted }
+    }
 
     fun readManifestFromInstall(installDir: File): BpkManifest? =
         runCatching { parseManifest(File(installDir, "manifest.json")) }.getOrNull()
@@ -257,6 +278,7 @@ class BpkPackageManager(private val context: Context) {
                 "Installation directory must remain inside Bluebird Storage"
             }
             require(chosen.path != bluebirdRoot.canonicalFile.path) { "Cannot install into Bluebird Storage root" }
+            require(!isSystemFolder(bluebirdRoot.canonicalFile, chosen)) { "Cannot install into a system folder" }
             if (chosen.exists()) {
                 require(chosen.isDirectory) { "Installation path is not a directory" }
                 val existingManifest = readManifestFromInstall(chosen)
@@ -403,6 +425,12 @@ class BpkPackageManager(private val context: Context) {
             .take(80)
 
     companion object {
+        /** AppData, ProgramData and hidden folders hold other apps' data and Bluebird's own records. */
+        fun isSystemFolder(root: File, target: File): Boolean {
+            val first = target.path.removePrefix(root.path).trimStart(File.separatorChar).substringBefore(File.separatorChar)
+            return first.startsWith(".") || first.equals("AppData", true) || first.equals("ProgramData", true)
+        }
+
         private const val DEFAULT_BUFFER_SIZE = 16 * 1024
         private const val MAX_ENTRIES = 5_000
         private const val MAX_EXTRACTED_BYTES = 100L * 1024L * 1024L

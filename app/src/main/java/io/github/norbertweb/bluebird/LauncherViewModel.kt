@@ -2343,17 +2343,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val ext = file.extension.lowercase()
         val screenAndExtras = when {
             ext == "exe" -> {
-                val descriptor = BluebirdExecutable.read(file) ?: return false
-                val root = runCatching { BluebirdExecutable.resolveSourceRoot(file, descriptor) }.getOrNull() ?: return false
-                val entry = runCatching { BluebirdExecutable.resolveEntry(file, descriptor) }.getOrNull() ?: return false
-                if (!entry.isFile || !(entry.path == root.path || entry.path.startsWith(root.path + File.separator))) return false
-                LauncherScreen.WEB_APP_VIEWER to mapOf(
-                    "bpkAppId" to descriptor.appId,
-                    "bpkAppName" to descriptor.name,
-                    "bpkAppLocalDir" to root.absolutePath,
-                    "bpkAppEntry" to entry.relativeTo(root).path,
-                    "bpkAppExecutable" to file.absolutePath
-                )
+                val installed = BpkPackageManager(context).installedAppFor(file) ?: return false
+                launchBpkApp(installed.id)
+                return true
             }
             ext in setOf("jpg", "jpeg", "png", "gif", "bmp", "webp") ->
                 LauncherScreen.IMAGE_VIEWER to mapOf("filePath" to filePath)

@@ -90,6 +90,7 @@ import io.github.norbertweb.bluebird.ui.components.StartStyle
 import io.github.norbertweb.bluebird.ui.components.StartAllView
 import io.github.norbertweb.bluebird.ui.components.BlurPrefs
 import io.github.norbertweb.bluebird.ui.components.BlurStyle
+import io.github.norbertweb.bluebird.ui.components.TaskbarIconStyle
 import io.github.norbertweb.bluebird.ui.components.TaskbarSearchStyle
 import io.github.norbertweb.bluebird.ui.components.TaskbarItems
 import io.github.norbertweb.bluebird.ui.components.TaskbarAlignment
@@ -807,6 +808,13 @@ internal fun TaskbarPage(a: ScreenArgs) {
             SwDropdown(
                 a, TaskbarSearchStyle.entries.map { it.label }, items.searchStyle.label,
                 onSelect = { choice -> save(items.copy(searchStyle = TaskbarSearchStyle.entries.first { it.label == choice })) },
+                minWidth = 180.dp, label = { ui(it) }
+            )
+        }
+        TaskbarRow(a, ui("Start and search icons"), FluentIcons.Regular.Apps) {
+            SwDropdown(
+                a, TaskbarIconStyle.entries.map { it.label }, items.iconStyle.label,
+                onSelect = { choice -> save(items.copy(iconStyle = TaskbarIconStyle.entries.first { it.label == choice })) },
                 minWidth = 180.dp, label = { ui(it) }
             )
         }

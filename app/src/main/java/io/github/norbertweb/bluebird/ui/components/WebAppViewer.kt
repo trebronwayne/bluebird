@@ -132,7 +132,7 @@ fun WebAppViewerScreen(
     val entryFile = remember(app.installDir, app.entry) { File(app.installDir, app.entry).canonicalFile }
     val root = remember(app.installDir) { File(app.installDir).canonicalFile }
     val validEntry = remember(entryFile, root) {
-        entryFile.isFile && (entryFile.path == root.path || entryFile.path.startsWith(root.path + File.separator))
+        app.id.isNotBlank() && entryFile.isFile && (entryFile.path == root.path || entryFile.path.startsWith(root.path + File.separator))
     }
 
     DisposableEffect(app.id) {
@@ -247,6 +247,8 @@ fun WebAppViewerScreen(
                                 val uri = request?.url ?: return null
                                 val scheme = uri.scheme?.lowercase(Locale.ROOT)
                                 if (scheme == "http" || scheme == "https") {
+                                    // A remote page must never become the document that holds the native bridge.
+                                    if (request.isForMainFrame) return BpkContentPolicy.forbidden()
                                     if (!permissions.isGranted(app.id, BpkCapability.INTERNET)) {
                                         // Ask the user instead of failing silently; the request itself is still refused.
                                         requestPermissionPrompt(BpkCapability.INTERNET)
@@ -258,9 +260,12 @@ fun WebAppViewerScreen(
                                         )
                                     }
                                 }
-                                if (scheme == "file" && !isInsidePackage(uri, root)) {
-                                    logger.log(app.id, "WARN", "Blocked file access outside package: $uri")
-                                    return WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                                if (scheme == "file") {
+                                    if (!isInsidePackage(uri, root)) {
+                                        logger.log(app.id, "WARN", "Blocked file access outside package: $uri")
+                                        return BpkContentPolicy.forbidden()
+                                    }
+                                    return BpkContentPolicy.serve(uri, permissions.isGranted(app.id, BpkCapability.INTERNET))
                                 }
                                 return null
                             }
@@ -281,7 +286,9 @@ fun WebAppViewerScreen(
                     onAllow = {
                         runCatching { permissionManager.setGranted(app.id, pendingPrompt, true) }
                         promptQueue.remove(pendingPrompt)
-                        dispatchPermissionResult(pendingPrompt, true)
+                        // The Internet setting is part of the page's policy, so the page has to load again.
+                        if (pendingPrompt == BpkCapability.INTERNET) webViewRef?.reload()
+                        else dispatchPermissionResult(pendingPrompt, true)
                     },
                     onDeny = {
                         permissionManager.recordDenial(app.id, pendingPrompt)

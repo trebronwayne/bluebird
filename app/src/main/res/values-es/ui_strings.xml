@@ -1366,4 +1366,6 @@
     <string name="ui_update">Actualización</string>
     <string name="ui_use_default">Usar predeterminado</string>
     <string name="ui_view">Ver</string>
+    <string name="ui_taskbar_icons">Iconos de Inicio y búsqueda</string>
+    <string name="ui_taskbar_icons_fluent">Fluent en color</string>
 </resources>

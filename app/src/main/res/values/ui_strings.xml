@@ -1427,4 +1427,6 @@
     <string name="ui_web_timeout_hint">"{0} took too long to respond."</string>
     <string name="ui_web_unreachable">"Can’t reach this page"</string>
     <string name="ui_web_unreachable_hint">"{0} can’t be found or isn’t responding."</string>
+    <string name="ui_taskbar_icons">Start and search icons</string>
+    <string name="ui_taskbar_icons_fluent">Fluent color</string>
 </resources>

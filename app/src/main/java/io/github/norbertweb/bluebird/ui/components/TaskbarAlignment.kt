@@ -62,9 +62,16 @@ enum class TaskbarSearchStyle(val label: String) {
     BOX("Search box")
 }
 
+/** Which pictures the Start and Search buttons use. */
+enum class TaskbarIconStyle(val label: String) {
+    BLUEBIRD("Bluebird"),
+    FLUENT("Fluent color")
+}
+
 /** Which buttons and tray icons the taskbar shows. The defaults are the taskbar as it always was. */
 data class TaskbarSettings(
     val searchStyle: TaskbarSearchStyle = TaskbarSearchStyle.BOX,
+    val iconStyle: TaskbarIconStyle = TaskbarIconStyle.BLUEBIRD,
     val showWidgets: Boolean = true,
     val showDesktopButton: Boolean = true,
     val showClock: Boolean = true,
@@ -88,6 +95,7 @@ object TaskbarItems {
         val style = p.getString("searchStyle", null)
         return TaskbarSettings(
             searchStyle = TaskbarSearchStyle.entries.firstOrNull { it.name == style } ?: TaskbarSearchStyle.BOX,
+            iconStyle = TaskbarIconStyle.entries.firstOrNull { it.name == p.getString("iconStyle", null) } ?: TaskbarIconStyle.BLUEBIRD,
             showWidgets = p.getBoolean("showWidgets", true),
             showDesktopButton = p.getBoolean("showDesktopButton", true),
             showClock = p.getBoolean("showClock", true),
@@ -102,6 +110,7 @@ object TaskbarItems {
     fun save(c: Context, s: TaskbarSettings) {
         prefs(c).edit()
             .putString("searchStyle", s.searchStyle.name)
+            .putString("iconStyle", s.iconStyle.name)
             .putBoolean("showWidgets", s.showWidgets)
             .putBoolean("showDesktopButton", s.showDesktopButton)
             .putBoolean("showClock", s.showClock)

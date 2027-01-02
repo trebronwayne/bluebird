@@ -1382,6 +1382,8 @@ internal object AutoTextTable {
         m["Search icon only"] = R.string.ui_search_icon_only
         m["Search icon and label"] = R.string.ui_search_icon_and_label
         m["Search box"] = R.string.ui_search_box
+        m["Start and search icons"] = R.string.ui_taskbar_icons
+        m["Fluent color"] = R.string.ui_taskbar_icons_fluent
         m["Original artwork"] = R.string.ui_original_artwork
         m["Apache License 2.0"] = R.string.ui_apache_license_2_0
         m["Unsplash License"] = R.string.ui_unsplash_license

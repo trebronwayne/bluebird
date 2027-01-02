@@ -1412,4 +1412,6 @@
     <string name="ui_web_timeout_hint">"{0} ने जवाब देने में बहुत समय लिया।"</string>
     <string name="ui_web_unreachable">"इस पेज तक नहीं पहुँचा जा सकता"</string>
     <string name="ui_web_unreachable_hint">"{0} नहीं मिला या जवाब नहीं दे रहा।"</string>
+    <string name="ui_taskbar_icons">स्टार्ट और खोज के आइकन</string>
+    <string name="ui_taskbar_icons_fluent">Fluent रंगीन</string>
 </resources>

@@ -1214,21 +1214,15 @@ fun WindowContent(
                 LauncherScreen.WEB_APP_VIEWER -> {
                     val context = LocalContext.current
                     val app = remember(windowState.id, extras) {
-                        val localDir = extras["bpkAppLocalDir"] ?: ""
-                        val manifest = localDir.takeIf { it.isNotBlank() }?.let {
-                            BpkPackageManager(context).readManifestFromInstall(File(it))
-                        }
-                        InstalledBpkApp(
-                            id = manifest?.id ?: extras["bpkAppId"].orEmpty(),
-                            name = manifest?.name ?: extras["bpkAppName"] ?: "Application",
-                            version = manifest?.version.orEmpty(),
-                            publisher = manifest?.publisher.orEmpty(),
-                            installDir = localDir,
-                            executablePath = extras["bpkAppExecutable"].orEmpty(),
-                            entry = manifest?.entry ?: extras["bpkAppEntry"] ?: "app/index.html",
-                            iconPath = manifest?.let { File(localDir, it.icon).absolutePath } ?: extras["bpkAppIcon"].orEmpty(),
-                            installedAt = 0L
-                        )
+                        // Folder, entry page and identity come from the registry, never from the window's extras.
+                        val id = extras["bpkAppId"].orEmpty()
+                        BpkPackageManager(context).apps().firstOrNull { it.id == id }
+                            ?: InstalledBpkApp(
+                                id = id.takeIf { it.startsWith("webapk:") || it.startsWith("pwa:") }.orEmpty(),
+                                name = extras["bpkAppName"] ?: "Application",
+                                version = "", publisher = "", installDir = "", executablePath = "",
+                                entry = "", iconPath = extras["bpkAppIcon"].orEmpty(), installedAt = 0L
+                            )
                     }
                     WebAppViewerScreen(isDark = isDark, app = app)
                 }

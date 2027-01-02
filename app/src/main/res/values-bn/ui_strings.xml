@@ -1425,4 +1425,6 @@
     <string name="ui_web_timeout_hint">{0} সাড়া দিতে অনেক সময় নিয়েছে।</string>
     <string name="ui_web_unreachable">এই পৃষ্ঠায় পৌঁছানো যাচ্ছে না</string>
     <string name="ui_web_unreachable_hint">{0} পাওয়া যাচ্ছে না বা সাড়া দিচ্ছে না।</string>
+    <string name="ui_taskbar_icons">স্টার্ট ও সার্চ আইকন</string>
+    <string name="ui_taskbar_icons_fluent">Fluent রঙিন</string>
 </resources>

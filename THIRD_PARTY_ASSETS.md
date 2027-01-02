@@ -13,7 +13,8 @@ These are original works. They are covered by the same licence as the rest of th
 | Asset | Files |
 |---|---|
 | Wallpapers: Bluebird Bloom, Bloom Night, Ocean, Forest, Sunset, Violet | `app/src/main/res/drawable/desktop_wp_3.webp` to `desktop_wp_8.webp` |
-| Start logo (the Bluebird bird) | `drawable-nodpi/ic_taskbar_start_logo.png` |
+| Start logo (the Bluebird bird) | `drawable-nodpi/ic_taskbar_start_logo.webp` |
+| Search magnifier | `drawable/ic_taskbar_search_glass.xml` |
 | App icons: Bluebird Store, Browser, Notebook | `drawable-nodpi/ic_app_bluebird_store.png`, `ic_app_browser.png`, `ic_app_word_impress.png` |
 | App icons: File Explorer, Recycle Bin, Settings, Text Editor | `drawable-nodpi/ic_app_file_explorer.png`, `ic_app_recycle_bin_*.png`, `ic_app_settings.png`, `ic_app_text_editor.png` |
 | Location icons: Desktop, Documents, Downloads, Home, Music, Videos, Storage | `drawable-nodpi/ic_explorer_desktop.png`, `ic_explorer_documents.png`, `ic_explorer_downloads.png`, `ic_explorer_home.png`, `ic_explorer_music.png`, `ic_explorer_videos.png`, `ic_explorer_storage.png` |
@@ -67,3 +68,13 @@ License 1.1.
 
 If you believe an asset here is used without permission, please open an issue or email
 trebronwayne@gmail.com, and it will be replaced or removed promptly.
+
+## Fluent UI System Icons (taskbar, optional)
+
+`ic_taskbar_start_fluent.xml` (the "Apps" icon, recoloured) and `ic_taskbar_search_fluent.xml` (the lens of "Search Sparkle") are adapted from [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons), Copyright (c) 2020 Microsoft Corporation, under the MIT License:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

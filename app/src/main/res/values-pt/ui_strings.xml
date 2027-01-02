@@ -1427,4 +1427,6 @@
     <string name="ui_ecosia_2">"Ecosia"</string>
     <string name="ui_brave_2">"Brave"</string>
     <string name="ui_0f_kb_2" formatted="false">"%.0f KB"</string>
+    <string name="ui_taskbar_icons">Ícones de Iniciar e pesquisa</string>
+    <string name="ui_taskbar_icons_fluent">Fluent colorido</string>
 </resources>

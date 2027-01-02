@@ -53,9 +53,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -228,7 +228,7 @@ fun bluebirdTaskbar(
                     onClick = { viewModel.toggleSearch() }
                 )
                 TaskbarSearchStyle.ICON -> TaskbarIconButton(
-                    iconRes = R.drawable.ic_taskbar_search,
+                    iconRes = taskbarSearchIcon(),
                     contentDescription = stringResource(R.string.search),
                     isActive = uiState.isSearchOpen,
                     isDark = isDark,
@@ -449,14 +449,29 @@ private fun StartButton(isActive: Boolean, isDark: Boolean, onClick: () -> Unit)
     }
 }
 
-/** Bluebird's own Start logo: a bluebird in flight (see THIRD_PARTY_ASSETS.md). */
+@Composable
+private fun taskbarIconStyle(): TaskbarIconStyle {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val version = TaskbarItems.version
+    return androidx.compose.runtime.remember(version) { TaskbarItems.load(context).iconStyle }
+}
+
+@Composable
+private fun taskbarSearchIcon(): Int =
+    if (taskbarIconStyle() == TaskbarIconStyle.FLUENT) io.github.norbertweb.bluebird.R.drawable.ic_taskbar_search_fluent
+    else io.github.norbertweb.bluebird.R.drawable.ic_taskbar_search_glass
+
+/** Bluebird's own bird, or the Fluent apps icon if chosen in Settings (see THIRD_PARTY_ASSETS.md). */
 @Composable
 private fun StartLogo(description: String, modifier: Modifier = Modifier) {
+    val fluent = taskbarIconStyle() == TaskbarIconStyle.FLUENT
     androidx.compose.foundation.Image(
-        painter = androidx.compose.ui.res.painterResource(io.github.norbertweb.bluebird.R.drawable.ic_taskbar_start_logo),
+        painter = androidx.compose.ui.res.painterResource(
+            if (fluent) io.github.norbertweb.bluebird.R.drawable.ic_taskbar_start_fluent
+            else io.github.norbertweb.bluebird.R.drawable.ic_taskbar_start_logo
+        ),
         contentDescription = description,
-        // A little smaller than its slot, so an icon drawn to the edges does not look oversized.
-        modifier = modifier.scale(0.82f)
+        modifier = modifier
     )
 }
 
@@ -491,7 +506,7 @@ private fun SearchPill(isDark: Boolean, onClick: () -> Unit, onWeatherClick: (()
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Image(painter = painterResource(id = R.drawable.ic_taskbar_search), contentDescription = stringResource(R.string.search), modifier = Modifier.size(metrics.searchIconDp.dp))
+        Image(painter = painterResource(id = taskbarSearchIcon()), contentDescription = stringResource(R.string.search), modifier = Modifier.size(metrics.searchIconDp.dp))
         Text(stringResource(R.string.search), color = mutedText, fontSize = 12.sp)
         Spacer(Modifier.weight(1f))
         // Weather icon inside the bar (like Windows' search highlights) — opens the widgets panel.
@@ -521,7 +536,7 @@ private fun SearchLabelButton(isDark: Boolean, isActive: Boolean, onClick: () ->
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Image(painterResource(R.drawable.ic_taskbar_search), contentDescription = null, modifier = Modifier.size(metrics.searchIconDp.dp))
+        Image(painterResource(taskbarSearchIcon()), contentDescription = null, modifier = Modifier.size(metrics.searchIconDp.dp))
         Text(stringResource(R.string.search), color = textColor, fontSize = 12.sp, maxLines = 1)
     }
 }
